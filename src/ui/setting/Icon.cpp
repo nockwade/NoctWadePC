@@ -34,6 +34,9 @@ namespace {
                 if (const auto custom = QPixmap(QStringLiteral("icons/") + candidate + QStringLiteral(".png")); !custom.isNull()) return QIcon(custom);
             }
         }
+        // Custom packs call the running icon Throne.png. The bundled Throne.png
+        // is the unbadged app icon used by the window, header and About dialog.
+        if (name == QStringLiteral("Throne")) return QIcon(QStringLiteral(":/Throne/Running.png"));
         return QIcon(QStringLiteral(":/Throne/") + name + QStringLiteral(".png"));
     }
 
@@ -88,6 +91,10 @@ QIcon Icon::GetTrayIcon(TrayIconStatus status) {
 
 QIcon Icon::GetTaskbarIcon(TrayIconStatus status) {
     const auto &settings = Configs::dataManager->settingsRepo;
+#ifdef Q_OS_WIN
+    // Only the notification area shows the connection badge on Windows.
+    if (!settings->use_custom_icons) return QIcon(QStringLiteral(":/Throne/Throne.png"));
+#endif
     // The bundled icon only: a custom PNG has no room for the padding macOS adds in the dock.
     if (settings->use_custom_icons && !settings->follow_status_in_taskbar) {
         return QIcon(QStringLiteral(":/Throne/Throne.png"));

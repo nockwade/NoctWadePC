@@ -1,3 +1,4 @@
+#include <QScopeGuard>
 #include "include/ui/mainwindow.h"
 #include "NkrVersion.h"
 
@@ -194,33 +195,10 @@ void MainWindow::on_menu_exit_triggered() {
         }
         relaunched = true;
     }
-    if (reason == ExitReason::RunUpdater && !Windows_IsInAdmin() && !Sys::CoreElevation::InstallDirWritable()) {
-        // This Throne cannot replace its own files: the elevated helper starts the updater once this process has exited.
-        const int code = Sys::CoreElevation::RunUpdater(Configs::GetBasePath() + "/Throne.zip", QCoreApplication::applicationPid());
-        if (code != Sys::CoreElevation::HelperOk) {
-            exitController()->setExitInProgress(false);
-            exit_reason = ExitReason::None;
-            if (code == -1) {
-                MW_show_log(tr("The update was cancelled, Throne keeps running"));
-            } else {
-                MessageBoxWarning(QObject::tr("Update"), Sys::CoreElevation::ResultText(code));
-            }
-            return;
-        }
-        relaunched = true;
-    }
 #endif
 
     Engine::host()->shutdown(!unattended);
-    if (reason == ExitReason::RunUpdater && !relaunched) {
-        QDir::setCurrent(QApplication::applicationDirPath());
-#ifdef Q_OS_WIN
-        QFile::copy("./updater.exe", "./updater.old");
-        QProcess::startDetached("./updater.old", QStringList{});
-#else
-        QProcess::startDetached("./updater", QStringList{});
-#endif
-    } else if (restart && !relaunched) {
+    if (restart && !relaunched) {
         QDir::setCurrent(QApplication::applicationDirPath());
         // Until this process exits it holds the data dir lock and still answers on the instance socket.
         arguments << QString("-wait_pid=%1").arg(QCoreApplication::applicationPid());
@@ -286,64 +264,6 @@ void MainWindow::confirm_disable_kill_switch() {
 }
 
 namespace {
-
-// [major, minor, patch, stage, number]; alpha, beta and rc are stages 1-3, so they rank below the release itself.
-using Version = std::array<int, 5>;
-constexpr int kReleaseStage = 4;
-
-std::optional<Version> parseVersion(const QString &text) {
-    static const QRegularExpression pattern(QStringLiteral(R"(^v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.?(\d*))?$)"));
-    const auto match = pattern.match(text.trimmed());
-    if (!match.hasMatch()) return std::nullopt;
-    const auto stage = match.captured(4);
-    const int stageRank = stage.isEmpty() ? kReleaseStage
-                        : stage == QLatin1String("alpha") ? 1
-                        : stage == QLatin1String("beta") ? 2 : 3;
-    return Version{match.captured(1).toInt(), match.captured(2).toInt(), match.captured(3).toInt(), stageRank,
-                   match.captured(5).toInt()};
-}
-
-bool isNewer(const QString &version) {
-    if (QString(NKR_VERSION).isEmpty()) return false;
-    const auto current = parseVersion(NKR_VERSION);
-    const auto offered = parseVersion(version);
-    if (!current || !offered) {
-        MW_show_log("Version strings seem to be invalid " + QString(NKR_VERSION) + " and " + version);
-        return false;
-    }
-    return *offered > *current;
-}
-
-// Sections after the running version up to the offered one; a stable release's own section covers its pre-releases.
-QString releaseNotes(const QString &changelog, const QString &target) {
-    const auto current = parseVersion(NKR_VERSION);
-    const auto offered = parseVersion(target);
-    if (!current || !offered) return {};
-    const bool withPreReleases = offered->at(3) != kReleaseStage;
-
-    QStringList sections;
-    QString heading;
-    QStringList body;
-    const auto flush = [&] {
-        const auto version = parseVersion(heading);
-        const auto text = body.join('\n').trimmed();
-        if (!version || text.isEmpty() || *version <= *current || *version > *offered) return;
-        if (version->at(3) != kReleaseStage && !withPreReleases) return;
-        sections << QStringLiteral("#### ") + heading + QStringLiteral("\n\n") + text;
-    };
-    for (auto line : changelog.split('\n')) {
-        if (line.endsWith('\r')) line.chop(1);
-        if (line.startsWith(QLatin1String("#### "))) {
-            flush();
-            heading = line.mid(5).trimmed();
-            body.clear();
-        } else {
-            body << line;
-        }
-    }
-    flush();
-    return sections.join(QStringLiteral("\n\n"));
-}
 
 constexpr auto dashboardDownloadURL = "https://github.com/SagerNet/sing-box-dashboard/archive/refs/heads/gh-pages.zip";
 
@@ -412,129 +332,82 @@ void MainWindow::OpenDashboard() {
     });
 }
 
+#include <QProgressDialog>
+#include <QTemporaryDir>
+#include <QJsonDocument>
+
 void MainWindow::CheckUpdate() {
-    QString search;
-#ifdef Q_OS_WIN
-#  ifdef Q_PROCESSOR_ARM_64
-    search = "windows-arm64";
-#  else
-#    ifdef Q_OS_WIN64
-        if (WinVersion::IsBuildNumGreaterOrEqual(BuildNumber::Windows_10_1809))
-            search = "windows64";
-        else
-	        search = "windowslegacy64";
-#    else
-	    search = "windows32";
-#    endif
-#  endif
-#endif
-#ifdef Q_OS_LINUX
-#  ifdef Q_PROCESSOR_X86_64
-    search = "linux-amd64";
-#  else
-    search = "linux-arm64";
-#  endif
-#endif
-#ifdef Q_OS_MACOS
-#  ifdef Q_PROCESSOR_X86_64
-	search = "macos-amd64";
-#  else
-	search = "macos-arm64";
-#  endif
-#endif
-    if (search.isEmpty()) {
-        runOnUiThread([=,this] {
-            MessageBoxWarning(QObject::tr("Update"), QObject::tr("Not official support platform"));
-        });
+    const QString title=QStringLiteral("Обновления NoctWadePC");
+    const auto root=QCoreApplication::applicationDirPath();
+    const auto helper=root+"/NoctWadePCUpdate.exe";
+    QFile channel(root+"/updates.txt");
+    if (!channel.open(QIODevice::ReadOnly) || channel.readAll().trimmed().isEmpty()) {
+        QMessageBox::information(this,title,QStringLiteral("Версия %1\n\nКанал пока не подключён. После публикации укажите владельца и репозиторий в updates.txt рядом с NoctWadePC.exe в формате OWNER/REPO. Используйте только доверенный источник.").arg(NKR_VERSION));
         return;
     }
-
-    // Releases carry no checksum or signature, so TLS is all that vouches for the download URL and the archive.
-    HttpGetOptions options;
-    options.strictTls = true;
-    auto resp = NetworkRequestHelper::HttpGet("https://api.github.com/repos/throneproj/Throne/releases", options);
-    if (!resp.error.isEmpty()) {
-        runOnUiThread([=,this] {
-            MessageBoxWarning(QObject::tr("Update"), QObject::tr("Requesting update error: %1").arg(resp.error + "\n" + resp.data));
-        });
-        return;
-    }
-
-    QString release_tag, release_download_url, release_url;
-    bool pre_release = false;
-    QJsonArray array = QString2QJsonArray(resp.data);
-    for (const QJsonValue value : array) {
-        QJsonObject release = value.toObject();
-        if (release["prerelease"].toBool() && !Configs::dataManager->settingsRepo->allow_beta_update) continue;
-        for (const QJsonValue asset : release["assets"].toArray()) {
-            if (asset["name"].toString().contains(search) && asset["name"].toString().section('.', -1) == QString("zip")) {
-                pre_release = release["prerelease"].toBool();
-                release_url = release["html_url"].toString();
-                release_tag = release["tag_name"].toString();
-                release_download_url = asset["browser_download_url"].toString();
-                break;
+    auto *action=ui->actionCheck_For_Update;
+    if(!action->isEnabled()) return;
+    action->setEnabled(false);
+    const auto done=qScopeGuard([action]{action->setEnabled(true);});
+    auto run=[&](QStringList args,QString text)->QJsonObject {
+        QProgressDialog bar(text,QStringLiteral("Отмена"),0,0,this);
+        bar.setWindowTitle(title);
+        bar.setWindowModality(Qt::WindowModal);
+        bar.setAutoClose(false);
+        bar.setMinimumDuration(0);
+        QProcess job;
+        QJsonObject response;
+        auto read=[&]{
+            while(job.canReadLine()) {
+                auto obj=QJsonDocument::fromJson(job.readLine()).object();
+                if(obj.contains("progress")) {bar.setMaximum(100); bar.setValue(obj["progress"].toInt());}
+                else response=obj;
             }
+        };
+        connect(&job,&QProcess::readyReadStandardOutput,&bar,read);
+        connect(&job,&QProcess::finished,&bar,[&]{read();bar.accept();});
+        connect(&job,&QProcess::errorOccurred,&bar,[&]{bar.accept();});
+        job.setWorkingDirectory(root);
+        job.start(helper,args);
+        if(bar.exec()!=QDialog::Accepted){job.kill();job.waitForFinished();return {};}
+        if(response.isEmpty() || response.contains("error") || job.exitCode()!=0){
+            QMessageBox::warning(this,title,response["error"].toString(QStringLiteral("Проверьте наличие NoctWadePCUpdate.exe и доступ к сети.")));
+            return {};
         }
-        if (!release_download_url.isEmpty()) break;
+        return response;
+    };
+    auto info=run({"check",NKR_VERSION},QStringLiteral("Проверяем GitHub Releases…"));
+    if(info.isEmpty()) return;
+    if(!info["newer"].toBool()) {
+        QMessageBox::information(this,title,QStringLiteral("Установлена актуальная версия: %1").arg(NKR_VERSION));return;
     }
-
-    if (release_download_url.isEmpty() || !isNewer(release_tag)) {
-        runOnUiThread([=,this] {
-            MessageBoxInfo(QObject::tr("Update"), QObject::tr("No update"));
-        });
-        return;
+    auto busy=[&]{
+        auto other=Sys::HostPresence::OtherHeadless();
+        if(other && Sys::HostPresence::SameInstall(*other,root)) {
+            QMessageBox::warning(this,title,QStringLiteral("Сначала остановите фоновый экземпляр NoctWadePC."));return true;
+        }
+        return exitController()->exitInProgress();
+    };
+    if(busy()) return;
+    QMessageBox ask(QMessageBox::Information,title,QStringLiteral("%1 → %2\nGitHub: %3 · %4 МБ\n\nСкачать и установить? Клиент перезапустится, соединение прервётся.")
+        .arg(NKR_VERSION,info["tag"].toString(),info["repo"].toString(),QString::number(info["size"].toDouble()/1048576,'f',1)),QMessageBox::Cancel,this);
+    ask.setTextFormat(Qt::PlainText);
+    ask.setDetailedText(info["notes"].toString());
+    auto *install=ask.addButton(QStringLiteral("Скачать и установить"),QMessageBox::AcceptRole);
+    ask.exec(); if(ask.clickedButton()!=install) return;
+    QTemporaryDir stage(root+"/.nw-update-XXXXXX");
+    auto copy=stage.filePath("install.exe");
+    if(!stage.isValid() || !QFile::copy(helper,copy)) {
+        QMessageBox::warning(this,title,QStringLiteral("Нет доступа на запись. Перенесите клиент в доступную папку."));return;
     }
-
-    options.headers = {{"Accept", "application/vnd.github.raw+json"}};
-    const auto changelog = NetworkRequestHelper::HttpGet(
-        QStringLiteral("https://api.github.com/repos/throneproj/Throne/contents/CHANGELOG.md?ref=") +
-            QString::fromLatin1(QUrl::toPercentEncoding(release_tag)), options);
-    const auto notes = changelog.error.isEmpty() ? releaseNotes(QString::fromUtf8(changelog.data), release_tag) : QString();
-
-    runOnUiThread([=,this] {
-        const auto headless = Sys::HostPresence::OtherHeadless();
-        const bool headlessSameInstall = headless && Sys::HostPresence::SameInstall(*headless, QCoreApplication::applicationDirPath());
-        bool allow_updater = !Configs::dataManager->settingsRepo->flag_use_appdata;
-#ifdef Q_OS_WIN
-        // The elevated helper installs into a folder this Throne cannot write.
-        if (!Sys::CoreElevation::InstallDirWritable() && Sys::CoreElevation::CanGrant()) allow_updater = true;
-#endif
-        allow_updater = allow_updater && !headlessSameInstall;
-        const auto notice = headlessSameInstall
-            ? tr("Update is unavailable while a background Throne (PID %1) runs from this installation; stop it first.").arg(headless->pid)
-            : QString();
-        auto *dialog = new DialogUpdate(release_tag, pre_release, notes, QUrl(release_url), allow_updater, notice, this);
-        dialog->setAttribute(Qt::WA_DeleteOnClose);
-        connect(dialog, &DialogUpdate::updateRequested, this, [=,this] {
-            runOnNewThread([=,this] {
-                if (!mu_download_update.tryLock()) {
-                    runOnUiThread([=,this](){
-                        MessageBoxWarning(tr("Cannot start"), tr("Last download request has not finished yet"));
-                    });
-                    return;
-                }
-                QString errors;
-                if (!release_download_url.isEmpty()) {
-                    auto res = NetworkRequestHelper::DownloadAsset(release_download_url, "Throne.zip", false, true);
-                    if (!res.isEmpty()) {
-                        errors += res;
-                    }
-                }
-                mu_download_update.unlock();
-                runOnUiThread([=,this] {
-                    if (errors.isEmpty()) {
-                        auto q = QMessageBox::question(nullptr, QObject::tr("Update"),
-                                                       QObject::tr("Update is ready, restart to install?"));
-                        if (q == QMessageBox::StandardButton::Yes) {
-                            this->exit_reason = ExitReason::RunUpdater;
-                            on_menu_exit_triggered();
-                        }
-                    } else {
-                        MessageBoxWarning(tr("Failed to download update assets"), errors);
-                    }
-                });
-            });
-        });
-        dialog->open();
-    });
+    if(run({"fetch",NKR_VERSION,info["digest"].toString(),info["tag"].toString(),stage.path()},QStringLiteral("Загрузка и проверка SHA-256…")).isEmpty() || busy()) return;
+    QStringList args={"install",QString::number(QCoreApplication::applicationPid()),info["digest"].toString()};
+    auto restart=LaunchArgs_WithoutPayload(Configs::dataManager->settingsRepo->argv);
+    if(!restart.isEmpty()) restart.removeFirst();
+    restart.removeAll("-tray");
+    if(!QProcess::startDetached(copy,args+restart,root)) {
+        QMessageBox::warning(this,title,QStringLiteral("Не удалось запустить установщик."));return;
+    }
+    stage.setAutoRemove(false);
+    on_menu_exit_triggered();
 }

@@ -10,6 +10,10 @@
 #include <array>
 
 class QStyleOptionViewItem;
+namespace Noctwade { struct Look; }
+QString NoctwadeStyleSheet(const Noctwade::Look &look);
+QPalette NoctwadePalette(const Noctwade::Look &look);
+QString NoctwadeFontFamily(int style);
 
 // Semantic text colours for one kind of profile row, each 4.5:1 against that row's background.
 struct RowTextColors {

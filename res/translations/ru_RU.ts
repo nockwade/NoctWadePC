@@ -2,6 +2,17 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="ru_RU">
 <context>
+    <name>ConnectionSwitch</name>
+    <message>
+        <source>On</source>
+        <translation>Вкл</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Выкл</translation>
+    </message>
+</context>
+<context>
     <name>CommandPalette</name>
     <message>
         <source>↑↓ move · Enter run · Esc close · &gt; commands only · @ settings only</source>
@@ -275,6 +286,14 @@ Outbound: %4</translation>
         <source>Unknown</source>
         <translation>Неизвестно</translation>
     </message>
+    <message>
+        <source>Independent Windows fork of Throne 1.4.7. Based on the work of the Throne and Nekoray contributors. GPLv3.</source>
+        <translation>Независимый форк Throne 1.4.7 для Windows. Основан на работе авторов Throne и Nekoray. Лицензия GPLv3.</translation>
+    </message>
+    <message>
+        <source>About Noctwade</source>
+        <translation>О Noctwade</translation>
+    </message>
 </context>
 <context>
     <name>DialogUpdate</name>
@@ -465,6 +484,18 @@ Outbound: %4</translation>
 </context>
 <context>
     <name>DialogBasicSettings</name>
+    <message>
+        <source>Custom theme</source>
+        <translation>Моя тема</translation>
+    </message>
+    <message>
+        <source>Theme Studio…</source>
+        <translation>Студия тем…</translation>
+    </message>
+    <message>
+        <source>Save and apply changes in the studio without closing Settings</source>
+        <translation>Сохранить и применить тему, не закрывая настройки</translation>
+    </message>
     <message>
         <source>Basic Settings</source>
         <translation>Основные настройки</translation>
@@ -1601,6 +1632,10 @@ Throne will restart to complete the restore.</source>
 <context>
     <name>DialogEditGroup</name>
     <message>
+        <source>Optional · defaults to the host name</source>
+        <translation>Необязательно · по умолчанию имя хоста</translation>
+    </message>
+    <message>
         <source>Edit Group</source>
         <translation>Редактирование группы</translation>
     </message>
@@ -1715,6 +1750,22 @@ Throne will restart to complete the restore.</source>
     <message>
         <source>The band above the profile list with traffic, expiry and provider links.</source>
         <translation>Полоса над списком профилей с трафиком, сроком действия и ссылками провайдера.</translation>
+    </message>
+    <message>
+        <source>HTTP exposes the link and allows profiles to be changed in transit. Use HTTPS if available. Continue?</source>
+        <translation>По HTTP ссылку можно прочитать, а профили — подменить при передаче. По возможности используйте HTTPS. Продолжить?</translation>
+    </message>
+    <message>
+        <source>Unencrypted subscription</source>
+        <translation>Подписка без шифрования</translation>
+    </message>
+    <message>
+        <source>Hide URL</source>
+        <translation>Скрыть URL</translation>
+    </message>
+    <message>
+        <source>Show URL</source>
+        <translation>Показать URL</translation>
     </message>
 </context>
 <context>
@@ -8646,6 +8697,10 @@ Close without saving?</source>
         <source>This group was deleted while you were editing it.</source>
         <translation>Эта группа была удалена, пока вы её редактировали.</translation>
     </message>
+    <message>
+        <source>Local file</source>
+        <translation>Локальный файл</translation>
+    </message>
 </context>
 <context>
     <name>GuiStartup</name>
@@ -8825,6 +8880,19 @@ Close without saving?</source>
 </context>
 <context>
     <name>MainWindow</name>
+    <message><source>Send HWID to subscription providers?</source><translation>Отправлять HWID поставщикам подписок?</translation></message>
+    <message><source>Some providers bind subscriptions to a device. If enabled, subscription requests include your device ID (HWID), OS, OS version and model.</source><translation>Некоторые поставщики привязывают подписку к устройству. Если включить эту опцию, при загрузке подписок им будут передаваться идентификатор устройства (HWID), ОС, её версия и модель устройства.</translation></message>
+    <message><source>Off by default. Change it in Settings → Subscriptions or for individual subscriptions.</source><translation>По умолчанию выключено. Выбор можно изменить в настройках подписок или для отдельной подписки.</translation></message>
+    <message><source>Keep disabled</source><translation>Оставить выключенным</translation></message>
+    <message><source>Enable HWID</source><translation>Включить HWID</translation></message>
+    <message>
+        <source>Connection</source>
+        <translation>Подключение</translation>
+    </message>
+    <message>
+        <source>Theme Studio</source>
+        <translation>Студия тем</translation>
+    </message>
     <message>
         <source>Changing the order will prevent you from restoring the order before sorting. Are you sure you want to change the order?</source>
         <translation>После изменения порядка восстановить порядок до сортировки будет невозможно. Вы уверены, что хотите изменить порядок?</translation>
@@ -10671,6 +10739,38 @@ Error: %2</source>
         <source>Search logs</source>
         <translation>Поиск по логам</translation>
     </message>
+    <message>
+        <source>Subscriptions</source>
+        <translation>Подписки</translation>
+    </message>
+    <message>
+        <source>Menu</source>
+        <translation>Меню</translation>
+    </message>
+    <message>
+        <source>Disconnected</source>
+        <translation>Отключено</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Подключено</translation>
+    </message>
+    <message>
+        <source>Select a server</source>
+        <translation>Выберите сервер</translation>
+    </message>
+    <message>
+        <source>Search servers</source>
+        <translation>Поиск серверов</translation>
+    </message>
+    <message>
+        <source>Search by name, address or protocol</source>
+        <translation>Поиск по названию, адресу или протоколу</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation>Серверы</translation>
+    </message>
 </context>
 <context>
     <name>OtpItem</name>
@@ -11312,8 +11412,8 @@ Throne продолжает попытки в фоне; перезапуск Thr
 %2</translation>
     </message>
     <message>
-        <source>[Warn] Throne did not shut down cleanly last time. Diagnostics were saved to: %1</source>
-        <translation>[Предупреждение] В прошлый раз Throne не завершил работу корректно. Результаты диагностики сохранены в: %1</translation>
+        <source>[Warn] Noctwade did not shut down cleanly last time. Diagnostics were saved to: %1</source>
+        <translation>[Предупреждение] Предыдущий сеанс Noctwade завершился неожиданно. Диагностика: %1</translation>
     </message>
     <message>
         <source>a profile that no longer exists</source>
@@ -13849,6 +13949,14 @@ Remove that endpoint from this routing profile as well?</source>
     <message>
         <source>Stopping</source>
         <translation>Отключение</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>Выключить</translation>
+    </message>
+    <message>
+        <source>Turn on</source>
+        <translation>Включить</translation>
     </message>
 </context>
 <context>
@@ -18878,6 +18986,768 @@ Remove that endpoint from this routing profile as well?</source>
     <message>
         <source>Disable</source>
         <translation>Отключить</translation>
+    </message>
+</context>
+<context>
+    <name>ProfilesTableView</name>
+    <message>
+        <source>Or paste a profile link with Ctrl+V</source>
+        <translation>Вставьте ссылку на профиль через Ctrl+V</translation>
+    </message>
+    <message>
+        <source>Add a subscription or paste a profile link with Ctrl+V.</source>
+        <translation>Добавьте подписку или вставьте ссылку на профиль с помощью Ctrl+V.</translation>
+    </message>
+    <message>
+        <source>Clear the filter to see all profiles.</source>
+        <translation>Сбросьте фильтр, чтобы увидеть все профили.</translation>
+    </message>
+    <message>
+        <source>No matching profiles</source>
+        <translation>Профилей по этому запросу нет</translation>
+    </message>
+    <message>
+        <source>This group is empty</source>
+        <translation>Здесь пока нет серверов</translation>
+    </message>
+</context>
+<context>
+    <name>ThemeStudio</name>
+    <message>
+        <source>Edit window</source>
+        <translation>Править окно</translation>
+    </message>
+    <message>
+        <source>Position preview</source>
+        <translation>Предпросмотр расположения</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg)</source>
+        <translation>Изображения (*.png *.jpg *.jpeg)</translation>
+    </message>
+    <message>
+        <source>Noctwade themes (*.nwtheme)</source>
+        <translation>Темы Noctwade (*.nwtheme)</translation>
+    </message>
+    <message>
+        <source>Theme Studio</source>
+        <translation>Студия тем</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Сбросить</translation>
+    </message>
+    <message>
+        <source>My themes</source>
+        <translation>Мои темы</translation>
+    </message>
+    <message>
+        <source>Import…</source>
+        <translation>Импорт…</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>Экспорт…</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Отменить</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <source>Presets</source>
+        <translation>Встроенные</translation>
+    </message>
+    <message>
+        <source>+ New theme</source>
+        <translation>+ Создать тему</translation>
+    </message>
+    <message>
+        <source>Save to My themes</source>
+        <translation>Сохранить в «Мои темы»</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Подключено</translation>
+    </message>
+    <message>
+        <source>Move and resize the main screen without connecting</source>
+        <translation>Настроить размер и расположение без подключения</translation>
+    </message>
+    <message>
+        <source>Window size</source>
+        <translation>Размер окна</translation>
+    </message>
+    <message>
+        <source>Current window</source>
+        <translation>Текущее окно</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Компактное</translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation>Обычное</translation>
+    </message>
+    <message>
+        <source>Wide</source>
+        <translation>Широкое</translation>
+    </message>
+    <message>
+        <source>Drag to move. Resize with a corner or the mouse wheel. Drop an image or .nwtheme here.</source>
+        <translation>Перетаскивайте объекты мышью. Размер — за угол или колёсиком. Сюда можно перенести картинку или .nwtheme.</translation>
+    </message>
+    <message>
+        <source>Save and apply</source>
+        <translation>Сохранить и применить</translation>
+    </message>
+    <message>
+        <source>Choose a window size to check the layout. Click the preview to edit it.</source>
+        <translation>Выберите размер окна для проверки макета. Нажмите на миниатюру, чтобы перейти к правке.</translation>
+    </message>
+    <message>
+        <source>CONNECTED</source>
+        <translation>ПОДКЛЮЧЕНО</translation>
+    </message>
+    <message>
+        <source>DISCONNECTED</source>
+        <translation>ОТКЛЮЧЕНО</translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation>Стиль</translation>
+    </message>
+    <message>
+        <source>Theme name</source>
+        <translation>Название темы</translation>
+    </message>
+    <message>
+        <source>Quick accent</source>
+        <translation>Палитра</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Окно</translation>
+    </message>
+    <message>
+        <source>Panels</source>
+        <translation>Панели</translation>
+    </message>
+    <message>
+        <source>Accent</source>
+        <translation>Акцент</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Текст</translation>
+    </message>
+    <message>
+        <source>Secondary text</source>
+        <translation>Вторичный текст</translation>
+    </message>
+    <message>
+        <source>Typeface</source>
+        <translation>Шрифт</translation>
+    </message>
+    <message>
+        <source>Sans serif</source>
+        <translation>Без засечек</translation>
+    </message>
+    <message>
+        <source>Monospace</source>
+        <translation>Моноширинный</translation>
+    </message>
+    <message>
+        <source>Serif</source>
+        <translation>С засечками</translation>
+    </message>
+    <message>
+        <source>Corner radius</source>
+        <translation>Радиус углов</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Фон</translation>
+    </message>
+    <message>
+        <source>Scene</source>
+        <translation>Сцена</translation>
+    </message>
+    <message>
+        <source>Moonlit mountains</source>
+        <translation>Лунные горы</translation>
+    </message>
+    <message>
+        <source>Solid color</source>
+        <translation>Сплошной цвет</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Сетка</translation>
+    </message>
+    <message>
+        <source>Dot-matrix world map</source>
+        <translation>Точечная карта мира</translation>
+    </message>
+    <message>
+        <source>CRT scanlines</source>
+        <translation>Строки ЭЛТ</translation>
+    </message>
+    <message>
+        <source>Custom image</source>
+        <translation>Своё изображение</translation>
+    </message>
+    <message>
+        <source>Violet orbit</source>
+        <translation>Фиолетовая орбита</translation>
+    </message>
+    <message>
+        <source>Ink mountains</source>
+        <translation>Горы тушью</translation>
+    </message>
+    <message>
+        <source>Sunset city</source>
+        <translation>Город на закате</translation>
+    </message>
+    <message>
+        <source>Northern lights</source>
+        <translation>Северное сияние</translation>
+    </message>
+    <message>
+        <source>Darken edges</source>
+        <translation>Виньетка</translation>
+    </message>
+    <message>
+        <source>Decorative frame</source>
+        <translation>Декоративная рамка</translation>
+    </message>
+    <message>
+        <source>Choose image…</source>
+        <translation>Выбрать изображение…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Image fit</source>
+        <translation>Масштабирование</translation>
+    </message>
+    <message>
+        <source>Fill and crop</source>
+        <translation>Заполнить с обрезкой</translation>
+    </message>
+    <message>
+        <source>Fit inside</source>
+        <translation>Вписать</translation>
+    </message>
+    <message>
+        <source>Stretch</source>
+        <translation>Растянуть</translation>
+    </message>
+    <message>
+        <source>Background opacity</source>
+        <translation>Непрозрачность фона</translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation>Масштаб</translation>
+    </message>
+    <message>
+        <source>Focus X</source>
+        <translation>Кадр по X</translation>
+    </message>
+    <message>
+        <source>Focus Y</source>
+        <translation>Кадр по Y</translation>
+    </message>
+    <message>
+        <source>Effect</source>
+        <translation>Эффект</translation>
+    </message>
+    <message>
+        <source>No effect</source>
+        <translation>Без эффектов</translation>
+    </message>
+    <message>
+        <source>Stardust</source>
+        <translation>Звёздная пыль</translation>
+    </message>
+    <message>
+        <source>Snow</source>
+        <translation>Снег</translation>
+    </message>
+    <message>
+        <source>Rain</source>
+        <translation>Дождь</translation>
+    </message>
+    <message>
+        <source>Scanlines</source>
+        <translation>Строки экрана</translation>
+    </message>
+    <message>
+        <source>Shooting stars</source>
+        <translation>Звездопад</translation>
+    </message>
+    <message>
+        <source>Intensity</source>
+        <translation>Сила эффекта</translation>
+    </message>
+    <message>
+        <source>Choose an image</source>
+        <translation>Выберите изображение</translation>
+    </message>
+    <message>
+        <source>Image not loaded</source>
+        <translation>Не удалось загрузить изображение</translation>
+    </message>
+    <message>
+        <source>Use a PNG or JPEG up to 2 MB, 4096 px per side and 8 megapixels.</source>
+        <translation>Выберите PNG или JPEG до 2 МБ, не больше 4096 пикселей по стороне и 8 мегапикселей.</translation>
+    </message>
+    <message>
+        <source>Layout</source>
+        <translation>Макет</translation>
+    </message>
+    <message>
+        <source>Terminal sidebar and bottom journal</source>
+        <translation>Боковое меню и нижний журнал</translation>
+    </message>
+    <message>
+        <source>Swap servers and connection panels</source>
+        <translation>Поменять панели местами</translation>
+    </message>
+    <message>
+        <source>Status below the button</source>
+        <translation>Статус под кнопкой</translation>
+    </message>
+    <message>
+        <source>Clock on the scene</source>
+        <translation>Часы поверх фона</translation>
+    </message>
+    <message>
+        <source>Switches above the scene</source>
+        <translation>Переключатели над сценой</translation>
+    </message>
+    <message>
+        <source>Swap switches</source>
+        <translation>Поменять переключатели местами</translation>
+    </message>
+    <message>
+        <source>Switch height</source>
+        <translation>Высота переключателей</translation>
+    </message>
+    <message>
+        <source>Menu width</source>
+        <translation>Ширина меню</translation>
+    </message>
+    <message>
+        <source>Status column</source>
+        <translation>Ширина статуса</translation>
+    </message>
+    <message>
+        <source>Journal height</source>
+        <translation>Высота журнала</translation>
+    </message>
+    <message>
+        <source>Server panel width</source>
+        <translation>Ширина списка серверов</translation>
+    </message>
+    <message>
+        <source>Panel padding</source>
+        <translation>Отступы панелей</translation>
+    </message>
+    <message>
+        <source>Header title</source>
+        <translation>Заголовок окна</translation>
+    </message>
+    <message>
+        <source>Header tagline</source>
+        <translation>Подпись под заголовком</translation>
+    </message>
+    <message>
+        <source>Server panel title</source>
+        <translation>Заголовок списка серверов</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation>Серверы</translation>
+    </message>
+    <message>
+        <source>Button</source>
+        <translation>Кнопка</translation>
+    </message>
+    <message>
+        <source>Shape</source>
+        <translation>Форма</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>Квадрат</translation>
+    </message>
+    <message>
+        <source>Soft square</source>
+        <translation>Скруглённый квадрат</translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <translation>Круг</translation>
+    </message>
+    <message>
+        <source>Terminal command</source>
+        <translation>Команда терминала</translation>
+    </message>
+    <message>
+        <source>Moon</source>
+        <translation>Луна</translation>
+    </message>
+    <message>
+        <source>Capsule</source>
+        <translation>Капсула</translation>
+    </message>
+    <message>
+        <source>Hexagon</source>
+        <translation>Шестиугольник</translation>
+    </message>
+    <message>
+        <source>Sun</source>
+        <translation>Солнце</translation>
+    </message>
+    <message>
+        <source>Power</source>
+        <translation>Питание</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Запуск</translation>
+    </message>
+    <message>
+        <source>Lightning</source>
+        <translation>Молния</translation>
+    </message>
+    <message>
+        <source>Prompt</source>
+        <translation>Консоль</translation>
+    </message>
+    <message>
+        <source>Shield</source>
+        <translation>Щит</translation>
+    </message>
+    <message>
+        <source>Crescent</source>
+        <translation>Полумесяц</translation>
+    </message>
+    <message>
+        <source>Spark</source>
+        <translation>Звезда</translation>
+    </message>
+    <message>
+        <source>Heart</source>
+        <translation>Сердце</translation>
+    </message>
+    <message>
+        <source>Pulse</source>
+        <translation>Пульс</translation>
+    </message>
+    <message>
+        <source>Rocket</source>
+        <translation>Ракета</translation>
+    </message>
+    <message>
+        <source>Compass</source>
+        <translation>Компас</translation>
+    </message>
+    <message>
+        <source>Leaf</source>
+        <translation>Лист</translation>
+    </message>
+    <message>
+        <source>Outline instead of solid fill</source>
+        <translation>Контур вместо заливки</translation>
+    </message>
+    <message>
+        <source>Glow</source>
+        <translation>Свечение</translation>
+    </message>
+    <message>
+        <source>Show icon</source>
+        <translation>Показывать значок</translation>
+    </message>
+    <message>
+        <source>Show label</source>
+        <translation>Показывать надпись</translation>
+    </message>
+    <message>
+        <source>Button size</source>
+        <translation>Размер кнопки</translation>
+    </message>
+    <message>
+        <source>Horizontal position</source>
+        <translation>Положение по X</translation>
+    </message>
+    <message>
+        <source>Vertical position</source>
+        <translation>Положение по Y</translation>
+    </message>
+    <message>
+        <source>Connect label</source>
+        <translation>Надпись включения</translation>
+    </message>
+    <message>
+        <source>Default label</source>
+        <translation>По умолчанию</translation>
+    </message>
+    <message>
+        <source>Disconnect label</source>
+        <translation>Надпись выключения</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Слои</translation>
+    </message>
+    <message>
+        <source>Clock</source>
+        <translation>Часы</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Классика</translation>
+    </message>
+    <message>
+        <source>Digital</source>
+        <translation>Сегменты</translation>
+    </message>
+    <message>
+        <source>Orbit</source>
+        <translation>Орбита</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Табло</translation>
+    </message>
+    <message>
+        <source>Matrix</source>
+        <translation>Матрица</translation>
+    </message>
+    <message>
+        <source>Clock size</source>
+        <translation>Размер часов</translation>
+    </message>
+    <message>
+        <source>+ Image…</source>
+        <translation>+ Картинка…</translation>
+    </message>
+    <message>
+        <source>+ Text</source>
+        <translation>+ Надпись</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Ниже</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Выше</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>Скрыть</translation>
+    </message>
+    <message>
+        <source>Locked</source>
+        <translation>Закрепить</translation>
+    </message>
+    <message>
+        <source>Shadow</source>
+        <translation>Тень</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Копия</translation>
+    </message>
+    <message>
+        <source>Your text</source>
+        <translation>Ваш текст</translation>
+    </message>
+    <message>
+        <source>Layer size</source>
+        <translation>Размер слоя</translation>
+    </message>
+    <message>
+        <source>Layer opacity</source>
+        <translation>Непрозрачность слоя</translation>
+    </message>
+    <message>
+        <source>Rotation</source>
+        <translation>Поворот</translation>
+    </message>
+    <message>
+        <source>Mirror horizontally</source>
+        <translation>Отразить по горизонтали</translation>
+    </message>
+    <message>
+        <source>Character %1</source>
+        <translation>Персонаж %1</translation>
+    </message>
+    <message>
+        <source>Cat</source>
+        <translation>Кот</translation>
+    </message>
+    <message>
+        <source>Fox</source>
+        <translation>Лис</translation>
+    </message>
+    <message>
+        <source>Astronaut</source>
+        <translation>Космонавт</translation>
+    </message>
+    <message>
+        <source>Theme not loaded</source>
+        <translation>Не удалось загрузить тему</translation>
+    </message>
+    <message>
+        <source>The file is invalid, too large, or uses an unsupported theme version.</source>
+        <translation>Файл повреждён, слишком большой или использует неподдерживаемую версию формата.</translation>
+    </message>
+    <message>
+        <source>Loaded into preview</source>
+        <translation>Тема открыта для просмотра</translation>
+    </message>
+    <message>
+        <source>Six layers already in use</source>
+        <translation>Уже добавлено шесть слоёв</translation>
+    </message>
+    <message>
+        <source>Theme not saved</source>
+        <translation>Не удалось сохранить тему</translation>
+    </message>
+    <message>
+        <source>Could not write the theme file.</source>
+        <translation>Не удалось записать файл темы.</translation>
+    </message>
+    <message>
+        <source>Import theme</source>
+        <translation>Импорт темы</translation>
+    </message>
+    <message>
+        <source>Export theme</source>
+        <translation>Экспорт темы</translation>
+    </message>
+    <message>
+        <source>Replace existing theme?</source>
+        <translation>Заменить существующую тему?</translation>
+    </message>
+    <message>
+        <source>Exported: %1</source>
+        <translation>Экспортировано: %1</translation>
+    </message>
+    <message>
+        <source>Choose a shorter name.</source>
+        <translation>Выберите более короткое имя.</translation>
+    </message>
+    <message>
+        <source>Saved to My themes</source>
+        <translation>Сохранено в «Мои темы»</translation>
+    </message>
+    <message>
+        <source>+  Save this design as your first theme</source>
+        <translation>+  Сохранить этот дизайн как первую тему</translation>
+    </message>
+    <message>
+        <source>New theme</source>
+        <translation>Новая тема</translation>
+    </message>
+    <message>
+        <source>Start a new theme from the current design</source>
+        <translation>Создать тему на основе текущего оформления</translation>
+    </message>
+    <message>
+        <source>Delete this saved theme?</source>
+        <translation>Удалить эту сохранённую тему?</translation>
+    </message>
+    <message>
+        <source>Could not delete the theme.</source>
+        <translation>Не удалось удалить тему.</translation>
+    </message>
+    <message>
+        <source>Window editor</source>
+        <translation>Правка окна</translation>
+    </message>
+    <message>
+        <source>Studio</source>
+        <translation>Студия</translation>
+    </message>
+    <message>
+        <source>Hide handles</source>
+        <translation>Без рамок</translation>
+    </message>
+    <message>
+        <source>Save a copy</source>
+        <translation>Сохранить копию</translation>
+    </message>
+    <message>
+        <source>Selected item</source>
+        <translation>Выбор объекта</translation>
+    </message>
+    <message>
+        <source>Switches</source>
+        <translation>Переключатели</translation>
+    </message>
+    <message>
+        <source>Resize panels</source>
+        <translation>Ширина панелей</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>По центру</translation>
+    </message>
+    <message>
+        <source>Snap</source>
+        <translation>Привязка</translation>
+    </message>
+    <message>
+        <source>Swap</source>
+        <translation>Поменять</translation>
+    </message>
+    <message>
+        <source>Drag to move. Pull an edge to resize.</source>
+        <translation>Тяните за край для размера, за центр — для перемещения.</translation>
+    </message>
+    <message>
+        <source>Drag to crop. Wheel to zoom an image.</source>
+        <translation>Тяните фото для кадрирования, колесо — масштаб.</translation>
+    </message>
+    <message>
+        <source>Drag onto the scene or dock at the top or bottom.</source>
+        <translation>Перенесите на фон или к верхнему и нижнему краю.</translation>
+    </message>
+    <message>
+        <source>Drag to the opposite side to swap panels.</source>
+        <translation>Перетащите на другую сторону, чтобы поменять панели.</translation>
+    </message>
+    <message>
+        <source>Move up or down. Drag sideways to swap.</source>
+        <translation>Вверх или вниз. В сторону — поменять местами.</translation>
+    </message>
+    <message>
+        <source>Double-click to edit text.</source>
+        <translation>Двойной щелчок — правка надписи.</translation>
+    </message>
+    <message>
+        <source>Show handles</source>
+        <translation>К правке</translation>
+    </message>
+    <message>
+        <source>Double-click to reset</source>
+        <translation>Двойной щелчок — сброс размера</translation>
     </message>
 </context>
 </TS>

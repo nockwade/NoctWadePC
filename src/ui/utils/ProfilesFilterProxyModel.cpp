@@ -46,12 +46,13 @@ ProfilesTableModel *ProfilesFilterProxyModel::profilesModel() const {
 }
 
 bool ProfilesFilterProxyModel::hasActiveFilter() const {
-    return !m_type.isEmpty() || !m_address.isEmpty() || !m_name.isEmpty() || !m_testTerms.isEmpty();
+    return m_favorites || !m_query.isEmpty() || !m_type.isEmpty() || !m_address.isEmpty() || !m_name.isEmpty() || !m_testTerms.isEmpty();
 }
 
 void ProfilesFilterProxyModel::setFilters(const QString &type, const QString &address,
-                                          const QString &name, const QString &test) {
-    if (m_type == type && m_address == address && m_name == name && m_test == test) return;
+                                          const QString &name, const QString &test, const QString &query) {
+    if (m_query == query && m_type == type && m_address == address && m_name == name && m_test == test) return;
+    m_query = query;
     m_type = type;
     m_address = address;
     m_name = name;
@@ -102,10 +103,14 @@ bool ProfilesFilterProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex
     auto *model = profilesModel();
     if (!model) return true;
 
+    if (m_favorites && !model->index(sourceRow,0).data(ProfilesTableModel::PinnedRole).toBool()) return false;
     // A profile that failed to load stays visible rather than becoming unreachable.
     const auto *key = model->filterKeyAt(sourceRow);
     if (!key) return true;
 
+    if (!m_query.isEmpty() && !key->name.contains(m_query, Qt::CaseInsensitive)
+        && !key->address.contains(m_query, Qt::CaseInsensitive) && !key->type.contains(m_query, Qt::CaseInsensitive)
+        && !key->effectiveAddress.contains(m_query, Qt::CaseInsensitive)) return false;
     if (!m_address.isEmpty()) {
         if (m_address.startsWith(portPrefix)) {
             if (!portMatches(key->port)) return false;

@@ -139,7 +139,7 @@ void MainWindow::on_menu_add_subscription_triggered() {
     dialog->deleteLater();
 
     if (ret == QDialog::Accepted) {
-        if (const auto error = Engine::GroupService::Add(ent)) MW_show_log(error->message);
+        if (const auto error = Engine::GroupService::AddInteractive(ent)) MW_show_log(error->message);
     }
 }
 

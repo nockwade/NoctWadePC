@@ -13,7 +13,8 @@ public:
 
     // `address` also takes "port=N", "port=MIN:MAX", "port=MIN:", "port=:MAX".
     // `test` words must all match: a country or a working service; "=word" = fully available; "!word" = refused or another country; "service+XX"/"+!XX" = its region.
-    void setFilters(const QString &type, const QString &address, const QString &name, const QString &test);
+    void setFilters(const QString &type, const QString &address, const QString &name, const QString &test, const QString &query = {});
+    void favoritesOnly(bool active) { m_favorites=active; invalidateRowsFilter(); }
     bool hasActiveFilter() const;
 
     ProfilesTableModel *profilesModel() const;
@@ -35,6 +36,8 @@ protected:
 private:
     bool portMatches(int port) const;
 
+    bool m_favorites=false;
+    QString m_query;
     QString m_type;
     QString m_address;
     QString m_name;

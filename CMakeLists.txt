@@ -36,8 +36,8 @@ endif ()
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network LinguistTools ${QT_DBUS_COMPONENT})
 
-include("cmake/nkr.cmake")
 
+include("cmake/nkr.cmake")
 #### Platform Variables ####
 if (APPLE)
     include("cmake/macos/macos.cmake")
@@ -215,6 +215,16 @@ set(PROJECT_SOURCES
 
         include/ui/setting/ThemeManager.hpp
         src/ui/setting/ThemeManager.cpp
+        src/ui/setting/NoctwadeLook.cpp
+        src/ui/setting/ThemeStudio.cpp
+        src/ui/widget/SessionPanel.cpp
+        src/ui/widget/ThemeWorkspace.cpp
+        src/ui/setting/ThemeArrange.cpp
+        include/ui/setting/ThemeArrange.hpp
+        include/ui/widget/ThemeWorkspace.hpp
+        include/ui/setting/NoctwadeLook.hpp
+        include/ui/setting/ThemeStudio.hpp
+        include/ui/widget/SessionPanel.hpp
         src/ui/setting/Icon.cpp
 
         src/ui/mainWindow/mainwindow_setup.cpp
@@ -946,6 +956,7 @@ set_target_properties(Throne PROPERTIES
 if (WIN32 AND MSVC)
     set_target_properties(Throne PROPERTIES UNITY_BUILD ON)
 endif ()
+set_property(SOURCE src/ui/widget/ThemeWorkspace.cpp src/ui/setting/ThemeArrange.cpp PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
 set_property(SOURCE "3rdparty/SQLiteCpp/src/sqlite3.c" PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
 set_property(SOURCE "3rdparty/monocypher/monocypher.c" PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
 # Listed mid-way, they would regroup every MSVC unity batch after them.
@@ -1003,4 +1014,10 @@ target_link_libraries(Throne PRIVATE
         ${PLATFORM_LIBRARIES}
 )
 
+if(WIN32)
+    set_target_properties(Throne PROPERTIES OUTPUT_NAME NoctWadePC)
+    if(MSVC AND NOT QT6_IS_SHARED_LIBS_BUILD)
+        include(cmake/windows/schannel.cmake)
+    endif()
+endif()
 qt_finalize_executable(Throne)

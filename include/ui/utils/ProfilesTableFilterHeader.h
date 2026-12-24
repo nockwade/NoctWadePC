@@ -71,7 +71,12 @@ public:
             emit testFilterChanged(text);
         });
 
-        for (QLineEdit *edit : filterEdits()) edit->installEventFilter(this);
+        for (QLineEdit *edit : filterEdits()) {
+            edit->installEventFilter(this);
+            edit->setObjectName("nwFilterField");
+            if(edit->toolTip().isEmpty()) edit->setToolTip(edit->accessibleName());
+            edit->setFrame(false);
+        }
 
         connect(this, &QHeaderView::sectionResized, this, &ProfilesTableFilterHeader::adjustPositions);
         connect(this, &QHeaderView::sectionMoved, this, [this] {
@@ -156,15 +161,14 @@ public:
         edit->end(false);
     }
 
+    SubscriptionInfoCard *subscriptionCard() const { return m_subCard; }
+
     QSize sizeHint() const override {
         QSize s = QHeaderView::sizeHint();
         // Keep a right-clickable header even when every column has been unchecked.
         s.setHeight(qMax(s.height(), fontMetrics().height() + 2 * style()->pixelMetric(QStyle::PM_HeaderMargin, nullptr, this)));
         if (m_filtersVisible) {
-            s.setHeight(s.height() + 32);
-        }
-        if (!m_subCard->isHidden()) {
-            s.setHeight(s.height() + m_subCard->height());
+            s.setHeight(qMax(29,s.height()+7)+filterHeight()+10);
         }
         return s;
     }
@@ -177,9 +181,19 @@ protected:
     }
 
     void paintSection(QPainter *painter, const QRect &rect, int logicalIndex) const override {
-        const int bandHeight = m_subCard->isHidden() ? 0 : m_subCard->height();
-        const QRect sectionRect = rect.adjusted(0, bandHeight, 0, 0);
-        QHeaderView::paintSection(painter, sectionRect, logicalIndex);
+        QRect sectionRect=rect;
+        if (m_filtersVisible) {
+            painter->save();
+            painter->fillRect(rect,palette().base());
+            sectionRect.setHeight(rect.height()-filterHeight()-10);
+            auto f=font(); f.setPixelSize(12);f.setWeight(QFont::DemiBold);painter->setFont(f);
+            painter->setPen(logicalIndex==m_sortSection ? palette().link().color() : palette().text().color());
+            auto label=model()->headerData(logicalIndex,Qt::Horizontal).toString();
+            const int pad=logicalIndex==m_sortSection ? HeaderSortArrow::kRoom : 3;
+            const auto room=sectionRect.adjusted(pad,0,-pad,0);
+            painter->drawText(room,Qt::AlignCenter,painter->fontMetrics().elidedText(label,Qt::ElideRight,room.width()));
+            painter->restore();
+        } else QHeaderView::paintSection(painter,sectionRect,logicalIndex);
         if (logicalIndex == m_sortSection) HeaderSortArrow::paint(this, painter, sectionRect, logicalIndex, m_sortDescending);
     }
 
@@ -238,7 +252,7 @@ public slots:
         }
 
         if (auto btn = qobject_cast<QToolButton*>(sender())) {
-            btn->setToolTip(QString("%1 (%2)").arg(visible ? tr("Disable Filter") : tr("Enable Filter"), QKeySequence(QKeySequence::Find).toString(QKeySequence::NativeText)));
+            btn->setToolTip(visible ? tr("Disable Filter") : tr("Enable Filter"));
         }
 
         for (QLineEdit *edit : filterEdits()) edit->setVisible(visible);
@@ -251,23 +265,18 @@ public slots:
     }
 
     void adjustPositions() {
-        if (!m_subCard->isHidden()) {
-            const QRect tableRect = parentWidget()->contentsRect();
-            const QPoint headerPos = mapTo(parentWidget(), QPoint(0, 0));
-            m_subCard->setGeometry(tableRect.left(), headerPos.y(),
-                                   headerPos.x() + width() - tableRect.left(), m_subCard->height());
-            m_subCard->raise();
-        }
-
         if (!m_filtersVisible || !address_filter || !name_filter || !type_filter
             || !test_filter || count() < ProfilesTableModel::ColumnCount) {
 	        return;
 	    }
 
-        const int editHeight = 24;
+        const int editHeight = filterHeight();
         const int topPos = height() - editHeight - 4;
         QLineEdit *hiddenFocus = nullptr;
 
+        int slotsLeft=0;
+        for (auto *edit:filterEdits()) if(!isSectionHidden(columnOf(edit))) ++slotsLeft;
+        int x=0;
         auto place = [&](QLineEdit *edit, int section) {
             const bool visible = !isSectionHidden(section);
             if (!visible) {
@@ -276,12 +285,13 @@ public slots:
             }
             edit->setVisible(visible);
             if (!visible) return;
-            edit->setGeometry(sectionViewportPosition(section) + 2, topPos, sectionSize(section) - 4, editHeight);
+            const int cell=(viewport()->width()-x)/qMax(1,slotsLeft--);
+            const auto text=model()->headerData(section,Qt::Horizontal).toString();
+            edit->setPlaceholderText(edit->fontMetrics().elidedText(text,Qt::ElideRight,qMax(1,cell-20)));
+            edit->setGeometry(x+2,topPos,qMax(1,cell-5),editHeight);
+            x+=cell;
         };
-        place(type_filter, ProfilesTableModel::ColType);
-        place(address_filter, ProfilesTableModel::ColAddress);
-        place(name_filter, ProfilesTableModel::ColName);
-        place(test_filter, ProfilesTableModel::ColExitIP);
+        for(auto *edit:filterEditsOnScreen()) place(edit,columnOf(edit));
         if (hiddenFocus) focusLastFilterField();
     }
 
@@ -298,6 +308,7 @@ signals:
     void closeRequested();
 
 private:
+    int filterHeight() const { return qMax(30,fontMetrics().height()+12); }
     std::array<QLineEdit*, 4> filterEdits() const {
         return {type_filter, address_filter, name_filter, test_filter};
     }

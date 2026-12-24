@@ -288,7 +288,7 @@ private:
     // Set by request_unattended_exit: no dialog during the teardown, and a restart stays in the tray when the window was hidden.
     bool m_exitUnattended = false;
     bool m_exitKeepTray = false;
-    QMutex mu_download_update;
+    QToolButton *m_favorites=nullptr;
     QMutex mu_download_dashboard;
     class ConnectionsTreeModel *connectionsModel = nullptr;
     class ConnectionsTreeFilterProxyModel *connectionsFilterModel = nullptr;
@@ -299,6 +299,13 @@ private:
     QToolButton *connectionExpandButton = nullptr;
     QToolButton *connectionCloseAllButton = nullptr;
     QToolButton *groupListButton = nullptr;
+    QAbstractButton *m_serverTab = nullptr;
+    QLineEdit *m_nodeSearch = nullptr;
+    QLabel *m_targetNode = nullptr;
+    QLabel *m_sessionTime = nullptr;
+    QLabel *m_sessionState = nullptr;
+    QElapsedTimer m_sessionClock;
+    QTimer *m_sessionTick = nullptr;
     QToolButton *profileFilterButton = nullptr;
     QIcon connectionCloseIcon;
     QIcon connectionExpandIcon;
@@ -420,6 +427,7 @@ private:
     void refresh_startstop_button();
     void refresh_window_title();
     void refresh_tray_tooltip();
+    void togglePins(const QList<int> &selected);
     void refresh_pin_action();
     void refresh_action_states();
 
@@ -531,9 +539,9 @@ private:
     void applyLogBrowserFont();
 
     void applyTopBarMetrics();
-    bool usesTightLabels() const;
 
     QSize designMinimumSize;
+    bool m_presented = false;
 
     QTimer *m_proxyListRefreshDebounce = nullptr;
     void scheduleProxyListRefresh();

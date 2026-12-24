@@ -248,7 +248,8 @@ QSize DataView::sizeHint() const {
 }
 
 QSize DataView::minimumSizeHint() const {
-    return {0, 0};
+    // The restart notice and its action links must fit even next to a crowded list.
+    return {0, sizeHint().height()};
 }
 
 // ---- content

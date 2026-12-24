@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QTableView>
+#include <QPainter>
+#include <QElapsedTimer>
+#include <QTimer>
 #include <functional>
 
 class ProfilesTableMotion;
@@ -14,7 +17,11 @@ public:
     // Drops in source-model rows; target == row count means the unpinned end.
     std::function<void(int from, int target, bool below)> rowDropped;
 
+    std::function<void(int)> testLatency, toggleFavorite;
+    bool isChipPaint(const QPainter *p,int left) const { return m_dirtyLeft>=left && p->device()==viewport(); }
+    bool pressingLatency(int profileId) const { return m_pressedLatencyId==profileId; }
     void updatePinnedIndicator();
+    void setEmptyAction(QAction *action);
 
     void setModel(QAbstractItemModel *model) override;
 
@@ -26,6 +33,7 @@ public:
     void applyLook();
 
 protected:
+    bool viewportEvent(QEvent *event) override;
     bool event(QEvent *event) override;
     void updateGeometries() override;
     void paintEvent(QPaintEvent *event) override;
@@ -36,6 +44,14 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
+    int m_dirtyLeft = 0;
+    int m_pressedStar = -1;
+    int m_pressedLatencyId = -1;
+    class QToolButton *m_emptyAction = nullptr;
+    QRect signalArea() const;
+    void paintSignal(const QRect &area);
+    QTimer m_signalTimer;
+    QElapsedTimer m_signalClock;
     void ensureCurrentRowSelected();
     QPoint contextMenuViewportPos();
     ProfilesTableMotion *m_motion = nullptr;

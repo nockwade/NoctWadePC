@@ -2,6 +2,7 @@
 #include <QApplication>
 #include <QFile>
 #include <QFont>
+#include <QFontDatabase>
 #include <QPalette>
 #include <QColor>
 #include <QMap>
@@ -23,6 +24,7 @@
 #include <cmath>
 
 #include "include/ui/setting/ThemeManager.hpp"
+#include "include/ui/setting/NoctwadeLook.hpp"
 
 #include <QGlobalStatic>
 
@@ -444,6 +446,160 @@ static void requestColorScheme(Qt::ColorScheme scheme) {
 }
 #endif
 
+static ThemeColors lookColors(const Noctwade::Look &look) {
+    const auto text = separate(look.text, look.surface, 4.5);
+    const auto accent = separate(look.accent, look.surface, 4.5);
+    const auto button = blendToward(look.text, look.window, .055);
+    const auto muted = separate(look.muted, look.surface, 4.5);
+    return {
+        look.window, separate(look.text, look.window, 4.5),
+        look.surface, blendToward(look.text, look.surface, .035), text,
+        button, separate(text, button, 4.5), Qt::white,
+        blendToward(accent, look.surface, .24), text, accent,
+        button, separate(text, button, 4.5), muted,
+        separate(blendToward(text, look.surface, .35), look.surface, 2.8),
+        blendToward(accent, look.surface, .16),
+    };
+}
+
+QPalette NoctwadePalette(const Noctwade::Look &look) {
+    const auto colors = lookColors(look);
+    auto palette = buildThemePalette(colors);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    palette.setColor(QPalette::Accent, colors.link);
+#endif
+    return palette;
+}
+
+QString NoctwadeFontFamily(int style) {
+    if (style == Noctwade::Mono) {
+#ifdef Q_OS_WIN
+        return QStringLiteral("Consolas");
+#else
+        return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
+#endif
+    }
+    if (style == Noctwade::Serif) return QStringLiteral("Georgia");
+    return qApp->font().family();
+}
+
+// Match the widget-painted session controls to the same geometry and palette as the shell.
+static QString noctwadeSheet(const ThemeColors &c, const Noctwade::Look &look) {
+    const QColor edge = look.sidebar ? blendToward(c.link,c.window,.68) : blendToward(c.text,c.base,.13);
+    const QColor hover = blendToward(c.link, c.base, .13);
+    const QColor ink = contrastRatio(c.link, Qt::white) >= 4.5 ? QColor(Qt::white) : QColor("#07110c");
+    return QStringLiteral(R"qss(
+        #centralwidget { background: %9; }
+        #centralwidget, #centralwidget QWidget, QMenu { font-family: "%10"; }
+        #nwRail, #nwSideNav, #nwControls, #nwBrowser, #nwFooterHost {
+            background: %1; border: 1px solid %2; border-radius: %8px;
+        }
+        #nwSideTitle, #nwPrompt, #nwShellIcon, #nwState { color: %3; font-weight: bold; }
+        #nwSideTitle { font-size: 16px; padding: 8px 3px 14px; border-bottom: 1px solid %2; }
+
+        #nwState { font-size: 12px; letter-spacing: 1.6px; }
+        #nwPrompt { font-size: 14px; }
+        #nwCaption, #nwSectionLabel { color: %4; font-size: 11px; }
+        #nwTitle, #nwWordmark { font-size: 19px; font-weight: bold; }
+        #nwTime { font-family: "%11"; font-size: 44px; font-weight: normal; letter-spacing: 1px; }
+        #nwWordmark { font-size: 20px; }
+        #nwReadout { border-top: 1px solid %2; }
+        #nwControls[nwTerminal="true"] #nwReadout { border:none; }
+        #nwTarget { color: %3; font-size: 13px; font-weight: 600; }
+        #nwTargetChevron { color:%3; font-size:19px; }
+        #nwReadout QPushButton#nwTargetLink { background:transparent; padding:0; border:1px solid transparent; }
+        #nwReadout QPushButton#nwTargetLink:hover {background:%5;}
+        #nwReadout QPushButton#nwTargetLink:focus {border:1px solid %3;}
+        #nwDivider {background:%2; border:none;}
+        #nwAddressToggle {font-size:12px; font-weight:bold;}
+        #nwBrowser QToolButton#nwAddressToggle {border:1px solid %2; color:%4;}
+        #nwBrowser QToolButton#nwAddressToggle:checked {color:%3; border-color:%3; background:%5;}
+        #nwBrowser QToolButton#nwAddressToggle:hover {border-color:%3;}
+        #nwBrowser QToolButton#nwTableMode {padding:4px;}
+        #nwBrowser QToolButton#nwTableMode:checked {background:%5; color:%3;}
+        #nwBrowser QTabBar::tab:top { padding:7px 12px; font-weight:600; }
+        #nwBrowser QTabBar::tab:top:selected {background:%5; border-bottom:2px solid %3;}
+        #nwBrowser QTabBar::tab:top:hover {color:%3;}
+        #nwBrowser QScrollBar:vertical, QDialog QScrollBar:vertical, #nwFooterHost QScrollBar:vertical { width:10px; background:transparent; margin:0; }
+        #nwBrowser QScrollBar::handle:vertical, QDialog QScrollBar::handle:vertical, #nwFooterHost QScrollBar::handle:vertical {background:%2; min-height:24px; margin:0 2px; border-radius:3px;}
+        #nwBrowser QScrollBar::handle:vertical:hover, QDialog QScrollBar::handle:vertical:hover, #nwFooterHost QScrollBar::handle:vertical:hover {background:%4;}
+        #nwBrowser QScrollBar::add-line:vertical, #nwBrowser QScrollBar::sub-line:vertical, QDialog QScrollBar::add-line:vertical, QDialog QScrollBar::sub-line:vertical,
+        #nwFooterHost QScrollBar::add-line:vertical, #nwFooterHost QScrollBar::sub-line:vertical {height:0;}
+        #nwBrowser QScrollBar::add-page:vertical, #nwBrowser QScrollBar::sub-page:vertical, QDialog QScrollBar::add-page:vertical, QDialog QScrollBar::sub-page:vertical,
+        #nwFooterHost QScrollBar::add-page:vertical, #nwFooterHost QScrollBar::sub-page:vertical {background:transparent;}
+        #nwBrowser QScrollBar:horizontal {height:10px; background:transparent; margin:0;}
+        #nwBrowser QScrollBar::handle:horizontal { background:%2; min-width:22px; margin:2px 0; border-radius:3px; }
+        #nwBrowser QScrollBar::handle:horizontal:hover {background:%4;}
+        #nwBrowser QScrollBar::add-line:horizontal,#nwBrowser QScrollBar::sub-line:horizontal {width:0;}
+        #nwBrowser QScrollBar::add-page:horizontal,#nwBrowser QScrollBar::sub-page:horizontal {background:transparent;}
+        #label_speed, #label_inbound, #label_running { color: %4; font-size: 11px; }
+        #nwStatusCard { background: transparent; border: none; }
+        #nwControls[nwTerminal="true"] #nwTime { font-size: 34px; letter-spacing: 0; }
+        #nwControls[nwTerminal="true"] #nwState { font-size: 15px; letter-spacing: 1px; }
+        #nwSearch { background: %9; border: 1px solid %2; padding: 6px; border-radius: %8px; }
+        #nwBrowser QLineEdit#nwFilterField { border:1px solid %2; background:%9; border-radius:5px; padding:2px 6px; font-size:12px; }
+        #nwBrowser QLineEdit#nwFilterField:focus { border-color:%3; background:%1; }
+        #nwSearch:focus { border-color: %3; }
+        #nwRail QToolButton, #nwBrowser QToolButton, #nwSideNav QPushButton, #nwFooterHost QToolButton {
+            border: 1px solid transparent; border-radius: %8px; background: transparent; padding: 4px;
+        }
+        #nwRail QToolButton:hover, #nwBrowser QToolButton:hover, #nwFooterHost QToolButton:hover, QPushButton:hover { background: %5; color: %3; }
+        #nwRail QToolButton:focus, #nwBrowser QToolButton:focus, #nwSideNav QPushButton:focus, #nwFooterHost QToolButton:focus, QPushButton:focus { border-color: %3; }
+        #nwRail QToolButton:pressed, #nwRail QToolButton:checked, #nwBrowser QToolButton:checked, QPushButton:pressed, QPushButton:checked { background: %6; color: %3; }
+        #nwSideNav QPushButton { text-align: left; padding: 6px 9px; font-size: 15px; }
+        #nwSideNav QPushButton:hover { background: %5; }
+        #nwSideNav QPushButton:checked, #nwSideNav QPushButton:pressed { background: %3; color: %7; }
+        #nwGroups, #nwAdd, #nwStudio { color: %3; }
+        #nwBrowser QToolButton#nwFirstServer { color:%3; font-weight:600; background:%5; padding: 5px 13px; }
+        #nwBrowser QToolButton#nwFirstServer:hover, #nwBrowser QToolButton#nwFirstServer:focus { border-color:%3; background:%6; }
+        #nwRail QToolButton#nwStudio, #nwBrowser QToolButton#nwAdd { background: %5; color: %3; padding: 5px 8px; }
+        #nwRail QToolButton#nwStudio:hover, #nwBrowser QToolButton#nwAdd:hover { background: %6; border-color: %3; }
+        QPushButton { border: 1px solid %2; border-radius: %8px; background: %9; padding: 5px 10px; }
+        QPushButton:default { border-color: %3; }
+        #tabWidget::pane { border: none; }
+        QDialog QLabel[colorRole="tag"] { color: %3; }
+        QTabWidget::pane { border: 1px solid %2; border-radius: %8px; background: %1; }
+        QTabBar::tab:top { background: transparent; color: %4; padding: 6px 10px; border-bottom: 2px solid transparent; }
+        QTabBar::tab:top:hover { background: %5; }
+        QTabBar::tab:top:selected { color: %3; border-color: %3; background: %1; }
+        #profilesTableView, #masterLogBrowser, #connections { border: none; }
+        QHeaderView::section:horizontal { color: %4; background: %9; padding: 5px 4px; border: none; border-bottom: 1px solid %2; }
+        QHeaderView::section:horizontal:hover { background: %5; }
+        QSplitter::handle { background: %9; }
+        QMenu { padding: 4px; border-radius: %8px; border: 1px solid %2; background: %9; }
+        QMenu::item { padding: 5px 28px; border-radius: %8px; }
+        QMenu::item:selected { background: %5; color: %3; }
+        QMenu::separator { height: 1px; margin: 4px; background: %2; }
+        QMenu#nwNavigation::item { padding: 9px 58px 9px 18px; }
+        QMenu#nwNavigation::icon { padding-left: 14px; }
+        QMenu#nwNavigation::right-arrow { margin-right: 6px; }
+        QMenu[nwSection="true"]::item { padding: 6px 28px; }
+        QDialog QGroupBox { border: 1px solid %2; border-radius: %8px; margin-top: 11px; padding-top: 8px; }
+        QDialog QGroupBox::title { subcontrol-origin: margin; left: 9px; color: %3; padding: 0 4px; }
+        QDialog QLineEdit { background: %1; padding: 4px 6px; border: 1px solid %2; border-radius: %8px; }
+        QDialog QComboBox, QDialog QAbstractSpinBox { background:%1; border:1px solid %2; padding:4px 6px; border-radius:%8px; }
+        QDialog QLineEdit:focus,QDialog QComboBox:focus,QDialog QAbstractSpinBox:focus {border-color:%3;}
+        QDialog QComboBox:hover,QDialog QLineEdit:hover,QDialog QAbstractSpinBox:hover {background:%5;}
+        QDialog QComboBox QAbstractItemView {background:%1; border:1px solid %2; selection-background-color:%6;}
+        QDialog QProgressBar#quota {background:%2; border:none; border-radius:2px;}
+        QDialog QProgressBar#quota::chunk {background:%3; border-radius:2px;}
+        QDialog QPushButton:disabled {color:%4; background:transparent; border-color:%2;}
+        QDialog QPushButton:focus {border-color:%3;}
+        QDialog QTabBar::tab:top:selected {border-bottom:2px solid %3; background:%5;}
+        QDialog QTabBar::tab:top { padding:6px 9px; }
+        QDialog QListWidget { outline:none; }
+        QDialog QListWidget::item:hover {background:%5;}
+        QDialog QPushButton#remove:hover {color:%12; border:1px solid %12;}
+        QDialog QComboBox QLineEdit, QDialog QAbstractSpinBox QLineEdit { padding: 0; border: none; }
+        QToolTip { padding: 4px; border: 1px solid %2; }
+    )qss").arg(c.base.name(), edge.name(), c.link.name(), c.placeholder.name(), hover.name(), c.highlight.name(),
+                 ink.name(), QString::number(look.radius), c.window.name(), NoctwadeFontFamily(look.font), NoctwadeFontFamily(Noctwade::Mono), c.base.lightness()<128 ? QStringLiteral("#ff9181"):QStringLiteral("#aa3427"));
+}
+
+QString NoctwadeStyleSheet(const Noctwade::Look &look) {
+    return noctwadeSheet(lookColors(look), look);
+}
+
 void ThemeManager::ApplyTheme(const QString &theme, bool force) {
     // A scheme request re-enters through MainWindow's colorSchemeChanged handler; the outer call finishes the job.
     if (applying) return;
@@ -463,9 +619,11 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
 
     const auto lowerTheme = theme.toLower();
     const auto &themes = customThemes();
-    const bool leavingCustom = themes.contains(current_theme.toLower());
-    const bool enteringCustom = themes.contains(lowerTheme);
-    const ThemeColors colors = themes.value(lowerTheme);
+    const bool leavingCustom = themes.contains(current_theme.toLower()) || Noctwade::isPreset(current_theme) || current_theme.compare("Custom", Qt::CaseInsensitive) == 0;
+    const bool noctwade = Noctwade::isPreset(theme) || lowerTheme == "custom";
+    const bool enteringCustom = noctwade || themes.contains(lowerTheme);
+    const auto look = noctwade ? Noctwade::forTheme(theme) : Noctwade::Look{};
+    const ThemeColors colors = noctwade ? lookColors(look) : themes.value(lowerTheme);
 
     QString themeSheet;
     bool windows11Tabs = false;
@@ -474,12 +632,20 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
 
     if (enteringCustom) {
         // The whole palette goes on first, or a colour role leaks from Qt or the previous theme.
-        qApp->setPalette(buildThemePalette(colors));
+        auto palette = buildThemePalette(colors);
+        if (noctwade) {
+            if (QStyle *fusion = QStyleFactory::create("Fusion")) qApp->setStyle(fusion);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+            palette.setColor(QPalette::Accent, colors.link);
+#endif
+        }
+        qApp->setPalette(palette);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
         // After the palette: Qt darkens a title bar only while the app palette is dark.
         requestColorScheme(colors.windowText.lightness() > colors.window.lightness() ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 #endif
-        themeSheet = lowerTheme == "qdarkstyle" ? ReadFileText(":/qdarkstyle/dark/darkstyle.qss")
+        themeSheet = noctwade ? noctwadeSheet(colors, look)
+                   : lowerTheme == "qdarkstyle" ? ReadFileText(":/qdarkstyle/dark/darkstyle.qss")
                                                 : ReadFileText(":/qss/" + lowerTheme + ".css");
     } else {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
@@ -510,7 +676,7 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
     m_softTableSelection = softSelection;
 
     // Inner radius of the pane's one-pixel border; square themes must also clear old masks.
-    m_paneCornerRadius = macosPane ? 5 : (windows11Tabs || lowerTheme == "qdarkstyle" ? 3 : 0);
+    m_paneCornerRadius = noctwade ? qMax(0, look.radius - 1) : macosPane ? 5 : (windows11Tabs || lowerTheme == "qdarkstyle" ? 3 : 0);
 
     // After setStyle(), which reinstalls the style's palette. Setting the sheet last is also
     // what clears the render-rule cache; a bare setPalette() does not.

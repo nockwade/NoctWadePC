@@ -1,6 +1,7 @@
 #include "include/ui/group/dialog_edit_group.h"
 
 #include <QClipboard>
+#include <QMessageBox>
 #include <QHash>
 #include <QStringListModel>
 #include <QCompleter>
@@ -22,6 +23,11 @@
 
 DialogEditGroup::DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWidget *parent) : QDialog(parent), ui(new Ui::DialogEditGroup) {
     ui->setupUi(this);
+    connect(ui->revealUrl, &QPushButton::toggled, this, [this](bool show) {
+        ui->url->setEchoMode(show ? QLineEdit::Normal : QLineEdit::Password);
+        ui->revealUrl->setText(show ? tr("Hide URL") : tr("Show URL"));
+    });
+    connect(ui->type, &QComboBox::currentIndexChanged, this, [this] { ui->revealUrl->setChecked(false); });
     this->ent = ent;
     if (ent->id >= 0) editLock.emplace(Engine::EditTarget::Group, ent->id);
     form = new Validation::Form(this);
@@ -241,6 +247,9 @@ DialogEditGroup::~DialogEditGroup() {
 
 void DialogEditGroup::StartAsSubscription() {
     ui->type->setCurrentIndex(1);
+    ui->verticalLayout->removeWidget(ui->cat_sub);
+    ui->verticalLayout->insertWidget(0, ui->cat_sub);
+    ui->name->setPlaceholderText(tr("Optional · defaults to the host name"));
     ui->url->setFocus();
 }
 
@@ -267,16 +276,23 @@ void DialogEditGroup::accept() {
     if (!form->validateAll()) return;
     // A basic group keeps no URL, even one typed before switching the type back.
     const QString newUrl = ui->type->currentIndex() == 1 ? ui->url->text().trimmed() : QString();
-    if (ent->url != newUrl) {
+    if (newUrl != ent->url && QUrl(newUrl).scheme() == QStringLiteral("http")) {
+        if (QMessageBox::warning(this, tr("Unencrypted subscription"),
+                tr("HTTP exposes the link and allows profiles to be changed in transit. Use HTTPS if available. Continue?"),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
+    }
+    const bool urlChanged = ent->url != newUrl;
+    if (urlChanged) {
         ent->sub_info = Configs::SubUserInfo{};
         ent->sub_last_update = 0;
         ent->info.clear();
     }
     ent->name = ui->name->text().trimmed();
+    if (ent->name.isEmpty() && !newUrl.isEmpty()) ent->name = QUrl(newUrl).host();
     ent->auto_clear_unavailable = ui->auto_clear_unavailable->isChecked();
     ent->url = newUrl;
     ent->skip_auto_update = ui->skip_auto_update->isChecked();
-    refreshNeeded = ent->id >= 0 && !newUrl.isEmpty() && !ent->archive && !ent->sub_options.SameFilters(subOptions);
+    refreshNeeded = ent->id >= 0 && !newUrl.isEmpty() && !ent->archive && (urlChanged || !ent->sub_options.SameFilters(subOptions));
     subOptions.hide_card = ui->hide_card->isChecked();
     ent->sub_options = subOptions;
     const int routeId = ui->route->currentData().toInt();

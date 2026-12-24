@@ -81,6 +81,32 @@ namespace Engine::GroupService {
         return std::nullopt;
     }
 
+    std::optional<ServiceError> AddInteractive(const std::shared_ptr<Configs::Group> &group) {
+        ENGINE_CHECK_MAIN_THREAD();
+        if (group->url.isEmpty() || group->archive) return Add(group);
+        // Only the startup tab, never an arbitrary empty user group. Keep its identity and view settings.
+        const auto initial = Configs::dataManager->groupsRepo->GetGroup(1);
+        if (initial && !initial->archive && initial->url.isEmpty() && initial->sub_last_update == 0 &&
+            (initial->name == QStringLiteral("Default") || initial->name == QObject::tr("Default")) &&
+            initial->Profiles().isEmpty() && initial->front_proxy_id < 0 && initial->landing_proxy_id < 0 &&
+            initial->route_id < 0 && !IsBeingEdited(EditTarget::Group, initial->id) && !Subscription::updater()->IsBusy(initial->id)) {
+            initial->name = group->name;
+            initial->url = group->url;
+            initial->sub_options = group->sub_options;
+            initial->skip_auto_update = group->skip_auto_update;
+            initial->auto_clear_unavailable = group->auto_clear_unavailable;
+            initial->import_sub_route = group->import_sub_route;
+            initial->route_id = group->route_id;
+            initial->front_proxy_id = group->front_proxy_id;
+            initial->landing_proxy_id = group->landing_proxy_id;
+            if (auto refusal = Save(initial)) return refusal;
+            group->id = initial->id;
+        } else if (auto refusal = Add(group)) return refusal;
+        EngineEvents::SubscriptionNewGroup(group->id);
+        Subscription::updater()->RefreshGroup(group->id, nullptr, Subscription::GroupUpdater::Surface::Report);
+        return std::nullopt;
+    }
+
     std::optional<ServiceError> Save(const std::shared_ptr<Configs::Group> &group, bool restartNeeded) {
         ENGINE_CHECK_MAIN_THREAD();
         if (!Configs::dataManager->groupsRepo->Save(group)) {

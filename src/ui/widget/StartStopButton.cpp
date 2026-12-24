@@ -1,16 +1,13 @@
 #include "include/ui/widget/StartStopButton.hpp"
 
-#include <QConicalGradient>
+#include <cmath>
 #include <QContextMenuEvent>
 #include <QEvent>
-#include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
+#include <QCursor>
 #include <QPixmap>
 #include <QPropertyAnimation>
-#include <QRadialGradient>
-#include <QStyle>
-#include <QStyleOptionToolButton>
 
 #include "include/sys/KillSwitch.hpp"
 #include "include/ui/utils/MotionPrefs.h"
@@ -18,12 +15,13 @@
 StartStopButton::StartStopButton(QWidget *parent) : QToolButton(parent) {
     setFocusPolicy(Qt::TabFocus);
     setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    m_ringColor = idleRingColor();
 
+    m_hoverAnim=new QVariantAnimation(this);
+    m_hoverAnim->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_hoverAnim,&QVariantAnimation::valueChanged,this,[this](QVariant v){m_hover=v.toReal(); update();});
     m_morphAnim = new QPropertyAnimation(this, "morph", this);
     m_dimAnim = new QPropertyAnimation(this, "dim", this);
     m_pressAnim = new QPropertyAnimation(this, "press", this);
-    m_ringColorAnim = new QPropertyAnimation(this, "ringColor", this);
 
     m_spinAnim = new QPropertyAnimation(this, "spin", this);
     m_spinAnim->setStartValue(0.0);
@@ -43,8 +41,24 @@ StartStopButton::StartStopButton(QWidget *parent) : QToolButton(parent) {
     applyState(false);
 }
 
+void StartStopButton::setLook(const Noctwade::Look &look, const QPalette &colors) {
+    // The editor previews other palettes under the app-wide Qt stylesheet.
+    m_accent = colors.color(QPalette::Active, QPalette::Link);
+    m_base = colors.color(QPalette::Active, QPalette::Base);
+    m_shape = look.shape;
+    m_outline = look.outline;
+    m_glyph = look.glyph;
+    m_label = look.label;
+    m_symbol = look.symbol;
+    m_side = look.buttonSize;
+    m_connectText = look.connectText;
+    m_disconnectText = look.disconnectText;
+    updateGeometry();
+    update();
+}
+
 QSize StartStopButton::sizeHint() const {
-    return {56, 56};
+    return Noctwade::buttonSize(m_shape, m_side);
 }
 
 void StartStopButton::setState(State s) {
@@ -56,7 +70,7 @@ void StartStopButton::setState(State s) {
 void StartStopButton::setMode(Mode m) {
     if (m == m_mode) return;
     m_mode = m;
-    if (m_state == State::Running) animate(m_ringColorAnim, targetRingColor(), 320);
+    update();
 }
 
 void StartStopButton::setLock(Lock l) {
@@ -70,10 +84,10 @@ void StartStopButton::updateToolTip() {
     QString accessible;
     QString tip;
     switch (m_state) {
-        case State::Disabled: accessible = tr("Start"); tip = tr("Select a profile to start"); break;
-        case State::Idle: accessible = tip = tr("Start"); break;
+        case State::Disabled: accessible = tr("Turn on"); tip = tr("Select a profile to start"); break;
+        case State::Idle: accessible = tip = tr("Turn on"); break;
         case State::Connecting: accessible = tr("Connecting"); tip = tr("Connecting… click to stop"); break;
-        case State::Running: accessible = tip = tr("Stop"); break;
+        case State::Running: accessible = tip = tr("Turn off"); break;
         case State::Disconnecting: accessible = tr("Stopping"); tip = tr("Stopping…"); break;
     }
     switch (m_lock) {
@@ -97,21 +111,17 @@ void StartStopButton::applyState(bool animated) {
 
     updateToolTip();
 
-    const qreal morphTarget = (m_state == State::Idle || m_state == State::Disabled) ? 0.0 : 1.0;
-    const qreal dimTarget = (m_state == State::Disabled) ? 0.45 : 1.0;
-    const QColor ringTarget = targetRingColor();
+    const qreal morphTarget = m_state == State::Running ? 1.0 : 0.0;
+    const qreal dimTarget = (m_state == State::Disabled) ? 0.84 : 1.0;
 
     if (animated) {
         animate(m_morphAnim, morphTarget, 300);
         animate(m_dimAnim, dimTarget, 220);
-        animate(m_ringColorAnim, ringTarget, 320);
     } else {
         m_morphAnim->stop();
         m_dimAnim->stop();
-        m_ringColorAnim->stop();
         m_morph = morphTarget;
         m_dim = dimTarget;
-        m_ringColor = ringTarget;
     }
 
     updateLoops();
@@ -160,6 +170,13 @@ void StartStopButton::hideEvent(QHideEvent *e) {
 }
 
 bool StartStopButton::event(QEvent *e) {
+    if (m_hoverAnim && (e->type()==QEvent::Enter || e->type()==QEvent::Leave || e->type()==QEvent::EnabledChange)) {
+        m_hoverAnim->stop();
+        m_hoverAnim->setStartValue(m_hover);
+        m_hoverAnim->setEndValue(underMouse() && isEnabled() && e->type()!=QEvent::Leave ? 1. : 0.);
+        m_hoverAnim->setDuration(MotionPrefs::enabled() ? 200 : 0);
+        m_hoverAnim->start();
+    }
     // QWidget::event drops a disabled widget's context menu before consulting the policy, and the button is disabled when nothing can start.
     if (e->type() == QEvent::ContextMenu && !isEnabled() && contextMenuPolicy() == Qt::CustomContextMenu) {
         emit customContextMenuRequested(static_cast<QContextMenuEvent *>(e)->pos());
@@ -175,8 +192,6 @@ void StartStopButton::changeEvent(QEvent *e) {
         case QEvent::StyleChange:
         case QEvent::PaletteChange:
         case QEvent::ThemeChange:
-            // The cached chrome was rendered through the old style/palette.
-            m_chromeCache = QPixmap();
             m_lockCache = QPixmap();
             break;
         default:
@@ -185,195 +200,163 @@ void StartStopButton::changeEvent(QEvent *e) {
     QToolButton::changeEvent(e);
 }
 
-QColor StartStopButton::modeColor(Mode m) const {
-    switch (m) {
-        case Mode::Core: return {0x2E, 0xA0, 0x51};          // green
-        case Mode::SystemProxy: return {0x37, 0x9B, 0xFF};   // blue
-        case Mode::Tun: return {0x9C, 0x1A, 0x1A};           // crimson red
-        case Mode::Off:
-        default: return idleRingColor();
+namespace {
+    QPainterPath buttonPath(QRectF box, int shape) {
+        using namespace Noctwade;
+        QPainterPath path;
+        const auto w = box.width(), h = box.height();
+        if (shape == Hexagon) {
+            path.addPolygon(QPolygonF{{w*.5,0},{w*.95,h*.24},{w*.95,h*.76},{w*.5,h},{w*.05,h*.76},{w*.05,h*.24}});
+            path.closeSubpath();
+            path.translate(box.topLeft());
+        } else if (shape == Moon) {
+            QPainterPath clip;
+            clip.addRect(box.adjusted(0,0,0,-h*.16));
+            path.addEllipse(box);
+            path = path.intersected(clip);
+            path.addRoundedRect(QRectF(box.left()+w*.14,box.top()+h*.86,w*.72,h*.026),2,2);
+            path.addRoundedRect(QRectF(box.left()+w*.24,box.top()+h*.91,w*.52,h*.021),2,2);
+        } else {
+            const qreal radius = shape==Circle || shape==Sun || shape==Capsule ? h/2 : shape==Soft ? h*.17 : 0;
+            path.addRoundedRect(box,radius,radius);
+        }
+        return path;
     }
 }
 
-QColor StartStopButton::idleRingColor() const {
-    QColor c = palette().color(QPalette::WindowText);
-    c.setAlphaF(0.12);
-    return c;
+bool StartStopButton::hitButton(const QPoint &pos) const {
+    return buttonPath(QRectF(rect()),m_shape).contains(pos);
 }
 
-QColor StartStopButton::glyphColor() const {
-    if (m_state != State::Idle && m_state != State::Disabled) return {0x99, 0x46, 0x46}; // dim, slightly darker red
-    return Qt::darkGreen;
-}
-
-QColor StartStopButton::targetRingColor() const {
-    switch (m_state) {
-        case State::Connecting:
-        case State::Disconnecting: return {0xFF, 0xB3, 0x2C}; // amber "working"
-        case State::Running: return modeColor(m_mode);
-        default: return idleRingColor();
+// All symbols use the same normalized stroke grid in the chooser and the live button.
+void StartStopButton::drawSymbol(QPainter &p,int symbol,qreal radius,const QColor &ink) {
+    using namespace Noctwade;
+    p.save();
+    p.scale(radius/10.,radius/10.);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(ink,1.9,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+    QPainterPath line;
+    switch(symbol) {
+    case Prompt:
+        p.drawPolyline(QPolygonF{{-10,-8},{-2,0},{-10,8}}); p.drawLine(0,8,10,8); break;
+    case Play: case Bolt:
+        p.setPen(Qt::NoPen); p.setBrush(ink);
+        p.drawPolygon(symbol==Play ? QPolygonF{{-6,-10},{10,0},{-6,10}} : QPolygonF{{2,-13},{-10,2},{-2,2},{-5,13},{10,-2},{0,-2}}); break;
+    case Shield:
+        line.moveTo(0,-11); line.lineTo(9,-7); line.cubicTo(9,4,8,6,0,11);
+        line.cubicTo(-8,6,-9,4,-9,-7); line.closeSubpath(); p.drawPath(line); p.drawLine(0,-6,0,4); break;
+    case Crescent:
+        line.moveTo(0,-10); line.cubicTo(-8,0,3,7,10,1); line.cubicTo(7,17,-16,10,-10,-3); line.quadTo(-8,-9,0,-10);
+        p.drawPath(line); p.drawLine(4,-6,8,-6); p.drawLine(6,-8,6,-4); break;
+    case Spark:
+        for (int i=0;i<4;i++) {line.moveTo(0,-11);line.quadTo(1,-1,11,0);p.drawPath(line);p.rotate(90);} break;
+    case Heart:
+        line.moveTo(0,-5);line.cubicTo(-7,-16,-20,-3,0,10);line.cubicTo(20,-3,7,-16,0,-5);p.drawPath(line);break;
+    case Signal:
+        for (int i=0;i<5;i++) {const int y=10-4*qAbs(i-2);p.drawLine(i*5-10,-y,i*5-10,y);} break;
+    case Rocket:
+        p.rotate(36); line.moveTo(-5,5);line.quadTo(-6,-6,0,-12);line.quadTo(6,-6,5,5);line.closeSubpath();p.drawPath(line);
+        p.drawEllipse(QPointF(0,-3),1.5,1.5);p.drawLine(-5,1,-9,7);p.drawLine(5,1,9,7);p.drawLine(0,8,0,12);break;
+    case Compass:
+        p.drawEllipse(QPointF(),11,11);p.drawPolygon(QPolygonF{{5,-5},{2,2},{-5,5},{-2,-2}});break;
+    case Leaf:
+        line.moveTo(-6,7);line.cubicTo(-14,-7,2,-5,9,-11);line.cubicTo(10,0,9,10,-6,7);p.drawPath(line);p.drawLine(-10,11,3,-2);break;
+    default:
+        p.drawArc(QRectF(-10,-10,20,20),128*16,284*16);p.drawLine(0,-12,0,-2);break;
     }
-}
-
-void StartStopButton::ensureChromeCache() {
-    if (size().isEmpty()) {
-        m_chromeCache = QPixmap();
-        return;
-    }
-
-    QStyleOptionToolButton opt;
-    initStyleOption(&opt);
-    opt.text.clear();
-    opt.icon = QIcon();
-    opt.iconSize = QSize();
-    opt.features &= ~QStyleOptionToolButton::HasMenu;
-    opt.subControls &= ~QStyle::SC_ToolButtonMenu;
-    opt.arrowType = Qt::NoArrow;
-    if (m_state == State::Disconnecting) {
-        // Force the frame to look enabled: a stop is not clickable but must not look dead.
-        opt.state |= QStyle::State_Enabled;
-        opt.state &= ~QStyle::State_Sunken;
-    }
-
-    const qreal dpr = devicePixelRatioF();
-    const uint stateKey = static_cast<uint>(opt.state);
-    const uint subKey = static_cast<uint>(opt.activeSubControls);
-    if (!m_chromeCache.isNull() && m_chromeKeySize == size() && qFuzzyCompare(m_chromeKeyDpr, dpr) &&
-        m_chromeKeyState == stateKey && m_chromeKeySub == subKey) {
-        return;
-    }
-
-    QPixmap pm(size() * dpr);
-    pm.setDevicePixelRatio(dpr);
-    pm.fill(Qt::transparent);
-    QPainter pp(&pm);
-    pp.setRenderHint(QPainter::Antialiasing, true);
-    style()->drawComplexControl(QStyle::CC_ToolButton, &opt, &pp, this);
-    pp.end();
-
-    m_chromeCache = pm;
-    m_chromeKeySize = size();
-    m_chromeKeyDpr = dpr;
-    m_chromeKeyState = stateKey;
-    m_chromeKeySub = subKey;
+    p.restore();
 }
 
 void StartStopButton::paintEvent(QPaintEvent *) {
+    using namespace Noctwade;
     QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing, true);
-
-    ensureChromeCache();
-    p.drawPixmap(0, 0, m_chromeCache);
-
-    const QRectF cr = contentsRect();
-    const qreal D = qMin(cr.width(), cr.height());
-    const QPointF c = cr.center();
-
-    const qreal scale = 1.0 - 0.06 * m_press;
-    p.translate(c);
-    p.scale(scale, scale);
-    p.translate(-c);
-
-    const qreal penW = qMax(1.6, D * 0.063);
-    const qreal R = D * 0.34;
-    const QRectF rr(c.x() - R, c.y() - R, 2 * R, 2 * R);
-
+    p.setRenderHint(QPainter::Antialiasing);
+    const bool wide = m_shape == Command || m_shape == Capsule;
+    const bool moon = m_shape == Moon;
+    const bool busy = m_state == State::Connecting || m_state == State::Disconnecting;
+    const bool sun = m_shape==Sun;
+    const bool focus = hasFocus() && window()->testAttribute(Qt::WA_KeyboardFocusChange);
+    const auto &accent = m_accent;
+    const auto &base = m_base;
+    const bool dark = base.lightness() < 128;
+    const auto ink = busy ? (dark ? QColor("#ffbc64") : QColor("#975111")) : accent;
+    const auto fill = (m_outline ? base : ink).lighter(100+qRound(m_hover*(m_outline ? 32 : 10)));
+    const auto glyph = m_outline ? ink : (qGray(fill.rgb()) > 144 ? QColor("#0a1110") : QColor("#ffffff"));
+    const qreal inset = (m_shape==Circle ? 6 : 2) + m_press*2 - m_hover*1.25;
+    const QRectF frame = QRectF(rect()).adjusted(inset,inset,-inset,-inset);
+    const auto path = buttonPath(frame,m_shape);
+    QLinearGradient lunar(0,frame.top(),0,frame.bottom());
+    lunar.setColorAt(0, dark ? fill.lighter(136) : fill.lighter(120));
+    lunar.setColorAt(.69,fill); lunar.setColorAt(1,fill.darker(120));
     p.setOpacity(m_dim);
-
-    // Without the spin loop, the working states draw the plain ring of the last branch.
-    if ((m_state == State::Connecting || m_state == State::Disconnecting) && m_spinAnim->state() == QAbstractAnimation::Running) {
-        p.setBrush(Qt::NoBrush);
-        QColor track = m_ringColor;
-        track.setAlphaF(0.20);
-        QPen trackPen(track, penW);
-        p.setPen(trackPen);
-        p.drawEllipse(c, R, R);
-
-        QPen arcPen(m_ringColor, penW);
-        arcPen.setCapStyle(Qt::RoundCap);
-        p.setPen(arcPen);
-        const int startAngle = static_cast<int>(-m_spin * 16); // Qt: 1/16 deg
-        const int spanAngle = -110 * 16;                       // sweep clockwise
-        p.drawArc(rr, startAngle, spanAngle);
-    } else if (m_state == State::Running) {
-        constexpr qreal kSteadyGlow = 0.5;
-
-        const qreal glowR = R + penW * 2.4;
-        const qreal ringStop = R / glowR;
-        QColor gPeak = m_ringColor;
-        gPeak.setAlphaF(0.20 + 0.40 * kSteadyGlow);
-        QColor gEdge = m_ringColor;
-        gEdge.setAlphaF(0.0);
-        // Transparent up to the ring stop, so the halo spreads outward only.
-        QRadialGradient g(c, glowR);
-        g.setColorAt(0.0, gEdge);
-        g.setColorAt(ringStop * 0.9, gEdge);
-        g.setColorAt(ringStop, gPeak);
-        g.setColorAt(1.0, gEdge);
-        p.setPen(Qt::NoPen);
-        p.setBrush(g);
-        p.drawEllipse(c, glowR, glowR);
-
-        p.setBrush(Qt::NoBrush);
-        QColor base = m_ringColor.lighter(static_cast<int>(101 + 9 * kSteadyGlow));
-        base.setAlphaF(0.95);
-        QConicalGradient cg(c, 90.0);
-        cg.setColorAt(0.0, base.lighter(116));
-        cg.setColorAt(0.5, base);
-        cg.setColorAt(1.0, base.lighter(116));
-        QPen ringPen(QBrush(cg), penW);
-        ringPen.setCapStyle(Qt::RoundCap);
-        p.setPen(ringPen);
-        p.drawEllipse(c, R, R);
-    } else {
-        p.setBrush(Qt::NoBrush);
-        QPen ringPen(m_ringColor, penW);
-        ringPen.setCapStyle(Qt::RoundCap);
-        p.setPen(ringPen);
-        p.drawEllipse(c, R, R);
-    }
-
-    const qreal h = D * 0.136;
-    const qreal t = m_morph;
-    auto lerp = [](const QPointF &a, const QPointF &b, qreal k) { return a + (b - a) * k; };
-    // Offset to the triangle's centroid; a bbox-centred triangle reads as too far left.
-    const qreal triShift = h / 3.0;
-    const QPointF tri[4] = {
-        c + QPointF(-h + triShift, -h),
-        c + QPointF(h + triShift, 0),
-        c + QPointF(h + triShift, 0),
-        c + QPointF(-h + triShift, h),
-    };
-    const QPointF sq[4] = {
-        c + QPointF(-h, -h),
-        c + QPointF(h, -h),
-        c + QPointF(h, h),
-        c + QPointF(-h, h),
-    };
-    QPainterPath path;
-    path.moveTo(lerp(tri[0], sq[0], t));
-    for (int i = 1; i < 4; ++i) path.lineTo(lerp(tri[i], sq[i], t));
-    path.closeSubpath();
-
-    // The glyph's rounded corners come from the round-joined pen, not from the path.
-    QLinearGradient lg(c.x(), c.y() - h, c.x(), c.y() + h);
-    const QColor g1 = glyphColor();
-    lg.setColorAt(0.0, g1.lighter(118));
-    lg.setColorAt(1.0, g1.darker(112));
-    const qreal corner = D * 0.04;
-    QPen gpen(QBrush(lg), corner);
-    gpen.setJoinStyle(Qt::RoundJoin);
-    gpen.setCapStyle(Qt::RoundCap);
-    const qreal glyphAlpha = m_state == State::Disconnecting ? 0.5 : 1.0;
-    p.setOpacity(m_dim * glyphAlpha);
-    p.setPen(gpen);
-    p.setBrush(QBrush(lg));
+    p.setBrush(m_outline || wide ? QBrush(fill) : QBrush(lunar));
+    p.setPen(m_outline ? QPen(ink,2) : QPen(Qt::NoPen));
     p.drawPath(path);
-
+    if (sun && !m_outline) {
+        p.save();p.setClipPath(path);
+        const auto w=frame.width();
+        p.setPen(Qt::NoPen);
+        for(int i=0;i<34;i++) {
+            auto wash=glyph; wash.setAlpha(60+i%5*20);
+            p.fillRect(QRectF(frame.x()+w*((i*71)%130-20)*.01,frame.y()+w*(.755+.011*(i%19)),w*(.07+.05*(i%5)),w*(i%2?.007:.012)),wash);
+        }
+        p.restore();
+    }
+    p.setBrush(Qt::NoBrush);
+    if (m_shape==Circle) {
+        p.setPen(QPen(ink,.8));
+        p.drawEllipse(frame.adjusted(-5,-5,5,5));
+    }
+    if (focus || busy) {
+        QPen ring(glyph, 1.5, busy ? Qt::DashLine : Qt::SolidLine);
+        if (busy) ring.setDashOffset(m_spin/15);
+        p.setPen(ring);
+        p.drawPath(buttonPath(frame.adjusted(4,4,-4,-4),m_shape));
+    }
+    const QString text = (!busy && m_state == State::Running && !m_disconnectText.isEmpty()) ? m_disconnectText
+        : (!busy && m_state != State::Running && !m_connectText.isEmpty()) ? m_connectText : accessibleName().toUpper();
+    const auto h = frame.height();
+    const int iconSpace = wide && m_glyph && m_label ? 23 : 0;
+    qreal iconX = frame.center().x();
+    if (m_label || !m_glyph) {
+        QFont label = font();
+        label.setPixelSize(qBound(10, width()/10, wide ? 14 : 13));
+        label.setBold(true);
+        p.setFont(label);
+        const int half = int(frame.width() * (wide ? .42 : m_shape==Hexagon ? .37 : moon ? .39 : .42));
+        QRectF box(0,0,qMax(1,2*half-iconSpace),p.fontMetrics().height()+3);
+        box.moveCenter(frame.center() + QPointF(iconSpace/2., !wide && m_glyph ? h*.145 : 0));
+        p.setPen(glyph);
+        const auto caption = p.fontMetrics().elidedText(text,Qt::ElideRight,int(box.width()));
+        if (iconSpace) iconX = box.center().x() - p.fontMetrics().horizontalAdvance(caption)*.5 - 16;
+        p.drawText(box, Qt::AlignCenter | Qt::TextSingleLine | Qt::TextDontClip,caption);
+    }
+    if (m_glyph) {
+        p.save();
+        const qreal r = wide ? 7 : qBound(8.,h*(m_label ? .125 : .18),25.);
+        p.translate(iconX,
+                    frame.center().y() - (wide ? 0 : m_label ? h*.108 : moon ? h*.05 : 0));
+        if (busy) {
+            p.rotate(m_spin);
+            p.setPen(QPen(glyph,qMax(1.7,r*.19),Qt::SolidLine,Qt::RoundCap));
+            p.drawArc(QRectF(-r,-r,r*2,r*2),0,254*16);
+        } else {
+            p.setOpacity(m_dim*(1-m_morph));
+            drawSymbol(p,m_symbol,r*(1+.06*m_hover),glyph);
+            if (m_morph>0) {
+                p.setOpacity(m_dim*m_morph);
+                p.scale(.7+.3*m_morph,.7+.3*m_morph);
+                p.setPen(QPen(glyph,qMax(1.2,r*.12),Qt::SolidLine,Qt::RoundCap));
+                p.drawArc(QRectF(-r,-r,2*r,2*r),90*16,qRound(5760*m_morph));
+                p.setPen(QPen(glyph,qMax(1.6,r*.19),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+                p.drawPolyline(QPolygonF{{-.52*r,0},{-.13*r,.36*r},{.53*r,-.38*r}});
+            }
+        }
+        p.restore();
+    }
     if (m_lock != Lock::Hidden) {
-        // Outside the press scale and m_dim: the lock must stay legible on a disabled button.
-        p.resetTransform();
-        paintLock(p, cr);
+        const int side = qMin(70, height()*5/6);
+        paintLock(p, QRectF(width()-side-3, 0, side, side));
     }
 }
 

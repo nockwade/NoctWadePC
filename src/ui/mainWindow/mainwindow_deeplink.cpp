@@ -297,12 +297,11 @@ void MainWindow::handle_addsub(const QString &url, const QString &name) {
     group->name = groupName;
     group->url = url;
     group->skip_auto_update = !autoUpdate;
-    if (const auto error = Engine::GroupService::Add(group)) {
+    if (const auto error = Engine::GroupService::AddInteractive(group)) {
         MW_show_log(error->message);
         return;
     }
-    Engine::EngineEvents::SubscriptionNewGroup(group->id);
-    Subscription::updater()->RefreshGroup(group->id, nullptr, Subscription::GroupUpdater::Surface::Report);
+
 }
 
 void MainWindow::import_or_handle_deeplink(const QString &text) {
@@ -339,7 +338,12 @@ void MainWindow::import_text(const QString &text) {
                 if (importTargetAccepted()) Subscription::updater()->ImportUrl(content);
                 return;
             case 1:
-                Subscription::updater()->SubscribeUrl(content);
+                {
+                    auto group = Configs::GroupsRepo::NewGroup();
+                    group->name = QUrl(content).host();
+                    group->url = content;
+                    if (const auto error = Engine::GroupService::AddInteractive(group)) MW_show_log(error->message);
+                }
                 return;
             default:
                 break;

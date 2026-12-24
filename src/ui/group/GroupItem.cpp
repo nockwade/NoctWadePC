@@ -1,3 +1,6 @@
+#include <QProgressBar>
+#include <QListWidget>
+#include <QUrl>
 #include "include/ui/group/GroupItem.h"
 
 #include "include/ui/group/dialog_edit_group.h"
@@ -38,11 +41,41 @@ GroupItem::GroupItem(QWidget *parent, const std::shared_ptr<Configs::Group> &ent
     ui->setupUi(this);
     this->setLayoutDirection(Qt::LeftToRight);
 
+    setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+    ui->verticalLayout->setContentsMargins(15,13,15,13);
+    ui->verticalLayout->setSpacing(8);
+    ui->horizontalLayout->removeWidget(ui->name);
+    ui->horizontalLayout->insertWidget(0,ui->name,1);
+    auto heading=ui->name->font();
+    heading.setWeight(QFont::DemiBold);
+    heading.setPixelSize(17);
+    ui->name->setFont(heading);
+    for(auto *label:{ui->name,ui->url,ui->subinfo}) {
+        label->setWordWrap(true);
+        label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+        label->setMinimumWidth(0);
+    }
+    auto *quota=new QProgressBar(this);
+    quota->setObjectName("quota");
+    quota->setAccessibleName(QStringLiteral("Использовано трафика"));
+    quota->setFixedHeight(5);
+    quota->setTextVisible(false);
+    ui->verticalLayout->addWidget(quota);
+    auto *actions=new QHBoxLayout;
+    for(auto *button:{ui->update_sub,ui->edit,ui->remove}) {
+        ui->horizontalLayout->removeWidget(button);
+        button->setCursor(Qt::PointingHandCursor);
+        actions->addWidget(button);
+    }
+    actions->insertStretch(1);
+    ui->verticalLayout->addLayout(actions);
     this->parentWindow = parent;
     this->ent = ent;
     this->item = item;
     if (ent == nullptr) return;
 
+    ui->name->setTextFormat(Qt::PlainText);
+    ui->url->setTextFormat(Qt::PlainText);
     ui->subinfo->setTextFormat(Qt::PlainText);
 
     connect(this, &GroupItem::edit_clicked, this, &GroupItem::on_edit_clicked);
@@ -63,12 +96,23 @@ void GroupItem::refresh_data() {
     type += " (" + Int2String(ent->Profiles().length()) + ")";
     ui->type->setText(type);
 
+    const bool subscribed=!ent->url.isEmpty();
+    ui->url->setVisible(subscribed);
+    ui->update_sub->setVisible(subscribed);
+    auto *quota=findChild<QProgressBar *>("quota");
+    const auto &usage=ent->sub_info;
+    quota->setVisible(subscribed && usage.valid && usage.has_quota && usage.total>0);
+    quota->setValue(qRound(usage.percentUsed()));
+    quota->setToolTip(QString::number(usage.percentUsed(),'f',1)+"%");
     if (ent->url.isEmpty()) {
         ui->url->hide();
         ui->subinfo->hide();
         ui->update_sub->hide();
     } else {
-        ui->url->setText(ent->url);
+        const QUrl source(ent->url);
+        ui->url->setText(source.isLocalFile() ? tr("Local file")
+                         : source.host().isEmpty() ? QStringLiteral("…")
+                         : source.toString(QUrl::RemoveUserInfo | QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment));
         QStringList info;
         if (ent->sub_last_update != 0) {
             info << tr("Last update: %1").arg(DisplayTime(ent->sub_last_update, QLocale::ShortFormat));
@@ -81,19 +125,34 @@ void GroupItem::refresh_data() {
             ui->subinfo->hide();
         } else {
             ui->subinfo->show();
-            ui->subinfo->setText(info.join(" | "));
+            ui->subinfo->setText(info.join("\n"));
         }
     }
     const QString a11yText = QStringLiteral("%1, %2").arg(ent->name, type);
     setAccessibleName(a11yText);
     if (item != nullptr) item->setData(Qt::AccessibleTextRole, a11yText);
-    runOnThread(
-        [=,this] {
-            adjustSize();
-            item->setSizeHint(sizeHint());
-            dynamic_cast<QWidget *>(parent())->adjustSize();
-        },
-        this);
+    fitRow();
+}
+
+void GroupItem::fitRow() {
+    if (!item || !item->listWidget()) return;
+    auto *list=item->listWidget();
+    const int width=qMax(360,list->viewport()->width()-2*list->spacing());
+    const auto margins=ui->verticalLayout->contentsMargins();
+    const int inner=width-margins.left()-margins.right();
+    const int titleWidth=qMax(1,inner-ui->type->sizeHint().width()-16);
+    const auto fit=[](QLabel *label,int room) {
+        // Do not use QLabel::heightForWidth after setFixedHeight: Qt clamps it to the previous minimum.
+        const auto fm=label->fontMetrics();
+        const int textHeight=fm.boundingRect(QRect(0,0,qMax(40,room-6),10000),Qt::TextWordWrap,label->text()).height();
+        label->setFixedHeight(qMax(fm.height(),textHeight)+4);
+    };
+    fit(ui->name,titleWidth);
+    fit(ui->url,inner);
+    fit(ui->subinfo,inner);
+    layout()->invalidate();
+    const QSize size(width,layout()->sizeHint().height()+4);
+    if(item->sizeHint()!=size) item->setSizeHint(size);
 }
 
 void GroupItem::on_update_sub_clicked() {

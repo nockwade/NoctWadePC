@@ -46,6 +46,11 @@ public:
     // After these profiles' results were applied; ids no longer waiting are ignored.
     void testsApplied(const QList<int> &profileIds);
     void endTests();
+    // The compact list paints a virtual latency cell inside the name column.
+    static QRect latencyArea(const QRect &r, bool compact);
+    qreal hoverLevel(int row) const;
+    bool latencyHovered(int row) const;
+    Q_SIGNAL void latencyBatch(int done, int total, bool running);
 
     // A short accent pulse over the row, painted over its content so it shows through any selection.
     void locate(int profileId);
@@ -64,9 +69,9 @@ public:
     // Refined on a Qt style: selection and hover are painted here. Stylesheet themes keep their own.
     bool ownsSelection() const;
     // False in Classic while nothing animates: the delegate and the header then paint exactly as before.
-    bool paintsCells() const { return m_refined || !m_looks.isEmpty() || m_spinners || !m_flashes.isEmpty(); }
+    bool paintsCells() const { return m_refined || !m_looks.isEmpty() || !m_pending.isEmpty() || !m_flashes.isEmpty(); }
     // Whether cellState() can differ from a default CellState.
-    bool cellsMoving() const { return (!m_refined && !m_looks.isEmpty()) || m_spinners || !m_flashes.isEmpty(); }
+    bool cellsMoving() const { return (!m_refined && !m_looks.isEmpty()) || !m_pending.isEmpty() || !m_flashes.isEmpty(); }
     bool classicFading() const { return !m_refined && !m_looks.isEmpty(); }
     bool paintsHeader() const { return m_refined || !m_looks.isEmpty() || m_connectingShown; }
 

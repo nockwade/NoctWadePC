@@ -146,6 +146,7 @@ namespace Configs::SettingsSchema {
                 {"sub_clear", &SettingsValues::sub_clear},
                 {"sub_show_change_popup", &SettingsValues::sub_show_change_popup},
                 {"sub_send_hwid", &SettingsValues::sub_send_hwid},
+                {"hwid_choice_made", &SettingsValues::hwid_choice_made, Device},
                 {"sub_custom_hwid_params", &SettingsValues::sub_custom_hwid_params},
                 {"allow_stopping_active_profile", &SettingsValues::allow_stopping_active_profile},
                 {"skip_cert", &SettingsValues::skip_cert, Portable, RestartProfile | UiProfileList},

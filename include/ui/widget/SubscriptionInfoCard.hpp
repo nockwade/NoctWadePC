@@ -42,7 +42,6 @@ private:
     void updateInfoButton();
     void showDetails();
     void setLinksCompact(bool compact);
-    [[nodiscard]] int requiredWidth() const;
     void reportGeometry();
 
     std::shared_ptr<Configs::Group> m_group;
@@ -66,11 +65,6 @@ private:
     QFrame *m_intervalBadge = nullptr;
     QLabel *m_intervalIcon = nullptr;
     QLabel *m_intervalLabel = nullptr;
-
-    QFrame *m_sepQuota = nullptr;
-    QFrame *m_sepExpiry = nullptr;
-    QFrame *m_sepInterval = nullptr;
-    QFrame *m_sepActions = nullptr;
 
     QPushButton *m_btnInfo = nullptr;
     QPushButton *m_btnPortal = nullptr;

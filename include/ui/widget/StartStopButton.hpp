@@ -4,6 +4,8 @@
 #include <QColor>
 #include <QPixmap>
 
+#include "include/ui/setting/NoctwadeLook.hpp"
+
 class QPainter;
 class QPropertyAnimation;
 
@@ -13,7 +15,6 @@ class StartStopButton : public QToolButton {
     Q_PROPERTY(qreal spin READ spin WRITE setSpin)
     Q_PROPERTY(qreal dim READ dim WRITE setDim)
     Q_PROPERTY(qreal press READ press WRITE setPress)
-    Q_PROPERTY(QColor ringColor READ ringColor WRITE setRingColor)
 
 public:
     enum class State { Disabled, Idle, Connecting, Running, Disconnecting };
@@ -37,6 +38,8 @@ public:
     void setLock(Lock l);
     Lock lock() const { return m_lock; }
 
+    void setLook(const Noctwade::Look &look, const QPalette &colors);
+    static void drawSymbol(QPainter &p, int symbol, qreal radius, const QColor &ink);
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override { return sizeHint(); }
 
@@ -48,10 +51,9 @@ public:
     void setDim(qreal v) { m_dim = v; update(); }
     qreal press() const { return m_press; }
     void setPress(qreal v) { m_press = v; update(); }
-    QColor ringColor() const { return m_ringColor; }
-    void setRingColor(const QColor &c) { m_ringColor = c; update(); }
 
 protected:
+    bool hitButton(const QPoint &pos) const override;
     void paintEvent(QPaintEvent *) override;
     void showEvent(QShowEvent *) override;
     void hideEvent(QHideEvent *) override;
@@ -64,40 +66,35 @@ private:
     void setLoopRunning(QPropertyAnimation *anim, bool running);
     void updateLoops();
     void updateToolTip();
-    void ensureChromeCache();
     QRectF lockBox(const QRectF &area) const;
     QColor lockColor() const;
     qreal lockOpacity() const;
     void paintLock(QPainter &p, const QRectF &area);
 
-    QColor modeColor(Mode m) const;
-    QColor idleRingColor() const;
-    QColor glyphColor() const;
-    QColor targetRingColor() const;
 
     State m_state = State::Idle; // forced to Disabled in the constructor
     Mode m_mode = Mode::Off;
     Lock m_lock = Lock::Hidden;
 
-    qreal m_morph = 0.0; // 0 = play triangle, 1 = stop square
+    qreal m_morph = 0.0; // 0 = power, 1 = active check
     qreal m_spin = 0.0;
     qreal m_dim = 1.0;
     qreal m_press = 0.0;
-    QColor m_ringColor;
 
     QPropertyAnimation *m_morphAnim = nullptr;
     QPropertyAnimation *m_dimAnim = nullptr;
     QPropertyAnimation *m_pressAnim = nullptr;
-    QPropertyAnimation *m_ringColorAnim = nullptr;
     QPropertyAnimation *m_spinAnim = nullptr;
 
+    class QVariantAnimation *m_hoverAnim;
+    qreal m_hover = 0;
     bool m_shown = false;
-
-    QPixmap m_chromeCache;
-    QSize m_chromeKeySize;
-    qreal m_chromeKeyDpr = 0.0;
-    uint m_chromeKeyState = 0;
-    uint m_chromeKeySub = 0;
+    int m_shape = Noctwade::Square;
+    bool m_outline = false, m_glyph = true, m_label = true;
+    int m_symbol = Noctwade::Power;
+    int m_side = 144;
+    QString m_connectText, m_disconnectText;
+    QColor m_accent, m_base;
 
     QPixmap m_lockCache;
     Lock m_lockKeyLock = Lock::Hidden;

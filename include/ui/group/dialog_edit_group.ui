@@ -159,7 +159,17 @@
        </widget>
       </item>
       <item row="0" column="1">
-       <widget class="MyLineEdit" name="url"/>
+       <layout class="QHBoxLayout" name="urlRow">
+        <item><widget class="MyLineEdit" name="url">
+         <property name="placeholderText"><string notr="true">https://…</string></property>
+         <property name="echoMode"><enum>QLineEdit::Password</enum></property>
+        </widget></item>
+        <item><widget class="QPushButton" name="revealUrl">
+         <property name="text"><string>Show URL</string></property>
+         <property name="checkable"><bool>true</bool></property>
+         <property name="autoDefault"><bool>false</bool></property>
+        </widget></item>
+       </layout>
       </item>
       <item row="1" column="1">
        <widget class="QCheckBox" name="skip_auto_update">

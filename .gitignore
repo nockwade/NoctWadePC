@@ -88,3 +88,21 @@ out
 srslist.h
 .claude
 .qtcreator
+# Local Noctwade packages and portable data
+/dist/Noctwade/
+/dist/Noctwade-*.zip*
+
+/dist/Noctwade-*/
+
+# Portable profiles and local update staging
+/config/
+/updates.txt
+.nw-update-*/
+*.db-wal
+*.db-shm
+*.dmp
+.env
+.env.local
+
+/dist/NoctWadePC-*/
+/dist/NoctWadePC-*.zip*

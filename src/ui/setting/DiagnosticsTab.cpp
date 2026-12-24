@@ -137,7 +137,7 @@ void DiagnosticsTab::saveLogs() {
         return;
     }
 
-    const QString name = QStringLiteral("throne-%1.log").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
+    const QString name = QStringLiteral("noctwade-%1.log").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")));
     const QString path = NativeFileDialog::getSaveFileName(this, tr("Save logs"), QDir::home().absoluteFilePath(name),
                                                            tr("Log files (*.log);;All files (*)"));
     if (path.isEmpty()) return;

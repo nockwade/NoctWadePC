@@ -118,7 +118,7 @@ RuntimeStatsWidget::RuntimeStatsWidget(QWidget* parent) : QWidget(parent), ui(ne
     for (const int valueColumn : {1, 3, 5}) ui->formRunning->setColumnStretch(valueColumn, 1);
 
     const QList<LiveChartRow> processRows{
-        LiveChartRow{QStringLiteral("throne"), QStringLiteral("Throne"), {}, kRuntimeThroneColor, 0, true},
+        LiveChartRow{QStringLiteral("throne"), QStringLiteral("Noctwade"), {}, kRuntimeThroneColor, 0, true},
         LiveChartRow{QStringLiteral("core"), tr("Core"), {}, kRuntimeCoreColor, 0, false},
     };
     cpuChart_ = new LiveChart(LiveChartOptions::sparkline(tr("CPU"), LiveChartAxis::percent()), this);
@@ -308,7 +308,7 @@ void RuntimeStatsWidget::refreshLive() {
 
     qint64 dbBytes = 0;
     const QDir dir(QDir::currentPath());
-    for (const QFileInfo& fi : dir.entryInfoList(QStringList{QStringLiteral("throne*.db*")}, QDir::Files))
+    for (const QFileInfo& fi : dir.entryInfoList(QStringList{QStringLiteral("noctwade*.db*"),QStringLiteral("throne*.db*")}, QDir::Files))
         dbBytes += fi.size();
     ui->vDbSize->setText(ReadableSize(dbBytes));
 

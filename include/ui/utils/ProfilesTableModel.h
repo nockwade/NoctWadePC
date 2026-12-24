@@ -19,7 +19,7 @@ class ProfilesTableModel : public QAbstractTableModel {
 public:
     // ServiceItemsRole: the test column's QList<ServiceIcons::Item>.
     // Idle/RunningForegroundRole: ForegroundRole as the row would show it stopped or running, for the running-look fade.
-    enum { ProfileIdRole = Qt::UserRole, PinnedRole, ServiceItemsRole, IdleForegroundRole, RunningForegroundRole };
+    enum { ProfileIdRole = Qt::UserRole, PinnedRole, ServiceItemsRole, IdleForegroundRole, RunningForegroundRole, RunningRole, LatencyMsRole, CountryCodeRole };
 
     // Persisted as bits in Group::visible_columns; append new columns without renumbering these.
     enum Column {

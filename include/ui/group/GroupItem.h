@@ -21,6 +21,7 @@ public:
     ~GroupItem() override;
 
     void refresh_data();
+    void fitRow();
 
     std::shared_ptr<Configs::Group> ent;
     QListWidgetItem *item;

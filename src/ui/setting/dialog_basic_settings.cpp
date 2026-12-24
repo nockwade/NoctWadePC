@@ -3,6 +3,8 @@
 #include "include/ui/widget/json/JsonEditorDialog.h"
 #include "include/ui/widget/json/SchemaStore.h"
 #include "include/ui/setting/ThemeManager.hpp"
+#include "include/ui/setting/NoctwadeLook.hpp"
+#include "include/ui/setting/ThemeStudio.hpp"
 #include "include/ui/setting/Icon.hpp"
 #include "include/ui/utils/GuiUtils.hpp"
 #include "include/global/Configs.hpp"
@@ -257,6 +259,7 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     ui->speedtest_mode->setCurrentIndex(speedTestMode >= 0 && speedTestMode < ui->speedtest_mode->count() ? speedTestMode : 0);
     ui->test_timeout->setText(Int2String(snapshot_.speed_test_timeout_ms));
     ui->simple_down_url->setText(snapshot_.simple_dl_url);
+    ui->allow_beta->hide(); // No upstream installer in this fork.
     ui->allow_beta->setChecked(snapshot_.allow_beta_update);
     ui->disable_mixed_inbound->setChecked(snapshot_.disable_mixed_inbound);
     S_LOAD_BOOL(inbound_auth)
@@ -345,6 +348,8 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     const int logFontSize = snapshot_.log_font_size;
     ui->log_font_size->setCurrentText(Int2String(logFontSize > 0 ? logFontSize : qApp->font().pointSize()));
     CACHE.shownLogFontSize = ui->log_font_size->currentText().toInt();
+    ui->theme->addItems(Noctwade::presets());
+    ui->theme->addItem(tr("Custom theme"), QStringLiteral("Custom"));
     ui->theme->addItems(QStyleFactory::keys());
     ui->theme->addItem("QDarkStyle");
     // Custom stylesheet themes, not QStyleFactory keys.
@@ -387,11 +392,33 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     if (ok) {
         ui->theme->setCurrentIndex(themeId);
     } else {
-        ui->theme->setCurrentText(snapshot_.theme);
+        if (snapshot_.theme == "Custom") ui->theme->setCurrentIndex(ui->theme->findData(QStringLiteral("Custom")));
+        else ui->theme->setCurrentText(snapshot_.theme == "Terminal" ? QStringLiteral("Noctwade") : snapshot_.theme);
     }
     connect(ui->theme, &QComboBox::currentIndexChanged, this, [=,this](int index) {
-        themeManager()->ApplyTheme(ui->theme->currentText());
-        CACHE.theme = ui->theme->currentText().trimmed();
+        CACHE.theme = ui->theme->currentData().toString();
+        if (CACHE.theme.isEmpty()) CACHE.theme = ui->theme->currentText().trimmed();
+        themeManager()->ApplyTheme(CACHE.theme);
+        refreshUrlSchemeStatus();
+    });
+
+    auto *studioButton = new QPushButton(tr("Theme Studio…"), ui->theme_box);
+    studioButton->setToolTip(tr("Save and apply changes in the studio without closing Settings"));
+    auto *themeRow = new QHBoxLayout;
+    ui->gridLayout_theme->removeWidget(ui->theme);
+    themeRow->addWidget(ui->theme, 1);
+    themeRow->addWidget(studioButton);
+    ui->gridLayout_theme->addLayout(themeRow, 0, 1);
+    connect(studioButton, &QPushButton::clicked, this, [this] {
+        ThemeStudio studio(Noctwade::forTheme(themeManager()->current_theme), this);
+        if (studio.edit() != QDialog::Accepted) return;
+        // Unlike the combo preview, the studio explicitly saves and applies. Keep other Settings edits pending.
+        CACHE.openTheme = CACHE.theme = snapshot_.theme = QStringLiteral("Custom");
+        Configs::dataManager->settingsRepo->theme = CACHE.theme;
+        Configs::dataManager->settingsRepo->Save();
+        const QSignalBlocker block(ui->theme);
+        ui->theme->setCurrentIndex(ui->theme->findData(CACHE.theme));
+        themeManager()->ApplyTheme(CACHE.theme, true);
         refreshUrlSchemeStatus();
     });
 
@@ -678,6 +705,7 @@ void DialogBasicSettings::accept() {
     S_SAVE_BOOL(sub_show_change_popup)
     S_SAVE_BOOL(net_insecure)
     S_SAVE_BOOL(sub_send_hwid)
+    if (proposed.sub_send_hwid != Configs::dataManager->settingsRepo->sub_send_hwid) proposed.hwid_choice_made = true;
     proposed.sub_custom_hwid_params = ui->sub_custom_hwid_params->text().trimmed();
     S_SAVE_INT_ENABLE(sub_auto_update, sub_auto_update_enable)
     S_SAVE_BOOL(sub_respect_server_interval)

@@ -1,5 +1,16 @@
 <RCC>
     <qresource prefix="/">
+        <file>noctwade/night.png</file>
+        <file>noctwade/orbit.jpg</file>
+        <file>noctwade/ink.jpg</file>
+        <file>noctwade/dusk.jpg</file>
+        <file>noctwade/aurora.jpg</file>
+        <file>noctwade/astro.png</file>
+        <file>noctwade/fox.png</file>
+        <file>noctwade/kitten.png</file>
+        <file>noctwade/flags.png</file>
+        <file>noctwade/tunnel.png</file>
+        <file>noctwade/relay.png</file>
         <file alias="icon/b-internet-web-browser.png">icon/internet-web-browser.png</file>
         <file alias="icon/b-network-server.png">icon/network-server.png</file>
         <file alias="icon/b-dialog-question.png">icon/dialog-question.png</file>
@@ -15,6 +26,33 @@
         <file>icon/material/eye-outline.png</file>
         <file>icon/material/eye-off-outline.png</file>
         <file>icon/material/keep.png</file>
+        <file alias="icon/lucide/nwSettings.png">noctwade/nwSettings.png</file>
+        <file alias="icon/lucide/nwSettings@2x.png">noctwade/nwSettings@2x.png</file>
+        <file alias="icon/lucide/nwSettings@3x.png">noctwade/nwSettings@3x.png</file>
+        <file alias="icon/lucide/nwConsole.png">noctwade/nwConsole.png</file>
+        <file alias="icon/lucide/nwConsole@2x.png">noctwade/nwConsole@2x.png</file>
+        <file alias="icon/lucide/nwConsole@3x.png">noctwade/nwConsole@3x.png</file>
+        <file alias="icon/lucide/nwMenu.png">noctwade/nwMenu.png</file>
+        <file alias="icon/lucide/nwMenu@2x.png">noctwade/nwMenu@2x.png</file>
+        <file alias="icon/lucide/nwMenu@3x.png">noctwade/nwMenu@3x.png</file>
+        <file alias="icon/lucide/nwCommands.png">noctwade/nwCommands.png</file>
+        <file alias="icon/lucide/nwCommands@2x.png">noctwade/nwCommands@2x.png</file>
+        <file alias="icon/lucide/nwCommands@3x.png">noctwade/nwCommands@3x.png</file>
+        <file alias="icon/lucide/nwGroups.png">noctwade/nwGroups.png</file>
+        <file alias="icon/lucide/nwGroups@2x.png">noctwade/nwGroups@2x.png</file>
+        <file alias="icon/lucide/nwGroups@3x.png">noctwade/nwGroups@3x.png</file>
+        <file alias="icon/lucide/nwFilter.png">noctwade/nwFilter.png</file>
+        <file alias="icon/lucide/nwFilter@2x.png">noctwade/nwFilter@2x.png</file>
+        <file alias="icon/lucide/nwFilter@3x.png">noctwade/nwFilter@3x.png</file>
+        <file alias="icon/lucide/nwRefresh.png">noctwade/nwRefresh.png</file>
+        <file alias="icon/lucide/nwRefresh@2x.png">noctwade/nwRefresh@2x.png</file>
+        <file alias="icon/lucide/nwRefresh@3x.png">noctwade/nwRefresh@3x.png</file>
+        <file alias="icon/lucide/nwTest.png">noctwade/nwTest.png</file>
+        <file alias="icon/lucide/nwTest@2x.png">noctwade/nwTest@2x.png</file>
+        <file alias="icon/lucide/nwTest@3x.png">noctwade/nwTest@3x.png</file>
+        <file alias="icon/lucide/nwAdd.png">noctwade/nwAdd.png</file>
+        <file alias="icon/lucide/nwAdd@2x.png">noctwade/nwAdd@2x.png</file>
+        <file alias="icon/lucide/nwAdd@3x.png">noctwade/nwAdd@3x.png</file>
         <file>icon/lucide/arrow-left-right.png</file>
         <file>icon/lucide/arrow-left-right@2x.png</file>
         <file>icon/lucide/arrow-left-right@3x.png</file>
@@ -47,11 +85,12 @@
         <file>icon/lucide/wrench@3x.png</file>
     </qresource>
     <qresource prefix="/Throne">
-        <file alias="Throne.png">public/Throne.png</file>
-        <file alias="Off.png">public/Off.png</file>
-        <file alias="Connecting.png">public/Connecting.png</file>
-        <file alias="Proxy.png">public/Proxy.png</file>
-        <file alias="Tun.png">public/Tun.png</file>
+        <file alias="Throne.png">noctwade/Throne.png</file>
+        <file alias="Off.png">noctwade/Throne.png</file>
+        <file alias="Running.png">noctwade/Running.png</file>
+        <file alias="Connecting.png">noctwade/Connecting.png</file>
+        <file alias="Proxy.png">noctwade/Proxy.png</file>
+        <file alias="Tun.png">noctwade/Tun.png</file>
         <file alias="monochrome/Throne.png">public/monochrome/Throne.png</file>
         <file alias="monochrome/Throne@2x.png">public/monochrome/Throne@2x.png</file>
         <file alias="monochrome/Off.png">public/monochrome/Off.png</file>

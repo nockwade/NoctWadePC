@@ -1,3 +1,4 @@
+#include <QTextDocument>
 #include "include/ui/mainwindow.h"
 #include "NkrVersion.h"
 
@@ -56,31 +57,7 @@ namespace {
     }
 }
 
-bool MainWindow::usesTightLabels() const {
-    const QString locale = GuiStartup::TranslationLocale();
-    return locale.startsWith("zh") || locale.startsWith("ru");
-}
-
 void MainWindow::applyTopBarMetrics() {
-    const QList<QToolButton*> menuButtons = {
-        ui->toolButton_program, ui->toolButton_preferences, ui->toolButton_testing,
-        ui->toolButton_routing, ui->toolButton_tools,
-    };
-    // Drop the previous run's floor: a stale minimum gets baked into minimumSizeHint() below.
-    for (auto* b : menuButtons) b->setMinimumWidth(0);
-
-    int uniformButtonWidth = 0;
-    for (auto* b : menuButtons) {
-        b->ensurePolished();
-        uniformButtonWidth = qMax(uniformButtonWidth, b->sizeHint().width());
-    }
-
-    // CJK glyphs and long RU labels fill QToolButton's one-space slack and run into the chevron (#1665, #1829).
-    if (usesTightLabels()) {
-        uniformButtonWidth += 2 * fontMetrics().horizontalAdvance(' ');
-    }
-    for (auto* b : menuButtons) b->setMinimumWidth(uniformButtonWidth);
-
     auto* centralLayout = centralWidget()->layout();
     // Nested layouts keep stale minimums until the next layout pass.
     centralLayout->activate();
@@ -110,7 +87,9 @@ void MainWindow::UpdateDataView(bool force)
     }
     auto content = dataViewGenerator_.build();
     runOnUiThread([content = std::move(content), this] {
+        // Avoid reserving an empty strip, or clipping a second line after a theme/font change.
         ui->data_view->setContent(content);
+        ui->data_view->setVisible(!content.isEmpty());
     }, true);
     lastUpdatedMs.store(QDateTime::currentMSecsSinceEpoch());
 }
@@ -297,19 +276,16 @@ void MainWindow::updateLogFilterFields() {
 void MainWindow::applyProfileFilters()
 {
     if (!profilesFilterModel) return;
-    profilesFilterModel->setFilters(typeFilterString, addressFilterString, nameFilterString, testFilterString);
+    profilesFilterModel->setFilters(typeFilterString, addressFilterString, nameFilterString, testFilterString, m_nodeSearch->text().trimmed());
     refresh_proxy_list_column_size();
 }
 
 void MainWindow::refresh_status(const QString &traffic_update) {
     const auto* settings = Configs::dataManager->settingsRepo.get();
 
-    auto refresh_speed_label = [=,this] {
-        if (traffic_update_cache == "") {
-            ui->label_speed->setText(QObject::tr("Proxy: %1\nDirect: %2").arg("", ""));
-        } else {
-            ui->label_speed->setText(traffic_update_cache);
-        }
+    auto refresh_speed_label = [this] {
+        ui->label_speed->setText(traffic_update_cache);
+        ui->label_speed->setVisible(!traffic_update_cache.isEmpty());
     };
 
     if (!traffic_update.isEmpty()) {
@@ -339,6 +315,7 @@ void MainWindow::refresh_status(const QString &traffic_update) {
         }
         stopStatusSpinner();
         ui->label_running->setText(runningLabelText);
+        ui->label_running->setVisible(running != nullptr || select_mode);
     }
     const auto inbound_disabled = settings->disable_mixed_inbound;
     auto display_socks = DisplayAddress(settings->inbound_address, settings->inbound_socks_port);
@@ -356,6 +333,7 @@ void MainWindow::refresh_status(const QString &traffic_update) {
     ui->checkBox_SystemProxy->setChecked(settings->spmode_system_proxy);
     if (select_mode) {
         stopStatusSpinner();
+        ui->label_running->show();
         ui->label_running->setText(tr("Select") + " *");
         ui->label_running->setToolTip(tr("Double-click or press Enter to pick a profile; Esc to cancel."));
     } else {
@@ -436,6 +414,26 @@ void MainWindow::refresh_startstop_button() {
     else if (get_profile_to_start() >= 0) state = StartStopButton::State::Idle;
     else state = StartStopButton::State::Disabled;
     btn->setState(state);
+    if (m_sessionTick) {
+        using State = StartStopButton::State;
+        const bool active = state == State::Running;
+        if (active && !m_sessionTick->isActive()) {
+            m_sessionClock.start();
+            m_sessionTick->start();
+        } else if (!active && m_sessionTick->isActive()) {
+            m_sessionTick->stop();
+            m_sessionTime->setText("00:00:00");
+        }
+        const QString status = active ? tr("Connected") : state == State::Connecting ? tr("Connecting")
+                             : state == State::Disconnecting ? tr("Disconnecting") : tr("Disconnected");
+        m_sessionState->setText((active ? QStringLiteral("●  ") : QStringLiteral("○  ")) + status.toUpper());
+        const auto target = running ? running : Configs::dataManager->profilesRepo->GetProfile(get_profile_to_start());
+        const QString name = target && target->outbound ? target->outbound->DisplayTypeAndName() : tr("Select a server");
+        m_targetNode->setText((ui->profilesTableView->property("terminalStyle").toBool() ? QStringLiteral(">_  ") : QStringLiteral("◎   ")) + name.simplified());
+        auto *link=m_targetNode->parentWidget();
+        link->setAccessibleName(name.simplified());
+        link->setToolTip(target ? Qt::convertFromPlainText(QStringLiteral("Показать в списке: ")+name) : tr("Search servers"));
+    }
 
     auto lock = StartStopButton::Lock::Hidden;
     if (settings->kill_switch) {
@@ -581,6 +579,30 @@ void MainWindow::refresh_proxy_list_column_size() {
         m_columnRefitPending = false;
         auto *hHeader = static_cast<ProfilesTableFilterHeader*>(ui->profilesTableView->horizontalHeader());
         m_adjustingColumns = true;
+        auto *view = ui->profilesTableView;
+        const bool nodes = view->property("nodeList").toBool();
+        const bool showAddress=group->visible_columns & (1<<ProfilesTableModel::ColAddress);
+        view->setProperty("concealAddress",!showAddress);
+        if(auto *button=centralWidget()->findChild<QToolButton *>("nwAddressToggle")) {
+            button->setChecked(showAddress);
+            button->setToolTip(showAddress ? QStringLiteral("Скрыть IP и адреса") : QStringLiteral("Показать IP и адреса"));
+            button->setAccessibleName(button->toolTip());
+        }
+        view->setAlternatingRowColors(!nodes);
+        view->setShowGrid(false);
+        hHeader->setVisible(!nodes);
+        view->verticalHeader()->setVisible(!nodes && view->model() && view->model()->rowCount()>0);
+        view->verticalHeader()->setDefaultSectionSize(nodes ? qMax(66, fontMetrics().height() * 2 + 23)
+                                                          : qMax(38,fontMetrics().height() + 13));
+        if (nodes) {
+            view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            for (int col = 0; col < ProfilesTableModel::ColumnCount; ++col)
+                view->setColumnHidden(col, col != ProfilesTableModel::ColName);
+            view->setColumnWidth(ProfilesTableModel::ColName, view->viewport()->width());
+            view->viewport()->update();
+            m_adjustingColumns = false;
+            return;
+        }
         QScrollBar *vBar = ui->profilesTableView->verticalScrollBar();
         const bool vBarBlocked = vBar->blockSignals(true);
         // Header signals stay live: QTableView repaints its cells from sectionResized.
@@ -604,6 +626,7 @@ void MainWindow::refresh_proxy_list_column_size() {
                 const int content = qMax(measured->sizeHintForColumn(col), hHeader->sectionSizeHint(col));
                 widths[col] = qBound(hHeader->minimumSectionSize(), qMax(content, group->calculated_column_width.value(col)),
                                      hHeader->maximumSectionSize());
+                if(col==ProfilesTableModel::ColLatency) widths[col]=qMax(91,widths[col]);
                 pinnedWidth += widths[col];
             }
             // Qt's Stretch split, remainder pixels first in visual order; Stretch alone keeps stale widths when the pins overflow.
@@ -617,8 +640,11 @@ void MainWindow::refresh_proxy_list_column_size() {
             if (const int count = static_cast<int>(stretched.size()); count > 0) {
                 const int room = qMax(0, hHeader->viewport()->width() - pinnedWidth);
                 int remainder = room % count;
-                for (const int col : stretched) widths[col] = qMax(room / count, hHeader->minimumSectionSize()) + (remainder-- > 0 ? 1 : 0);
+                for (const int col : stretched) widths[col] = qMax(room / count, qMax(78,hHeader->minimumSectionSize())) + (remainder-- > 0 ? 1 : 0);
             }
+            int totalWidth=0;
+            for(const auto w:widths) totalWidth+=w;
+            if(totalWidth>hHeader->viewport()->width()) view->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
             group->clearCalculatedColumnWidth();
             for (int i = 0; i < columnCount; i++) {
                 if (widths[i] > 0) hHeader->resizeSection(i, widths[i]);
@@ -769,6 +795,7 @@ void MainWindow::refresh_proxy_list_impl_refresh_data(const QList<int>& ids, boo
 
 void MainWindow::url_test_current() {
     last_test_time = QDateTime::currentSecsSinceEpoch();
+    ui->label_running->show();
     ui->label_running->setText(tr("Testing"));
     {
         // Just after the text; QLabel aligns plain text by the text's own direction, not the layout's.

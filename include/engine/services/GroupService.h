@@ -33,6 +33,9 @@ namespace Engine::GroupService {
     // overload builds its group and ends here.
     std::optional<ServiceError> Add(const std::shared_ptr<Configs::Group> &group);
 
+    // UI creation only: claim a pristine startup group and load a subscription once.
+    std::optional<ServiceError> AddInteractive(const std::shared_ptr<Configs::Group> &group);
+
     // Main thread. Commits the window's edit of a live group (its editor holds the lock): saves it, notes a Group restart when
     // restartNeeded, and emits GroupsChanged. not_found when it was deleted meanwhile.
     std::optional<ServiceError> Save(const std::shared_ptr<Configs::Group> &group, bool restartNeeded = false);

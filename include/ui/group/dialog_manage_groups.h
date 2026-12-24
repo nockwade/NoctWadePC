@@ -34,6 +34,7 @@ private:
     Ui::DialogManageGroups *ui;
 
     void addGroupItem(int groupId);
+    bool eventFilter(QObject *,QEvent *) override;
 
 private slots:
 

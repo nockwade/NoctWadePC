@@ -68,7 +68,7 @@ namespace Configs {
         int h2_max_concurrent_streams = 0;
         int quic_initial_packet_size = 0;
         bool quic_disable_path_mtu_discovery = false;
-        QString theme = "0";
+        QString theme = "Noctwade";
         int language = 0;
         QString font = "";
         int font_size = 0;
@@ -154,6 +154,7 @@ namespace Configs {
         bool sub_clear = false;
         bool sub_show_change_popup = true;
         bool sub_send_hwid = false;
+        bool hwid_choice_made = false;
         QString sub_custom_hwid_params = "";
         bool allow_stopping_active_profile = false;
 

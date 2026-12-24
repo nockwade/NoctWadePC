@@ -1,3 +1,9 @@
+#include <QTextDocument>
+#include "include/ui/widget/FlagTile.hpp"
+#include "include/ui/utils/LatencyGrade.h"
+#include "include/global/CountryHelper.hpp"
+#include <QMouseEvent>
+#include <QRegularExpression>
 #include "include/ui/utils/ProfilesTableView.h"
 #include "include/ui/utils/MotionPrefs.h"
 #include "include/ui/utils/ProfilesTableMotion.h"
@@ -20,9 +26,15 @@
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <QToolTip>
+#include <QToolButton>
+#include <QPainterPath>
 #include <optional>
+#include <cmath>
 
 namespace {
+    QRect starArea(const QRect &cell) {
+        return {ProfilesTableMotion::latencyArea(cell,true).left()-32,cell.center().y()-18,32,37};
+    }
     constexpr int kProfilesTableServiceIconSize = 16;
     constexpr char16_t kUploadArrow = u'↑';
 
@@ -43,14 +55,196 @@ namespace {
         return cell.state & QStyle::State_Selected && !themeManager()->softTableSelection() ? QPalette::HighlightedText : QPalette::Text;
     }
 
-    // QStyleSheetStyle drops Qt::BackgroundRole once a sheet's ::item rule draws, as the feiyang themes' does.
     class RowBackgroundDelegate : public QStyledItemDelegate {
     public:
         RowBackgroundDelegate(const ProfilesTableMotion *motion, QObject *parent)
             : QStyledItemDelegate(parent), m_motion(motion) {}
 
+        static QString nodeFlag(const QString &title, const QString &tested) {
+            static const QRegularExpression flags(QStringLiteral("[\\x{1F1E6}-\\x{1F1FF}]{2}"));
+            const auto match = flags.match(title);
+            if (match.hasMatch()) return match.captured();
+            // Only match complete country names, never host suffixes or arbitrary pairs in a UUID.
+            static const QHash<QString, QString> countries = [] {
+                QHash<QString, QString> result;
+
+                for (auto it = CountryMap.cbegin(); it != CountryMap.cend(); ++it) {
+                    result.insert(it.key().toCaseFolded(),it.value());
+
+                }
+                const QStringList names=QStringLiteral("Швеция SE|Латвия LV|Эстония EE|Польша PL|Финляндия FI|Италия IT|Норвегия NO|Швейцария CH|Великобритания GB|Франция FR|Канада CA|Беларусь BY|Австрия AT|Бельгия BE|Болгария BG|Грузия GE|Турция TR|Украина UA|Казахстан KZ|Япония JP|Китай CN|Испания ES|Сингапур SG|Израиль IL|Индия IN|ОАЭ AE|Австралия AU|Румыния RO|Чехия CZ|Литва LT|Кипр CY|Венгрия HU|Дания DK|Армения AM|Молдова MD|Бразилия BR|Португалия PT|Ирландия IE|Греция GR|Гонконг HK|Сербия RS|Южная Корея KR|Тайвань TW|USA US|UK GB").split('|');
+                for (const auto &pair:names) result.insert(pair.chopped(3).toCaseFolded(),pair.right(2));
+                result.insert(QStringLiteral("сша"),QStringLiteral("US"));
+                result.insert(QStringLiteral("россия"),QStringLiteral("RU"));
+                result.insert(QStringLiteral("англия"),QStringLiteral("GB"));
+                result.insert(QStringLiteral("германия"),QStringLiteral("DE"));
+                result.insert(QStringLiteral("нидерланды"),QStringLiteral("NL"));
+                return result;
+            }();
+            static const QRegularExpression separators(QStringLiteral("[^\\p{L}]+"));
+            const auto words = title.toCaseFolded().split(separators, Qt::SkipEmptyParts);
+            for (int i=0;i<words.size();++i) {
+                for (int n=qMin(3,int(words.size())-i);n>=1;--n) {
+                    const auto code = countries.value(words.mid(i,n).join(' '));
+                    if (!code.isEmpty()) return CountryCodeToFlag(code);
+                }
+            }
+            return tested.size()==2 && !CountryCodeToName(tested).isEmpty() ? CountryCodeToFlag(tested.toUpper()) : QString();
+        }
+
+        static QColor washed(QColor c, int alpha) { c.setAlpha(qBound(0,alpha,255));return c; }
+
+        void paintSignalBars(QPainter *p, const QRect &box, const QModelIndex &idx, const QPalette &palette) const {
+            using M=ProfilesTableModel;
+            const int ms=idx.data(M::LatencyMsRole).toInt();
+            const int id=idx.data(M::ProfileIdRole).toInt();
+            const auto state=m_motion->cellState(id,M::ColLatency);
+            const bool hot=m_motion->latencyHovered(idx.row());
+            const bool down=static_cast<ProfilesTableView *>(parent())->pressingLatency(id);
+            const bool dark=palette.base().color().lightness()<128;
+            const QColor accent=palette.link().color();
+            auto color=palette.placeholderText().color();
+            int bars=0;
+            switch (latencyGradeOf(ms)) {
+            case LatencyGrade::Good: bars=4; color=QColor(dark?"#66e6af":"#066b45"); break;
+            case LatencyGrade::Fair: bars=3; color=QColor(dark?"#ffd07a":"#865100"); break;
+            case LatencyGrade::Slow: bars=2; color=QColor(dark?"#ff968b":"#a82919"); break;
+            case LatencyGrade::Failed:
+                if (ms!=Configs::kLatencyInconclusive) { color=QColor(dark?"#ff968b":"#a82919"); bars=1; }
+                break;
+            case LatencyGrade::ConnectOnly: bars=4; color=accent; break;
+            case LatencyGrade::None: break;
+            }
+            const qreal angle=state.pending && MotionPrefs::enabled() ? m_motion->spinnerAngle() : 0;
+            const qreal t=state.flash<0 ? 1 : state.flash;
+            const qreal pulse=1-t;
+            if (state.pending || (!ms && hot)) color=accent;
+            p->save();
+            p->setRenderHint(QPainter::Antialiasing);
+            p->setClipRect(box, Qt::IntersectClip);
+            const int mid=box.center().y();
+            // QRect::center rounds down on even widths, putting half the left stroke outside the dirty clip.
+            const int w=qMin(90,box.width()-3);
+            QRectF plate(QRectF(box).center().x()-w*.5,mid-14,w,28);
+            if (down) plate.adjust(1,1,-1,-1);
+            const int radius=parent()->property("terminalStyle").toBool()?0:6;
+            const int opacity=down?54:hot?35:state.pending?28:ms?19:12;
+            p->setPen(QPen(washed(color,(hot?140:32)+int(85*pulse)),1));
+            p->setBrush(washed(color,opacity+int(49*pulse)));
+            p->drawRoundedRect(plate,radius,radius);
+            if (pulse>0) {
+                p->save();
+                QPainterPath clip;clip.addRoundedRect(plate,radius,radius);p->setClipPath(clip,Qt::IntersectClip);
+                const qreal pos=plate.left()+t*(w+36)-18;
+                QLinearGradient sweep(pos-16,0,pos+16,0);
+                sweep.setColorAt(0,washed(color,0));sweep.setColorAt(.5,washed(color,62));sweep.setColorAt(1,washed(color,0));
+                p->fillRect(plate,sweep);p->restore();
+            }
+            const bool tiny=w<65;
+            const int x=int(plate.right())-(tiny?19:26);
+            const QString text=ms>0 ? QString::number(ms)+(tiny?QString():QStringLiteral(" ms")) : ms==Configs::kLatencyConnectOnly ? QStringLiteral("OK") :
+                               ms==Configs::kLatencyInconclusive ? QStringLiteral("?") : ms<0 ? QStringLiteral("×") : QStringLiteral("—");
+            QRect txt(int(plate.left())+2,mid-10,x-int(plate.left())-5,20);
+            if (state.pending) {
+                p->setBrush(Qt::NoBrush);
+                p->setPen(QPen(color,1.7,Qt::SolidLine,Qt::RoundCap));
+                p->drawArc(QRectF(txt.center().x()-5,mid-5,10,10),int(-16*angle),232*16);
+            } else if (w>40) {
+                QFont f(QStringLiteral("Consolas")); f.setPixelSize(tiny?10:12);f.setWeight(QFont::DemiBold); p->setFont(f);
+                if (p->fontMetrics().horizontalAdvance(text)>txt.width()) { f.setPixelSize(10);p->setFont(f); }
+                p->setPen(color);
+                p->drawText(txt.translated(0,qRound(3*pulse*pulse)),Qt::AlignCenter,text);
+            }
+            p->setPen(Qt::NoPen);
+            const auto off=washed(palette.text().color(),dark?52:54);
+            for(int i=0;i<4;i++) {
+                const qreal wave=.5+.5*std::cos(angle*.01745329-i*1.35);
+                const qreal bounce=std::sin(qBound(0.,(t-i*.07)*1.6,1.)*3.141593);
+                const qreal h=state.pending ? 4+wave*12 : (4+i*3.5)+bounce*3.5;
+                p->setBrush(state.pending ? washed(color,85+int(170*wave)) : i<bars ? color : off);
+                p->drawRoundedRect(QRectF(x+i*(tiny?3.5:5),mid+7-h,tiny?2.45:3.3,h),1.1,1.1);
+            }
+            p->restore();
+        }
+
+        void paintNode(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &idx) const {
+            using M = ProfilesTableModel;
+            const bool selected=opt.state.testFlag(QStyle::State_Selected);
+            const bool running=idx.data(M::RunningRole).toBool();
+            const bool terminal=parent()->property("terminalStyle").toBool();
+            const qreal hover=m_motion->hoverLevel(idx.row());
+            const QColor accent=opt.palette.link().color(), muted=opt.palette.placeholderText().color();
+            const QColor base=opt.palette.base().color(), ink=opt.palette.text().color();
+            const QRect r=opt.rect.adjusted(1,3,-4,-3);
+            const int radius=terminal?0:8;
+            const int mid=r.center().y();
+            const bool narrow=r.width()<305;
+            const auto chip=ProfilesTableMotion::latencyArea(opt.rect,true);
+            p->save();p->setRenderHint(QPainter::Antialiasing);
+            p->fillRect(opt.rect,base);
+            p->setClipRect(r,Qt::IntersectClip);
+            const auto tone=selected || running ? accent : ink;
+            p->setBrush(washed(tone,(selected ? 24 : running ? 16 : 6)+qRound(hover*9)));
+            p->setPen(QPen(washed(tone,(selected ? 96 : running ? 60 : 14)+qRound(hover*30)),1));
+            p->drawRoundedRect(QRectF(r).adjusted(.5,.5,-.5,-.5),radius,radius);
+            if (selected || running) {
+                p->setPen(Qt::NoPen);p->setBrush(accent);
+                p->drawRoundedRect(QRectF(r.left(),mid-12,3,24),1.4,1.4);
+            }
+            paintSignalBars(p,chip,idx,opt.palette);
+            // The view preserves the actual dirty bounds: QPainter's clip excludes Qt's system clip.
+            if (static_cast<ProfilesTableView *>(parent())->isChipPaint(p,chip.left())) {p->restore();return;}
+            const auto protocol=idx.siblingAtColumn(M::ColType).data().toString();
+            const auto address=parent()->property("concealAddress").toBool() ? QString() : idx.siblingAtColumn(M::ColAddress).data().toString();
+            const auto name=idx.data().toString().simplified();
+            const auto flag=nodeFlag(name,idx.data(M::CountryCodeRole).toString());
+            const int side=narrow?30:36;
+            const int left=r.left()+(narrow?8:12);
+            const QRect tile(left,mid-side/2,side,side);
+            Noctwade::paintFlagTile(*p,tile,flag,opt.palette,terminal?0:7);
+            if (running) {
+                p->setPen(QPen(base,2));p->setBrush(accent);
+                p->drawEllipse(tile.bottomRight(),5,5);
+            }
+            const int from=tile.right()+(narrow?8:12);
+            const auto star=starArea(opt.rect);
+            const int room=qMax(0,star.left()-from);
+            const bool pinned=idx.data(M::PinnedRole).toBool();
+            QPolygonF shape;
+            for(int i=0;i<10;++i) {
+                const double angle=i*0.62831853, size=i%2 ? 4.3 : 9;
+                shape << QPointF(star.center())+QPointF(size*std::sin(angle),-size*std::cos(angle));
+            }
+            p->setPen(QPen(pinned || hover>.5 ? accent : muted,1.45,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            p->setBrush(pinned ? QBrush(accent) : QBrush(Qt::NoBrush));
+            p->drawPolygon(shape);
+            QFont label=opt.font;
+            label.setPixelSize(narrow?13:14);label.setWeight(QFont::DemiBold);
+            p->setFont(label);p->setPen(selected?accent:ink);
+            const QString title=(name.isEmpty()?(address.isEmpty()?protocol:address):name);
+            p->drawText(QRect(from,mid-21,room,22),Qt::AlignVCenter|Qt::AlignLeft,p->fontMetrics().elidedText(title,Qt::ElideRight,room));
+            QFont small(QStringLiteral("Consolas"));small.setPixelSize(11);small.setLetterSpacing(QFont::AbsoluteSpacing,.3);
+            p->setFont(small);
+            const int tagWidth=qMin(room,p->fontMetrics().horizontalAdvance(protocol.toUpper())+10);
+            const QRect tag(from,mid+4,tagWidth,16);
+            p->setPen(Qt::NoPen);p->setBrush(washed(selected?accent:muted,26));
+            p->drawRoundedRect(tag,terminal?0:3,terminal?0:3);
+            p->setPen(selected?accent:muted);
+            p->drawText(tag,Qt::AlignCenter,p->fontMetrics().elidedText(protocol.toUpper(),Qt::ElideRight,qMax(0,tagWidth-6)));
+            const int available=room-tagWidth-7;
+            if (!address.isEmpty() && available>12) {
+                p->setPen(muted);
+                p->drawText(QRect(tag.right()+7,mid+2,available,20),Qt::AlignVCenter|Qt::AlignLeft,p->fontMetrics().elidedText(address,Qt::ElideMiddle,available));
+            }
+            p->restore();
+        }
+
         void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
-            if (m_motion->paintsCells()) {
+            if (parent()->property("nodeList").toBool()) {
+                paintNode(painter, option, index);
+                return;
+            }
+            if (m_motion->paintsCells() || index.column()==ProfilesTableModel::ColLatency) {
                 paintMoving(painter, option, index);
                 return;
             }
@@ -72,11 +266,28 @@ namespace {
             QStyleOptionViewItem cell(option);
             if (items.isEmpty()) initStyleOption(&cell, index);
             else cell = serviceCell(option, index, items.size());
-            return ItemViewFit::SizeHint(cell);
+            auto size=ItemViewFit::SizeHint(cell);
+            if(index.column()==ProfilesTableModel::ColLatency) size.setWidth(qMax(94,size.width()));
+            return size;
         }
 
         bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option, const QModelIndex &index) override {
             if (event != nullptr && view != nullptr && event->type() == QEvent::ToolTip) {
+                const bool compact=parent()->property("nodeList").toBool();
+                if ((compact || index.column()==ProfilesTableModel::ColLatency) && ProfilesTableMotion::latencyArea(option.rect,compact).contains(event->pos())) {
+                    const auto value=index.siblingAtColumn(ProfilesTableModel::ColLatency).data().toString();
+                    QToolTip::showText(event->globalPos(),(value.isEmpty()?QString():value+" · ")+QStringLiteral("Проверить задержку"),view->viewport(),ProfilesTableMotion::latencyArea(option.rect,compact));
+                    return true;
+                }
+                if (compact) {
+                    const auto name=index.data().toString().simplified();
+                    const auto tip = parent()->property("concealAddress").toBool() ? Qt::convertFromPlainText(name) :
+                        index.siblingAtColumn(ProfilesTableModel::ColType).data(Qt::ToolTipRole).toString();
+                    if (!tip.isEmpty()) {
+                        QToolTip::showText(event->globalPos(),tip,view->viewport(),option.rect);
+                        return true;
+                    }
+                }
                 const auto items = profilesTableServiceItems(index);
                 const auto icons = items.isEmpty() ? QList<QRect>()
                                                    : ServiceIcons::StripRects(profilesTableServiceArea(serviceCell(option, index, items.size())),
@@ -153,7 +364,7 @@ namespace {
                 const qreal fade = 1 - state.flash;
                 painter->fillRect(option.rect, ProfilesTableMotion::withAlpha(color.isValid() ? color.value<QColor>() : tokens.accent, 0.32 * fade * fade));
             }
-            if (state.pending) {
+            if (state.pending && index.column()!=ProfilesTableModel::ColLatency) {
                 QStyleOptionViewItem cell(view);
                 initStyleOption(&cell, index);
                 cell.text.clear();
@@ -162,6 +373,12 @@ namespace {
                 const QColor ink = view.palette.color(profilesTableInkRole(view));
                 ProfilesTableMotion::paintSpinner(painter, ProfilesTableMotion::spinnerCenter(option.rect, m_motion->refined()),
                                                   m_motion->spinnerAngle(), ProfilesTableMotion::withAlpha(ink, ink.alphaF() * 0.6));
+            } else if (index.column()==ProfilesTableModel::ColLatency) {
+                QStyleOptionViewItem cell(view);
+                initStyleOption(&cell,index);
+                cell.text.clear();
+                profilesTableCellStyle(view)->drawControl(QStyle::CE_ItemViewItem,&cell,painter,view.widget);
+                paintSignalBars(painter,view.rect,index,view.palette);
             } else if (const auto items = profilesTableServiceItems(index); !items.isEmpty()) {
                 paintWithServices(painter, view, index, items);
             } else if (!paintSpeed(painter, view, index)) {
@@ -264,6 +481,7 @@ namespace {
 
 ProfilesTableView::ProfilesTableView(QWidget *parent)
     : QTableView(parent) {
+    setMouseTracking(true);
     setDragDropMode(InternalMove);
     setDropIndicatorShown(true);
     setSelectionBehavior(SelectRows);
@@ -278,6 +496,16 @@ ProfilesTableView::ProfilesTableView(QWidget *parent)
     setVerticalHeader(m_verticalHeader);
     m_filterHeader = new ProfilesTableFilterHeader(this);
     setHorizontalHeader(m_filterHeader);
+    m_signalClock.start();
+    m_signalTimer.setInterval(40);
+    connect(&m_signalTimer, &QTimer::timeout, this, [this] {
+        const QRect area = signalArea();
+        if (property("nodeList").toBool() || !isVisible() || window()->isMinimized() || area.isEmpty() || !MotionPrefs::enabled()) {
+            m_signalTimer.stop();
+            return;
+        }
+        viewport()->update(area);
+    });
 }
 
 ProfilesTableView::~ProfilesTableView() {
@@ -321,10 +549,152 @@ void ProfilesTableView::updateGeometries() {
     if (m_motion) m_motion->viewGeometryChanged();
 }
 
+// Reserve a strip below the last profile, never behind cells or the empty-state prompt.
+QRect ProfilesTableView::signalArea() const {
+    if (!model() || !model()->rowCount() || m_filterHeader->filtersVisible()) return {};
+    const int rows = model()->rowCount();
+    const int bottom = viewport()->height();
+    const int top = rows ? verticalHeader()->length() - verticalHeader()->offset() + 8
+                         : bottom / 2 + 4 * fontMetrics().lineSpacing();
+    const int height = qMin(154, bottom - top);
+    if (height < 70) return {};
+    return {0, bottom - height, viewport()->width(), height};
+}
+
+void ProfilesTableView::paintSignal(const QRect &area) {
+    QPainter p(viewport());
+    p.setClipRect(area);
+    QFont cell(QStringLiteral("Consolas"));
+    cell.setPixelSize(13);
+    p.setFont(cell);
+    const int step = qMax(7, p.fontMetrics().horizontalAdvance('x'));
+    const qreal t = MotionPrefs::enabled() ? m_signalClock.elapsed() / 1550.0 : 0.0;
+    const QColor accent = palette().color(QPalette::Link);
+    p.setPen(accent);
+    // Layered ASCII contours with continuous vertical movement, no random flicker.
+    for (int layer = 0; layer < 5; ++layer) {
+        p.setOpacity(0.10 + 0.065 * layer);
+        for (int x = 0; x < area.width(); x += step) {
+            const qreal phase = x * 0.017 + 0.46 * layer;
+            const qreal wave = std::sin(phase + t) + 0.53 * std::cos(phase * 1.65 - t);
+            const qreal slope = std::cos(phase + t) - 0.87 * std::sin(phase * 1.65 - t);
+            const qreal y = area.top() + area.height() * (0.32 + layer * 0.10 + wave * 0.145);
+            const QChar ch = layer < 2 ? '.' : layer < 4 ? ':' : slope < -0.65 ? '/' : slope > 0.65 ? '\\' : '-';
+            p.drawText(QPointF(x, y), QString(ch));
+        }
+    }
+}
+
+void ProfilesTableView::setEmptyAction(QAction *action) {
+    if (!m_emptyAction) {
+        m_emptyAction = new QToolButton(viewport());
+        m_emptyAction->setObjectName("nwFirstServer");
+        m_emptyAction->setCursor(Qt::PointingHandCursor);
+        m_emptyAction->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        m_emptyAction->hide();
+    }
+    m_emptyAction->setDefaultAction(action);
+    m_emptyAction->setText(QStringLiteral("+   ") + QCoreApplication::translate("MainWindow","Add subscription"));
+}
+
+namespace {
+// Tiny radio island, drawn in the current ink colour even for a custom light theme.
+void drawBeacon(QPainter &p,const QRect &box,QColor color) {
+    p.save();
+    p.translate(box.center().x(),box.bottom());
+    p.scale(box.width()/248.,box.height()/92.);
+    const auto ink=[color](int alpha) { QColor shade=color; shade.setAlpha(alpha); return shade; };
+    p.setRenderHint(QPainter::Antialiasing);
+    QRadialGradient glow(0,-37,70);
+    glow.setColorAt(.1,ink(22)); glow.setColorAt(1,ink(0));
+    p.fillRect(-79,-96,158,96,glow);
+    for (int i=0;i<30;++i) {
+        int x=(i*67%192)-96, y=-24-(i*17%51);
+        if (qAbs(x)<38) continue;
+        p.fillRect(x,y,1,1,ink(75+i%4*22));
+        if (i%7==0) { p.fillRect(x-2,y,5,1,ink(119)); p.fillRect(x,y-2,1,5,ink(119)); }
+    }
+    p.setPen(Qt::NoPen);
+    for (int i : {-1,1}) {
+        p.save(); p.scale(i,1);
+        p.setBrush(ink(22));
+        p.drawPolygon(QPolygon{{4,-20},{23,-32},{31,-27},{52,-44},{66,-29},{81,-36},{103,-21},{117,-20}});
+        p.setBrush(ink(44));
+        p.drawPolygon(QPolygon{{12,-20},{31,-28},{53,-25},{69,-33},{79,-33},{111,-20}});
+        p.fillRect(4,-20,111,1,ink(84));
+        for (int j=0;j<4;++j) {
+            int x=28+j*10, h=12+(j*13%9);
+            p.setBrush(ink(100-j*13)); p.drawPolygon(QPolygon{{x-4,-20},{x,-20-h},{x+4,-20}});
+        }
+        p.restore();
+    }
+    p.setBrush(ink(158));
+    p.drawPolygon(QPolygon{{-31,-20},{-17,-26},{8,-27},{28,-20}});
+    p.setPen(QPen(ink(230),1.6));
+    p.drawLine(-9,-25,0,-53); p.drawLine(9,-25,0,-53);
+    p.drawLine(-5,-36,8,-26); p.drawLine(5,-36,-8,-26); p.drawLine(-5,-36,5,-36);
+    p.setBrush(color); p.drawEllipse(QPoint(0,-55),3,3);
+    for (int i=0; i<3; ++i) {
+        const int r=10+i*7;
+        p.setPen(QPen(ink(233-i*62),1.7,Qt::SolidLine,Qt::RoundCap));
+        for (int start : {-44,136}) p.drawArc(-r,-55-r,2*r,2*r,start*16,88*16);
+    }
+    for (int i=0;i<5;++i) {
+        const int w=37-6*i;
+        p.fillRect(-w+(i%2)*4,-16+i*3,2*w,1,ink(115-i*19));
+    }
+    p.restore();
+}
+}
+
 void ProfilesTableView::paintEvent(QPaintEvent *event) {
     QElapsedTimer timer;
     timer.start();
+    m_dirtyLeft=event->rect().left();
     QTableView::paintEvent(event);
+    m_dirtyLeft=0;
+    const auto areaBelow = signalArea();
+    if (!property("nodeList").toBool() && event->rect().intersects(areaBelow)) {
+        if (!m_signalTimer.isActive() && MotionPrefs::enabled()) m_signalTimer.start();
+        paintSignal(areaBelow);
+    }
+    const bool empty = model() && !model()->rowCount() && viewport()->height() >= 105;
+    const bool filtered = empty && m_filterProxy && m_filterProxy->profilesModel() && m_filterProxy->profilesModel()->rowCount();
+    const bool offer = empty && !filtered && m_emptyAction && viewport()->height() >= 173 && viewport()->width() >= 190;
+    if (m_emptyAction && !offer) m_emptyAction->hide();
+    if (empty) {
+        QPainter p(viewport());
+        const QRect area = viewport()->rect().adjusted(9,0,-9,0);
+        const int width=qMin(320,area.width());
+        const int artWidth=area.height()>=286 ? qMin(248,area.width()) : 0;
+        const int artHeight=artWidth*92/248;
+        const int center=area.center().x();
+        const auto hint=filtered ? tr("Clear the filter to see all profiles.") :
+                        offer ? tr("Or paste a profile link with Ctrl+V") : tr("Add a subscription or paste a profile link with Ctrl+V.");
+        const int hintHeight=qMin(58,fontMetrics().boundingRect(QRect(0,0,width,0),Qt::TextWordWrap,hint).height()+3);
+        const auto text=filtered ? tr("No matching profiles") : tr("This group is empty");
+        auto title=font(); title.setBold(true); title.setPixelSize(16);
+        const int titleHeight=QFontMetrics(title).boundingRect(QRect(0,0,width,0),Qt::TextWordWrap,text).height()+3;
+        const int top=qMax(0,(area.height()-(artHeight+titleHeight+hintHeight+(offer ? 60 : 8)))/2);
+        if (artWidth && !filtered) drawBeacon(p,{center-artWidth/2,top,artWidth,artHeight},palette().link().color());
+        if (artWidth && filtered) {
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(palette().link().color(),2,Qt::SolidLine,Qt::RoundCap));
+            const QPoint mark(center,top+artHeight-30);
+            p.drawEllipse(mark-QPoint(2,2),10,10); p.drawLine(mark+QPoint(5,5),mark+QPoint(12,12));
+        }
+        const int y=top+artHeight+(artHeight ? 9 : 0);
+        p.setFont(title); p.setPen(palette().text().color());
+        p.drawText(QRect(center-width/2,y,width,titleHeight),Qt::AlignCenter|Qt::TextWordWrap,text);
+        p.setFont(font()); p.setPen(palette().placeholderText().color());
+        const int hintY=y+titleHeight+5;
+        p.drawText(QRect(center-width/2,hintY,width,hintHeight),Qt::AlignHCenter|Qt::TextWordWrap,hint);
+        if (offer) {
+            int w=qMin(area.width(),m_emptyAction->sizeHint().width()+10);
+            m_emptyAction->setGeometry(center-w/2,hintY+hintHeight+12,w,35);
+            m_emptyAction->show();
+        }
+    }
     if (m_motion) m_motion->notePaint(event->region(), timer.nsecsElapsed());
     if (m_motion && m_motion->locating()) {
         QPainter painter(viewport());
@@ -367,6 +737,65 @@ QPoint ProfilesTableView::contextMenuViewportPos() {
         }
     }
     return viewport()->rect().center();
+}
+
+bool ProfilesTableView::viewportEvent(QEvent *event) {
+    const auto type=event->type();
+    if(type==QEvent::Hide || type==QEvent::UngrabMouse) m_pressedStar=-1;
+    if(type==QEvent::ToolTip && property("nodeList").toBool()) {
+        auto *help=static_cast<QHelpEvent *>(event);
+        const auto idx=indexAt(help->pos());
+        if(idx.isValid() && starArea(visualRect(idx)).contains(help->pos())) {
+            QToolTip::showText(help->globalPos(),idx.data(ProfilesTableModel::PinnedRole).toBool() ?
+                QStringLiteral("Убрать из избранного") : QStringLiteral("В избранное"),viewport(),starArea(visualRect(idx)));
+            return true;
+        }
+    }
+    if (type==QEvent::Leave) viewport()->unsetCursor();
+    if ((type==QEvent::Hide || type==QEvent::UngrabMouse) && m_pressedLatencyId>=0) {
+        m_pressedLatencyId=-1; viewport()->update();
+    }
+    if (testLatency && (type==QEvent::MouseMove || type==QEvent::MouseButtonPress || type==QEvent::MouseButtonRelease || type==QEvent::MouseButtonDblClick)) {
+        const auto *mouse=static_cast<QMouseEvent *>(event);
+        const auto pos=mouse->position().toPoint();
+        const auto idx=indexAt(pos);
+        const bool compact=property("nodeList").toBool();
+        const bool star=compact && idx.isValid() && toggleFavorite && starArea(visualRect(idx)).contains(pos);
+        if(type==QEvent::MouseMove && m_pressedStar>=0 && mouse->buttons().testFlag(Qt::LeftButton)) return true;
+        if(mouse->button()==Qt::LeftButton) {
+            if(star && type==QEvent::MouseButtonDblClick) return true;
+            if(star && type==QEvent::MouseButtonPress) {
+                m_pressedStar=idx.data(ProfilesTableModel::ProfileIdRole).toInt();
+                return true;
+            }
+            if(type==QEvent::MouseButtonRelease && m_pressedStar>=0) {
+                const int id=m_pressedStar; m_pressedStar=-1;
+                if(star && idx.data(ProfilesTableModel::ProfileIdRole).toInt()==id) toggleFavorite(id);
+                return true;
+            }
+        }
+        const bool hit=idx.isValid() && (compact || idx.column()==ProfilesTableModel::ColLatency) && ProfilesTableMotion::latencyArea(visualRect(idx),compact).contains(pos);
+        if(type==QEvent::MouseMove) {
+            if(hit || star) viewport()->setCursor(Qt::PointingHandCursor);
+            else viewport()->unsetCursor();
+            if(m_pressedLatencyId>=0 && mouse->buttons().testFlag(Qt::LeftButton)) return true;
+        } else if(mouse->button()==Qt::LeftButton) {
+            const int id=hit ? idx.data(ProfilesTableModel::ProfileIdRole).toInt() : -1;
+            if(type==QEvent::MouseButtonPress) {
+                m_pressedLatencyId=id;
+                if(hit) viewport()->update(ProfilesTableMotion::latencyArea(visualRect(idx),compact));
+            }
+            if(type==QEvent::MouseButtonRelease && m_pressedLatencyId>=0) {
+                const int pressed=m_pressedLatencyId;
+                m_pressedLatencyId=-1;
+                viewport()->update();
+                if(id==pressed) testLatency(id);
+                return true;
+            }
+            if(hit && type!=QEvent::MouseButtonRelease) return true;
+        }
+    }
+    return QTableView::viewportEvent(event);
 }
 
 bool ProfilesTableView::event(QEvent *event) {

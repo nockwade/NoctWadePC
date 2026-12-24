@@ -1,0 +1,13 @@
+#pragma once
+
+#include <QDialog>
+#include "include/ui/setting/NoctwadeLook.hpp"
+
+class ThemeStudio final : public QDialog {
+public:
+    ThemeStudio(const Noctwade::Look &look, QWidget *parent = nullptr);
+    int edit(bool layoutFirst = false);
+
+private:
+    Noctwade::Look draft;
+};

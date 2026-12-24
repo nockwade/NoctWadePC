@@ -435,7 +435,7 @@ namespace Engine::HeadlessCli {
         text += QStringLiteral(
             "\n"
             "Windows:\n"
-            "  Throne.exe returns to the prompt at once. For the exit code run it with start \"\" /wait Throne.exe ... in\n"
+            "  NoctWadePC.exe returns to the prompt at once. For the exit code run it with start \"\" /wait NoctWadePC.exe ... in\n"
             "  cmd, or with Start-Process -Wait -PassThru in PowerShell.\n");
 #endif
         return text;

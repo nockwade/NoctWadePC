@@ -100,8 +100,11 @@ void MainWindow::refresh_pin_action() {
 }
 
 void MainWindow::on_menu_pin_triggered() {
+    togglePins(get_now_selected_list());
+}
+
+void MainWindow::togglePins(const QList<int> &selected) {
     const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
-    const auto selected = get_now_selected_list();
     if (group == nullptr || selected.isEmpty()) return;
 
     QList<int> unpinned;
@@ -692,6 +695,7 @@ void MainWindow::selectProfileRows(const QList<int> &rows) {
 }
 
 void MainWindow::focusProfilesTable(bool selectFirst) {
+    if (m_serverTab && m_serverTab->isVisible()) m_serverTab->click();
     auto *view = ui->profilesTableView;
     view->setFocus();
     if (!selectFirst || !profilesFilterModel || profilesFilterModel->rowCount() == 0) return;
@@ -706,6 +710,7 @@ void MainWindow::show_running_profile() {
 }
 
 void MainWindow::show_profile(int profileId) {
+    if (m_serverTab && m_serverTab->isVisible()) m_serverTab->click();
     const auto stored = Configs::dataManager->profilesRepo->GetProfile(profileId);
     if (stored == nullptr) return;
     const int gid = stored->gid;
@@ -716,8 +721,10 @@ void MainWindow::show_profile(int profileId) {
         if (!profilesTableModel || !profilesFilterModel) return;
         const int source = profilesTableModel->indexOfProfile(id);
         if (source < 0) return;
-        if (profilesFilterModel->toProxyRow(source) < 0 && profileFilterButton != nullptr && profileFilterButton->isChecked()) {
-            profileFilterButton->setChecked(false);
+        if (profilesFilterModel->toProxyRow(source) < 0) {
+            m_favorites->setChecked(false);
+            m_nodeSearch->clear();
+            if (profileFilterButton) profileFilterButton->setChecked(false);
             m_filterRefreshDebounce->stop();
             applyProfileFilters();
         }

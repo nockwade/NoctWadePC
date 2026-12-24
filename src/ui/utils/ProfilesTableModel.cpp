@@ -132,6 +132,10 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
         return QVariant::fromValue(ServiceCheckHtml::items(*profile));
     }
 
+    // A profile queued for recovery is not a live connection.
+    if (role == LatencyMsRole) return profile->latency;
+    if (role == CountryCodeRole) return profile->test_country;
+    if (role == RunningRole) return profile->id == Engine::Lifecycle::RunningProfileId();
     const int startedId = Engine::Lifecycle::ResumeTargetId();
     const bool isRunning = (profile->id == startedId);
     const ThemeTokens &tokens = themeManager()->tokens;

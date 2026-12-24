@@ -1,3 +1,4 @@
+#include "include/database/ProfileFiles.h"
 #include "include/engine/headless/Preflight.h"
 
 #include <cstdio>
@@ -248,7 +249,8 @@ namespace Engine::Preflight {
             const QString name = Bootstrap::ProcessName(pid);
             return name.isEmpty() || name.contains(QLatin1String("throne"), Qt::CaseInsensitive);
 #else
-            return Bootstrap::ProcessName(pid).contains(QLatin1String("throne"), Qt::CaseInsensitive);
+            const auto name = Bootstrap::ProcessName(pid);
+            return name.contains(QLatin1String("noctwade"), Qt::CaseInsensitive) || name.contains(QLatin1String("throne"), Qt::CaseInsensitive);
 #endif
         }
 
@@ -526,7 +528,7 @@ namespace Engine::Preflight {
         Configs::SettingsValues preflightSettings(PreflightReport &report, const Bootstrap::DataDir &dataDir,
                                                   const PreflightInstance &instance) {
             Configs::SettingsValues settings;
-            const QString dbFile = QDir(dataDir.configDir).absoluteFilePath(QStringLiteral("throne.db"));
+            const QString dbFile = Configs::profileDatabase(QDir(dataDir.configDir));
             const QString shown = preflightNative(dbFile);
             const QString advice = QStringLiteral("make %1 and its -wal and -shm files readable and writable by the user Throne runs as").arg(shown);
             const QFileInfo info(dbFile);
@@ -566,7 +568,7 @@ namespace Engine::Preflight {
                     report.warn(QStringLiteral("settings: cannot read %1 (%2); the checks below use the defaults").arg(shown, read.error));
                 }
             }
-            const QString statsFile = QDir(dataDir.configDir).absoluteFilePath(QStringLiteral("throne_stats.db"));
+            const QString statsFile = Configs::statsDatabase(Configs::profileDatabase(QDir(dataDir.configDir)));
             if (Configs::DbFilesDenied(statsFile)) {
                 report.warn(QStringLiteral("settings: this user cannot read and write %1 (traffic statistics)").arg(preflightNative(statsFile)),
                             {QStringLiteral("make %1 and its -wal and -shm files readable and writable by the user Throne runs as")

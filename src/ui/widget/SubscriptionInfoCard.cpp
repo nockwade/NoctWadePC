@@ -1,3 +1,4 @@
+#include "include/ui/widget/ElidingLabel.hpp"
 #include "include/ui/widget/SubscriptionInfoCard.hpp"
 
 #include <QApplication>
@@ -263,17 +264,15 @@ void SubscriptionInfoCard::setupUi() {
     setObjectName(QStringLiteral("SubscriptionInfoCard"));
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
-    auto *row = new QHBoxLayout(this);
-    row->setContentsMargins(10, 2, 10, 2);
-    row->setSpacing(8);
-
-    auto createDivider = [this]() -> QFrame * {
-        auto *sep = new QFrame(this);
-        sep->setObjectName(QStringLiteral("subDivider"));
-        sep->setFrameShape(QFrame::VLine);
-        sep->setFrameShadow(QFrame::Plain);
-        return sep;
-    };
+    auto *body = new QVBoxLayout(this);
+    body->setContentsMargins(11,6,9,7);
+    body->setSpacing(3);
+    auto *row = new QHBoxLayout;
+    row->setSpacing(5);
+    body->addLayout(row);
+    auto *usage = new QHBoxLayout;
+    usage->setSpacing(11);
+    body->addLayout(usage);
 
     auto createBadge = [this](const QString &name, QLabel *&icon, QLabel *&text) -> QFrame * {
         auto *badge = new QFrame(this);
@@ -301,49 +300,37 @@ void SubscriptionInfoCard::setupUi() {
         return btn;
     };
 
-    m_titleLabel = new QLabel(this);
+    m_titleLabel = new ElidingLabel(this);
     m_titleLabel->setObjectName(QStringLiteral("subTitle"));
     m_titleLabel->setTextFormat(Qt::PlainText);
     m_titleLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_titleLabel->setCursor(Qt::PointingHandCursor);
     m_titleLabel->installEventFilter(this);
-    row->addWidget(m_titleLabel);
-
-    m_sepQuota = createDivider();
-    row->addWidget(m_sepQuota);
+    row->addWidget(m_titleLabel,1);
 
     m_progressBar = new QProgressBar(this);
     m_progressBar->setObjectName(QStringLiteral("subQuotaBar"));
     m_progressBar->setAccessibleName(tr("Subscription traffic usage"));
     m_progressBar->setTextVisible(false);
     m_progressBar->setRange(0, 100);
-    row->addWidget(m_progressBar);
+    m_progressBar->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 
-    m_quotaLabel = new QLabel(this);
+    m_quotaLabel = new ElidingLabel(this);
     m_quotaLabel->setTextFormat(Qt::PlainText);
     m_quotaLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_quotaLabel->setProperty("colorRole", QStringLiteral("muted"));
-    row->addWidget(m_quotaLabel);
-
-    m_sepExpiry = createDivider();
-    row->addWidget(m_sepExpiry);
+    usage->addWidget(m_quotaLabel);
+    usage->addWidget(m_progressBar,1);
 
     m_expiryBadge = createBadge(QStringLiteral("subExpiryBadge"), m_expiryIcon, m_expiryLabel);
     m_expiryLabel->setObjectName(QStringLiteral("subExpiryText"));
     m_expiryLabel->setProperty("colorRole", QStringLiteral("muted"));
     row->addWidget(m_expiryBadge);
 
-    m_sepInterval = createDivider();
-    row->addWidget(m_sepInterval);
-
     m_intervalBadge = createBadge(QStringLiteral("subIntervalBadge"), m_intervalIcon, m_intervalLabel);
     m_intervalLabel->setProperty("colorRole", QStringLiteral("muted"));
     row->addWidget(m_intervalBadge);
 
-    row->addStretch(1);
-
-    m_sepActions = createDivider();
-    row->addWidget(m_sepActions);
 
     m_btnInfo = createLink(tr("Subscription details"));
     connect(m_btnInfo, &QPushButton::clicked, this, &SubscriptionInfoCard::showDetails);
@@ -374,24 +361,21 @@ void SubscriptionInfoCard::setupUi() {
 
 void SubscriptionInfoCard::applyMetrics() {
     const QFontMetrics fm = fontMetrics();
-    m_chipHeight = fm.height() + 4;
+    m_chipHeight = fm.height() + 7;
     m_iconSize = std::max(12, fm.height() * 3 / 4);
 
     for (QFrame *badge : {m_expiryBadge, m_intervalBadge})
         badge->setFixedHeight(m_chipHeight);
     for (QLabel *icon : {m_expiryIcon, m_intervalIcon})
         icon->setFixedSize(m_iconSize, m_iconSize);
-    for (QFrame *sep : {m_sepQuota, m_sepExpiry, m_sepInterval, m_sepActions})
-        sep->setFixedSize(1, fm.height() - 2);
     for (QPushButton *btn : {m_btnInfo, m_btnPortal, m_btnSupport, m_btnClose})
         btn->setIconSize(QSize(m_iconSize, m_iconSize));
     m_btnInfo->setFixedSize(m_chipHeight, m_chipHeight);
     m_btnClose->setFixedSize(m_chipHeight, m_chipHeight);
     setLinksCompact(true);
 
-    m_progressBar->setFixedHeight(std::max(10, fm.height() - 4));
-    m_titleLabel->setMaximumWidth(fm.averageCharWidth() * 20);
-    setFixedHeight(m_chipHeight + 8);
+    m_progressBar->setFixedHeight(5);
+    setFixedHeight(m_chipHeight + 15);
     reportGeometry();
 }
 
@@ -464,82 +448,36 @@ bool SubscriptionInfoCard::eventFilter(QObject *watched, QEvent *event) {
     return QFrame::eventFilter(watched, event);
 }
 
-int SubscriptionInfoCard::requiredWidth() const {
-    const auto *row = layout();
-    int total = row->contentsMargins().left() + row->contentsMargins().right();
-    int items = 0;
-    for (int i = 0; i < row->count(); ++i) {
-        const QWidget *w = row->itemAt(i)->widget();
-        if (w == nullptr || w->isHidden())
-            continue;
-        total += qBound(w->minimumWidth(), w->sizeHint().width(), w->maximumWidth());
-        ++items;
-    }
-    return total + std::max(0, items - 1) * row->spacing();
-}
-
 void SubscriptionInfoCard::updateLayout() {
-    if (!hasSubscription())
-        return;
-
-    const auto &sub = m_group->sub_info;
-    const int avgChar = fontMetrics().averageCharWidth();
-
-    m_titleLabel->ensurePolished();
-    const QFontMetrics titleFm = m_titleLabel->fontMetrics();
-    const auto elideTitle = [&](int maxWidth) { m_titleLabel->setText(titleFm.elidedText(m_group->name, Qt::ElideRight, maxWidth)); };
-    elideTitle(m_titleLabel->maximumWidth());
-
-    const int barWidth = std::clamp(width() / 7, avgChar * 18, avgChar * 38);
-    m_progressBar->setFixedWidth(barWidth);
-
-    for (QWidget *w : std::initializer_list<QWidget *>{m_sepQuota, m_progressBar, m_quotaLabel})
-        w->setVisible(sub.has_quota);
-    m_sepExpiry->setVisible(sub.expire > 0);
-    m_expiryBadge->setVisible(sub.expire > 0);
-    for (QWidget *w : {m_sepInterval, m_intervalBadge})
-        w->hide();
-    m_sepActions->show();
+    if (!hasSubscription() || isHidden()) return;
+    const auto &sub=m_group->sub_info;
+    m_titleLabel->setText(m_group->name.simplified());
+    m_quotaLabel->setVisible(sub.has_quota);
+    m_progressBar->setVisible(sub.has_quota && sub.total>0);
+    m_progressBar->setMinimumWidth(qBound(40,width()/5,108));
     m_btnInfo->show();
     m_btnPortal->setVisible(!m_webUrl.isEmpty());
     m_btnSupport->setVisible(!m_supportUrl.isEmpty());
-    setLinksCompact(true);
-
-    // A squeezed QLabel clips instead of eliding, so shed width by priority until the row fits.
-    int overflow = requiredWidth() - width();
-    if (overflow > 0 && sub.has_quota) {
-        m_progressBar->setFixedWidth(std::max(avgChar * 6, barWidth - overflow));
-        overflow = requiredWidth() - width();
+    setLinksCompact(width()<740);
+    // The title expands into all remaining space. Keep the two actions and a legible
+    // title even on a small split; the full metadata remains in Details.
+    int free=width()-24-2*(m_chipHeight+5);
+    for(auto *btn:{m_btnPortal,m_btnSupport})
+        if(!btn->isHidden()) free-=qMin(btn->maximumWidth(),btn->sizeHint().width())+5;
+    if (sub.expire>0) {
+        const auto full=expiryText(sub.expire);
+        const int room=free-(80+m_iconSize+17);
+        const auto until=DisplayTime(sub.expire,QLocale::ShortFormat);
+        const QString brief=QDateTime::fromSecsSinceEpoch(sub.expire).toString(QStringLiteral("dd.MM.yy"));
+        const bool shorten=room<m_expiryLabel->fontMetrics().horizontalAdvance(full);
+        m_expiryLabel->setText(shorten && !expiryUrgent(sub.expire) ? brief : full);
+        m_expiryBadge->setToolTip(Qt::convertFromPlainText(full+QStringLiteral(" · ")+tr("Expires: %1").arg(until)));
     }
-    if (overflow > 0) {
-        elideTitle(std::max(avgChar * 6, m_titleLabel->sizeHint().width() - overflow));
-        overflow = requiredWidth() - width();
-    }
-    const QList<QList<QWidget *>> dropOrder{{m_progressBar}, {m_sepQuota, m_quotaLabel}, {m_sepExpiry, m_expiryBadge}, {m_btnPortal, m_btnSupport}};
-    for (const auto &widgets : dropOrder) {
-        if (overflow <= 0)
-            break;
-        for (QWidget *w : widgets)
-            w->hide();
-        overflow = requiredWidth() - width();
-    }
-    if (overflow > 0)
-        elideTitle(std::max(0, m_titleLabel->sizeHint().width() - overflow));
-
-    if (m_hasInterval) {
-        m_sepInterval->show();
-        m_intervalBadge->show();
-        if (requiredWidth() + avgChar * 10 > width()) {
-            m_sepInterval->hide();
-            m_intervalBadge->hide();
-        }
-    }
-
-    if ((!m_btnPortal->isHidden() || !m_btnSupport->isHidden()) && width() - requiredWidth() > avgChar * 24) {
-        setLinksCompact(false);
-        if (requiredWidth() > width())
-            setLinksCompact(true);
-    }
+    m_expiryBadge->setVisible(sub.expire>0 && free>=m_expiryBadge->sizeHint().width()+69);
+    if (!m_expiryBadge->isHidden()) free-=m_expiryBadge->sizeHint().width()+5;
+    m_intervalBadge->setVisible(m_hasInterval && free>=m_intervalBadge->sizeHint().width()+195);
+    const int heightNeeded=m_chipHeight+15+(sub.has_quota?m_quotaLabel->fontMetrics().height()+3:0);
+    if (height()!=heightNeeded) {setFixedHeight(heightNeeded);reportGeometry();}
 }
 
 void SubscriptionInfoCard::updateData() {
@@ -702,25 +640,26 @@ void SubscriptionInfoCard::applyTheme() {
     QColor surface = pal.color(QPalette::Active, QPalette::Window);
     surface.setAlpha(255);
     const auto solid = [&](const QColor &color) { return opaqueOn(color, surface).name(); };
-    const QString line = solid(pal.color(QPalette::Active, QPalette::Mid));
+    QColor border=pal.text().color();border.setAlpha(25);
+    const QString line=solid(border);
     QColor hover = tk.accent;
     hover.setAlphaF(0.15f);
-    const int radius = std::max(2, m_progressBar->maximumHeight() / 4);
+    const int radius=2;
 
     QString sheet = QStringLiteral(
-                        "QFrame#SubscriptionInfoCard { background-color: %1; border: none; border-bottom: 1px solid %2; border-radius: 0px; }"
+                        "QFrame#SubscriptionInfoCard { background-color: %1; border: 1px solid %2; border-radius: 6px; }"
                         "QLabel { background: transparent; padding: 0px; }"
-                        "QLabel#subTitle, QLabel#subExpiryText { font-weight: bold; }"
-                        "QFrame#subDivider { color: %2; background-color: %2; border: none; }"
-                        "QProgressBar#subQuotaBar { border: 1px solid %2; border-radius: %3px; background-color: %4; }"
+                        "QLabel#subTitle { font-size: 13px; font-weight: 600; } QLabel#subExpiryText {font-size:12px;}"
+                        "QProgressBar#subQuotaBar { border:none; border-radius: %3px; background-color: %2; padding:0; }"
                         "QProgressBar#subQuotaBar::chunk { border-radius: %5px; background-color: %6; }"
                         "QProgressBar#subQuotaBar[level=\"danger\"]::chunk { background-color: %7; }"
                         "QFrame#subExpiryBadge, QFrame#subIntervalBadge { background: transparent; border: none; }"
-                        "QPushButton#subLink { padding: 0px 6px; }"
+                        "QPushButton#subLink {background: transparent; padding: 0px 3px; border:none; border-radius:4px; color:%4;}"
+                        "QPushButton#subLink:hover {background:%8;}"
                         "QPushButton#subClose { padding: 0px; border: none; border-radius: 4px; background: transparent; }"
                         "QPushButton#subClose:hover { background-color: %8; }")
-                        .arg(surface.name(), line, QString::number(radius), solid(pal.color(QPalette::Active, QPalette::AlternateBase)),
-                             QString::number(std::max(1, radius - 1)), tk.success.name(), tk.danger.name(), solid(hover));
+                        .arg(surface.name(), line, QString::number(radius), solid(tk.onSurface),
+                             QString::number(radius), tk.accent.name(), tk.danger.name(), solid(hover));
     if (themeDrawsChips()) {
         sheet += QStringLiteral(
                      "QFrame#subExpiryBadge, QFrame#subIntervalBadge, QPushButton#subLink {"

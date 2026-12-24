@@ -16,13 +16,13 @@
 #include "include/global/Configs.hpp"
 
 DialogAbout::DialogAbout(QWidget *parent) : QDialog(parent) {
-    setWindowTitle(tr("About Throne"));
+    setWindowTitle(tr("About NoctWadePC"));
 
     auto *icon = new QLabel(this);
     icon->setPixmap(QIcon(QStringLiteral(":/Throne/Throne.png")).pixmap(64));
     icon->setAlignment(Qt::AlignTop);
 
-    auto *title = new QLabel(QStringLiteral("Throne"), this);
+    auto *title = new QLabel(QStringLiteral("NoctWadePC"), this);
     auto titleFont = title->font();
     titleFont.setBold(true);
     if (titleFont.pointSizeF() > 0) {
@@ -49,7 +49,7 @@ DialogAbout::DialogAbout(QWidget *parent) : QDialog(parent) {
     versions->addRow(QStringLiteral("Qt:"), valueLabel(QString::fromLatin1(qVersion())));
     versions->addRow(QStringLiteral("Go:"), goVersion);
 
-    auto *description = new QLabel(tr("Open-source and cross platform Desktop Proxy management utility developed as a successor to Nekoray."), this);
+    auto *description = new QLabel(tr("Independent AI-assisted Windows fork of Throne 1.4.7. Based on the work of the Throne and Nekoray contributors. GPLv3."), this);
     description->setWordWrap(true);
     description->setMinimumWidth(fontMetrics().averageCharWidth() * 50);
 
@@ -64,15 +64,15 @@ DialogAbout::DialogAbout(QWidget *parent) : QDialog(parent) {
     top->addWidget(icon);
     top->addLayout(text, 1);
 
-    auto *github = new QPushButton(QStringLiteral("GitHub"), this);
+    auto *github = new QPushButton(QStringLiteral("Throne · GitHub"), this);
     github->setAutoDefault(false);
     connect(github, &QPushButton::clicked, this, [] {
         QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/throneproj/Throne")));
     });
-    auto *telegram = new QPushButton(QStringLiteral("Telegram"), this);
+    auto *telegram = new QPushButton(QStringLiteral("NoctWadePC · GitHub"), this);
     telegram->setAutoDefault(false);
     connect(telegram, &QPushButton::clicked, this, [] {
-        QDesktopServices::openUrl(QUrl(QStringLiteral("https://t.me/ThroneProj")));
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/nockwade/NoctWadePC")));
     });
     auto *support = new QPushButton(tr("Support Throne"), this);
     support->setAutoDefault(false);

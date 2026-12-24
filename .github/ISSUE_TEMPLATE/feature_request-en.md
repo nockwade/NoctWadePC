@@ -1,12 +1,6 @@
 ---
-name: 'Feature Request'
-about: 'Make suggestions for new features of the software'
-title: ''
-labels: ''
-assignees: ''
-
+name: Предложение
+about: Что улучшить в NoctWadePC
 ---
 
-## Description suggestions
-
-## Necessity of recommendations
+Какую задачу вы хотите решить? Что можно изменить в клиенте?

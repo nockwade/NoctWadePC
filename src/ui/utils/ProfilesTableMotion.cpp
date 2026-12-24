@@ -36,8 +36,8 @@ namespace {
     constexpr int kBandDimMs = 200;
     constexpr qreal kBandDimmed = 0.45;
     constexpr int kSelectionGlideMs = 170;
-    constexpr int kHoverInMs = 70;
-    constexpr int kHoverOutMs = 130;
+    constexpr int kHoverInMs = 145;
+    constexpr int kHoverOutMs = 195;
     constexpr int kSpinnerTurnMs = 900;
     constexpr int kFlashMs = 700;
     constexpr int kLocateRiseMs = 120;
@@ -210,7 +210,7 @@ void ProfilesTableMotion::snap() {
     m_bandGliding = false;
     m_selGliding = false;
     m_hover.clear();
-    if (m_hoverRow >= 0 && ownsSelection()) m_hover.insert(m_hoverRow, held(1));
+    if (m_hoverRow >= 0 && (ownsSelection() || m_view->property("nodeList").toBool())) m_hover.insert(m_hoverRow, held(1));
     else m_hoverRow = -1;
     const qreal band = bandTargetOpacity();
     m_bandId = m_refined && band > 0 ? m_runningId : -1;
@@ -452,7 +452,24 @@ QRect ProfilesTableMotion::spanRect(qreal from, qreal to) const {
     return QRectF(0, top, viewport->width(), bottom - top).toAlignedRect() & viewport->rect();
 }
 
+QRect ProfilesTableMotion::latencyArea(const QRect &r, bool compact) {
+    if (!compact) return r;
+    const int w=r.width()<244 ? 58 : r.width()<319 ? 79 : 92;
+    return QRect(r.right()-w-9, r.center().y()-18, w, 37);
+}
+
+qreal ProfilesTableMotion::hoverLevel(int row) const {
+    const auto it=m_hover.constFind(row);
+    return it==m_hover.cend() ? 0. : it->valueAt(frameTime());
+}
+
+bool ProfilesTableMotion::latencyHovered(int row) const {
+    return m_hoverInside && m_hoverRow==row && cellRect(row,ProfilesTableModel::ColLatency).contains(m_hoverPos);
+}
+
 QRect ProfilesTableMotion::cellRect(int row, int column) const {
+    if (column==ProfilesTableModel::ColLatency && m_view->property("nodeList").toBool())
+        return latencyArea(cellRect(row,ProfilesTableModel::ColName),true);
     return {m_view->columnViewportPosition(column), m_view->rowViewportPosition(row), m_view->columnWidth(column), m_view->rowHeight(row)};
 }
 
@@ -471,6 +488,7 @@ QRect ProfilesTableMotion::rowSpanRect(int row) const {
 }
 
 QRect ProfilesTableMotion::spinnerRect(int row) const {
+    if (m_testColumn==ProfilesTableModel::ColLatency) return cellRect(row,m_testColumn);
     const QPointF center = spinnerCenter(cellRect(row, m_testColumn), m_refined);
     constexpr int reach = kSpinnerRadius + 2;
     return {qFloor(center.x()) - reach, qFloor(center.y()) - reach, 2 * reach + 2, 2 * reach + 2};
@@ -741,7 +759,7 @@ void ProfilesTableMotion::scrolled() {
     if (m_glideState == GlideState::Running) cancelGlide();
     stopGlides();
     // The rows moved under a still pointer.
-    if (m_hoverInside && ownsSelection()) setHoverRow(m_view->rowAt(m_hoverPos.y()), false);
+    if (m_hoverInside && (ownsSelection() || m_view->property("nodeList").toBool())) setHoverRow(m_view->rowAt(m_hoverPos.y()), false);
 }
 
 void ProfilesTableMotion::columnsChanged() {
@@ -756,7 +774,7 @@ void ProfilesTableMotion::rowsChanged() {
     m_selRow = singleSelectedRow();
     m_hover.clear();
     m_hoverRow = -1;
-    if (m_hoverInside && ownsSelection()) setHoverRow(m_view->rowAt(m_hoverPos.y()), false);
+    if (m_hoverInside && (ownsSelection() || m_view->property("nodeList").toBool())) setHoverRow(m_view->rowAt(m_hoverPos.y()), false);
 }
 
 bool ProfilesTableMotion::eventFilter(QObject *watched, QEvent *event) {
@@ -774,11 +792,15 @@ bool ProfilesTableMotion::eventFilter(QObject *watched, QEvent *event) {
         break;
     case QEvent::MouseMove:
     case QEvent::HoverMove:
-        if (ownsSelection()) {
+        {
+            const int before=m_hoverRow;
+            const bool hot=before>=0 && latencyHovered(before);
             m_hoverPos = event->type() == QEvent::MouseMove ? static_cast<QMouseEvent *>(event)->position().toPoint()
                                                             : static_cast<QHoverEvent *>(event)->position().toPoint();
             m_hoverInside = true;
-            setHoverRow(m_view->rowAt(m_hoverPos.y()), true);
+            setHoverRow(m_view->rowAt(m_hoverPos.y()), ownsSelection() || m_view->property("nodeList").toBool());
+            if (before==m_hoverRow && before>=0 && hot!=latencyHovered(before))
+                m_view->viewport()->update(cellRect(before,ProfilesTableModel::ColLatency));
         }
         break;
     case QEvent::Leave:
@@ -811,9 +833,11 @@ void ProfilesTableMotion::beginTests(int column, const QList<int> &profileIds) {
     const qint64 t = now();
     QWidget *viewport = m_view->viewport();
     const auto repaintColumn = [&](int col) {
-        if (col >= 0) viewport->update(QRect(m_view->columnViewportPosition(col), 0, m_view->columnWidth(col), viewport->height()));
+        if (col < 0) return;
+        const auto bounds=cellRect(0,col);
+        viewport->update(QRect(bounds.x(),0,bounds.width(),viewport->height()));
     };
-    if (m_spinners) repaintColumn(m_testColumn);
+    if (!m_pending.isEmpty()) repaintColumn(m_testColumn);
     if (!m_flashes.isEmpty()) repaintColumn(m_flashColumn);
     m_flashes.clear();
     m_testColumn = column;
@@ -821,7 +845,8 @@ void ProfilesTableMotion::beginTests(int column, const QList<int> &profileIds) {
     m_testTotal = static_cast<int>(m_pending.size());
     m_testDone = 0;
     m_spinners = !m_pending.isEmpty() && MotionPrefs::enabled();
-    if (m_spinners) repaintColumn(column);
+    repaintColumn(column);
+    if (column==ProfilesTableModel::ColLatency) emit latencyBatch(0,m_testTotal,true);
     if (m_refined && m_testTotal > 0) {
         if (!m_progressLine) m_progressLine = new ProfilesTableProgressLine(this, m_view);
         placeProgressLine();
@@ -847,6 +872,7 @@ void ProfilesTableMotion::testsApplied(const QList<int> &profileIds) {
     }
     if (done == 0) return;
     m_testDone += done;
+    if (m_testColumn==ProfilesTableModel::ColLatency) emit latencyBatch(m_testDone,m_testTotal,true);
     m_flashColumn = m_testColumn;
     if (m_pending.isEmpty()) m_spinners = false;
     if (m_progressLine && m_progressLine->isVisible() && m_testTotal > 0) {
@@ -858,10 +884,13 @@ void ProfilesTableMotion::testsApplied(const QList<int> &profileIds) {
 }
 
 void ProfilesTableMotion::endTests() {
-    if (m_spinners && m_testColumn >= 0) {
+    if (m_testColumn==ProfilesTableModel::ColLatency) emit latencyBatch(m_testDone,m_testTotal,false);
+    if (!m_pending.isEmpty() && m_testColumn >= 0) {
         QWidget *viewport = m_view->viewport();
-        viewport->update(QRect(m_view->columnViewportPosition(m_testColumn), 0, m_view->columnWidth(m_testColumn), viewport->height()));
+        const auto bounds=cellRect(0,m_testColumn);
+        viewport->update(QRect(bounds.x(),0,bounds.width(),viewport->height()));
     }
+    m_testColumn=-1;
     m_pending.clear();
     m_spinners = false;
     if (m_progressLine && m_progressLine->isVisible()) {
@@ -878,7 +907,7 @@ void ProfilesTableMotion::endTests() {
 ProfilesTableMotion::CellState ProfilesTableMotion::cellState(int profileId, int column) const {
     CellState state;
     state.look = classicLook(profileId);
-    if (m_spinners && column == m_testColumn && m_pending.contains(profileId)) {
+    if (column == m_testColumn && m_pending.contains(profileId)) {
         state.pending = true;
     } else if (column == m_flashColumn && !m_flashes.isEmpty()) {
         if (const auto it = m_flashes.constFind(profileId); it != m_flashes.cend()) {

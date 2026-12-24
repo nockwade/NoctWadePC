@@ -1,94 +1,59 @@
 <div align="center">
+<img src="res/noctwade/Throne.png" width="84" alt="">
 
-<img src="res/public/Throne.png" width="128" alt="Throne logo">
+# NoctWadePC
 
-# Throne
+**Клиент для Windows с избранными серверами, наглядным пингом и студией тем**
 
-**Cross-platform Qt desktop proxy client, powered by [sing-box](https://github.com/SagerNet/sing-box)**
+[![Скачать ZIP](https://img.shields.io/badge/Скачать_для_Windows_x64-1.4.7--beta.1-c7fa79?style=for-the-badge&labelColor=182321)](https://github.com/nockwade/NoctWadePC/releases/download/1.4.7-beta.1/NoctWadePC-1.4.7-beta.1-win64.zip)
+[![GPLv3](https://img.shields.io/badge/GPL-v3-9bc5ff?style=for-the-badge&labelColor=182321)](LICENSE)
 
-[![Release](https://img.shields.io/github/v/release/throneproj/Throne?style=flat-square&label=release&color=2F80ED)](https://github.com/throneproj/Throne/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/throneproj/Throne/total?style=flat-square&logo=github&label=downloads)](https://github.com/throneproj/Throne/releases)
-[![Stars](https://img.shields.io/github/stars/throneproj/Throne?style=flat-square&logo=github&label=stars)](https://github.com/throneproj/Throne/stargazers)
-[![License](https://img.shields.io/github/license/throneproj/Throne?style=flat-square&color=6E7781)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-@ThroneProj-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/ThroneProj)
-[![Sponsor](https://img.shields.io/badge/Sponsor-Throne-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white)](#supporting-throne)
+[Релиз и SHA-256](https://github.com/nockwade/NoctWadePC/releases/tag/1.4.7-beta.1) · [Установка](#установка) · [Темы](#темы) · [Сборка](NOCTWADE.md) · [Сообщить об ошибке](https://github.com/nockwade/NoctWadePC/issues/new/choose)
 
 </div>
 
-Throne manages proxy profiles and subscriptions, routes traffic with rule-based routing profiles, and works either as a system proxy or in Tun mode. It also runs headless, as a service or in a container, controlled with [thronectl](https://github.com/throneproj/Throne-api): see [Headless Throne](https://throneproj.github.io/headless/).
+**Независимый форк [Throne 1.4.7](https://github.com/throneproj/Throne/tree/1.4.7), разработанный с помощью ИИ.** Это не официальный выпуск Throne. ИИ использовался при написании кода, оформлении интерфейса и подготовке документации. Сборка тестовая, без цифровой подписи издателя. Для подключения нужны собственные профили или подписка.
 
-<p align="center">
-  <img width="1002" height="788" alt="image" src="https://github.com/user-attachments/assets/60205ed1-94d4-421d-a4f7-c1abe4b03d91" />
-</p>
+![Главное окно NoctWadePC с демонстрационными серверами, пингом и переключателями TUN и прокси](docs/noctwade/desktop.png)
 
-## Installation
+## Что изменилось по сравнению с Throne
 
-Portable ZIPs and installers for every platform are on [GitHub Releases](https://github.com/throneproj/Throne/releases). The [installation guide](https://throneproj.github.io/get_started/installation/) covers the rest, including the Linux install script, the APT and RPM repositories, the AUR, the other package managers and building from source.
+Управление профилями и подписками, маршрутизация, TUN, системный прокси и сетевое ядро основаны на работе команды **Throne**. В форке изменены интерфейс и Windows-сборка.
 
-### macOS
-Apple platforms have a very strict security policy and since Throne does not have a signed certificate, you will have to remove the quarantine using `xattr -d com.apple.quarantine /path/to/throne.app`. Move `Throne.app` to `/Applications` before the first launch — the built-in privilege escalation opens `Terminal` to make the core setuid-root, and that step can fail while the app is still inside `~/Downloads`.
+| Задача | Как это работает в NoctWadePC |
+| --- | --- |
+| Найти знакомый сервер | ★ рядом с пингом закрепляет сервер. ★ у поиска оставляет избранные текущей группы. Флаги работают офлайн. |
+| Проверить задержку | «Пинг всех» показывает прогресс. Повторное нажатие останавливает проверку. Нажмите на самый быстрый сервер в сводке, чтобы перейти к нему. |
+| Проверить подписку | Карточка над группами показывает расход трафика и оставшийся срок, если их передаёт провайдер. |
+| Настроить окно | Шесть тем, редактор оформления и предпросмотр. Можно отключить анимации. |
+| Обновить клиент | ☰ → «Проверить обновления» обращается к релизам этого форка. Установка только после подтверждения и сверки SHA-256. |
 
-The Homebrew cask (macOS 14.4 or newer, Apple Silicon and Intel) does both for you; update with `brew upgrade --cask throne`.
-```bash
-brew install --cask throneproj/tap/throne
-```
+## Установка
 
-## Supported protocols
+1. Скачайте **[NoctWadePC-1.4.7-beta.1-win64.zip](https://github.com/nockwade/NoctWadePC/releases/download/1.4.7-beta.1/NoctWadePC-1.4.7-beta.1-win64.zip)**. Автоматические архивы GitHub `Source code` предназначены для сборки.
+2. Распакуйте **всю папку** в доступный для записи каталог. Запустите `NoctWadePC.exe`.
+3. Нажмите **+**, добавьте профиль или подписку, выберите сервер и нажмите **«Включить»**.
 
-- SOCKS
-- HTTP(S)
-- Shadowsocks
-- Trojan
-- VMess
-- VLESS
-- TUIC
-- Hysteria
-- Hysteria2
-- AnyTLS
-- Mieru
-- Snell
-- NaïveProxy
-- TrustTunnel
-- ShadowTLS
-- WireGuard
-- AmneziaWG
-- MASQUE (Cloudflare WARP)
-- MASQUE IP (RFC 9484 CONNECT-IP, e.g. 3x-ui)
-- SSH
-- DNSTT / VayDNS
-- MasterDNS
-- Xray VLESS (XHTTP/XDRIVE)
-- OpenVPN/OpenConnect
-- IKEv2
-- Custom Outbound (Both sing-box and Xray)
-- Custom Config (Both sing-box and Xray)
-- Chaining outbounds
-- Extra Core
+> **Переход с локальной .15:** закройте старый клиент, включая значок в трее. Сохраните резервную копию `config`. Распакуйте бету отдельно и до первого запуска скопируйте туда только папку `config`, рядом с новым EXE. Не переносите старые EXE и `updates.txt`. Обновлятор .15 не распознаёт новые теги.
 
-## Subscription Formats
+### Темы
 
-Various formats are supported, including share links, various JSON representation of sing-box configs, and v2rayN link format as well as limited support for Shadowsocks and Clash formats.
+<details>
+<summary>Показать все шесть вариантов: Noctwade, CRT Terminal, Violet, Paper, Ember и Arctic</summary>
 
-Deep links are also supported, read the [documentation](https://throneproj.github.io/advanced/deeplinks/) for more information.
+![Сравнение шести тем на предварительной сборке до переименования](docs/noctwade/themes.jpg)
 
-## Supporting Throne
+Примеры из предварительной сборки. Откройте **«Студию тем»** в верхней панели, чтобы изменить оформление.
+</details>
 
-If Throne is useful to you, you can support its development through [GitHub Sponsors](https://github.com/sponsors/Mahdi-zarei) or with a crypto donation to one of these addresses:
+## Версии и поддержка
 
-| Coin | Network | Address |
-|:--|:--|:--|
-| **USDT** · **TRX** | TRON (TRC20) | `THR2gbWMaTZh8ACk3VYAAyNRVffvdTRikj` |
-| **USDT** · **USDC** | BNB Smart Chain (BEP20) · Ethereum (ERC20) | `0x7c2dF1867f5AaEE807a835fB3c55E4de4507888A` |
-| **XMR** | Monero | `4AYwwN8qMQCSUb3XfwzfrLNPMHfDme6U7CmNtQY4idCF8GtHHLG68VA3iZK867ypuKFr8J7CjXiJ96eFUA2T6aLVRUbgY3A` |
+`1.4.7` — версия исходного Throne, `beta.1` — первая тестовая версия **форка** на этой базе. Бета видит новые беты и стабильные выпуски, стабильный клиент — только стабильные. [Как устроены обновления](docs/noctwade/RELEASES.md).
 
-## Credits
+[Сообщайте об ошибках здесь](https://github.com/nockwade/NoctWadePC/issues), а не в поддержку Throne. Укажите версию Windows и шаги воспроизведения. **Не публикуйте** подписки, QR-коды, ключи, HWID, базы или полные логи.
 
-- [SagerNet/sing-box](https://github.com/SagerNet/sing-box)
-- [XTLS/Xray-core](https://github.com/xtls/xray-core)
-- [Qv2ray](https://github.com/Qv2ray/Qv2ray)
-- [Qt](https://www.qt.io/)
-- [simple-protobuf](https://github.com/tonda-kriz/simple-protobuf)
-- [fkYAML](https://github.com/fktn-k/fkYAML)
-- [quirc](https://github.com/dlbeer/quirc)
-- [srombauts/sqlitecpp](https://github.com/srombauts/sqlitecpp)
-- Service logos: [Simple Icons](https://github.com/simple-icons/simple-icons), [theSVG](https://github.com/glincker/thesvg) and [selfh.st/icons](https://github.com/selfhst/icons) (CC BY 4.0)
+## Авторы и лицензия
+
+Спасибо [разработчикам Throne](https://github.com/throneproj/Throne/graphs/contributors), Nekoray и авторам сторонних компонентов. Названия исходных проектов используются для указания происхождения. Разработчики Throne не отвечают за изменения форка.
+
+[GNU GPLv3](LICENSE) · [Уведомления и лицензии компонентов](NOTICE.txt) · [Исходники беты](https://github.com/nockwade/NoctWadePC/tree/1.4.7-beta.1) · [Отличия от оригинала](https://github.com/nockwade/NoctWadePC/compare/1df394dec86d7c166abdd79baf39d14a1dc0c54a...1.4.7-beta.1)

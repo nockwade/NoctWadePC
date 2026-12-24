@@ -1,3 +1,4 @@
+#include "include/database/ProfileFiles.h"
 #include "include/database/GroupsRepo.h"
 #include "include/database/IpListsRepo.h"
 #include "include/database/IpScansRepo.h"
@@ -23,8 +24,7 @@
 
 namespace Configs {
     std::string DatabaseManager::deriveStatsDbPath(const std::string& dbPath) {
-        const QFileInfo fi(QString::fromStdString(dbPath));
-        return QDir(fi.absolutePath()).filePath("throne_stats.db").toStdString();
+        return statsDatabase(QString::fromStdString(dbPath)).toStdString();
     }
 
     // Empty when usable. Only file-level verdicts count; anything else is left for the real open to report.

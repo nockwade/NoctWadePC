@@ -6,6 +6,7 @@
 #include "include/ui/group/dialog_edit_group.h"
 
 #include <QInputDialog>
+#include <QScreen>
 #include <QListWidgetItem>
 #include <QMessageBox>
 #include <QSet>
@@ -19,6 +20,19 @@
 
 DialogManageGroups::DialogManageGroups(QWidget *parent) : QDialog(parent), ui(new Ui::DialogManageGroups) {
     ui->setupUi(this);
+    ui->listWidget->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    ui->listWidget->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    ui->listWidget->setSpacing(4);
+    ui->listWidget->setResizeMode(QListView::Adjust);
+    ui->listWidget->setFrameShape(QFrame::NoFrame);
+    ui->listWidget->setStyleSheet(QStringLiteral(
+        "QListWidget {background: transparent;} QListWidget::item {border-radius: 8px; background:palette(base); border:1px solid palette(midlight);} "
+        "QListWidget::item:selected, QListWidget::item:hover {background:palette(base);border:1px solid palette(link);}"));
+    ui->listWidget->viewport()->installEventFilter(this);
+    const auto available=screen()->availableGeometry().size();
+    setMinimumWidth(qMin(470,available.width()-30));
+    const int rows=Configs::dataManager->groupsRepo->GetGroupsTabOrder().size();
+    resize(qMin(730,available.width()-40),qMin(qMin(630,150+210*qMax(1,rows)),available.height()-70));
     ui->listWidget->setAccessibleName(tr("Groups"));
 
     for (auto id: Configs::dataManager->groupsRepo->GetGroupsTabOrder()) {
@@ -55,6 +69,15 @@ void DialogManageGroups::addGroupItem(int groupId) {
     wI->setData(114514, groupId);
     ui->listWidget->addItem(wI);
     ui->listWidget->setItemWidget(wI, w);
+    w->fitRow();
+}
+
+bool DialogManageGroups::eventFilter(QObject *watched,QEvent *event) {
+    if (event->type()==QEvent::Resize && watched==ui->listWidget->viewport()) {
+        for(int i=0;i<ui->listWidget->count();++i)
+            if(auto *card=qobject_cast<GroupItem *>(ui->listWidget->itemWidget(ui->listWidget->item(i)))) card->fitRow();
+    }
+    return QDialog::eventFilter(watched,event);
 }
 
 void DialogManageGroups::refreshGroups() {
@@ -86,7 +109,7 @@ void DialogManageGroups::on_add_clicked() {
 
     // The row comes from refreshGroups(), queued on the groupsChanged that Add emits.
     if (ret == QDialog::Accepted) {
-        if (const auto error = Engine::GroupService::Add(ent)) MW_show_log(error->message);
+        if (const auto error = Engine::GroupService::AddInteractive(ent)) MW_show_log(error->message);
     }
 }
 

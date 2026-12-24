@@ -1,6 +1,12 @@
 #include "include/ui/mainwindow.h"
 
 #include <QApplication>
+#include <QPushButton>
+#include <QVBoxLayout>
+#include <QLabel>
+#include "include/ui/widget/LaunchVeil.hpp"
+#include "include/ui/utils/MotionPrefs.h"
+#include "include/global/Configs.hpp"
 #include <QCursor>
 #include <QHelpEvent>
 #include <QLineEdit>
@@ -111,6 +117,43 @@ void MainWindow::changeEvent(QEvent *event) {
 void MainWindow::showEvent(QShowEvent *event) {
     QMainWindow::showEvent(event);
     applyNativeWindowTitle(this);
+    if (!m_presented && !isMinimized()) {
+        m_presented=true;
+        auto *veil=MotionPrefs::enabled() ? new Noctwade::LaunchVeil(this) : nullptr;
+        const auto consent=[this] {
+            auto &settings=Configs::dataManager->settingsRepo;
+            if (!isVisible() || isMinimized()) { m_presented=false;return; }
+            if (settings->hwid_choice_made || settings->sub_send_hwid || settings->prepare_exit) return;
+            auto *dialog=new QDialog(this);
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            dialog->setWindowTitle(QStringLiteral("Noctwade   /   HWID"));
+            auto *box=new QVBoxLayout(dialog);box->setContentsMargins(26,23,26,23);box->setSpacing(15);
+            const auto label=[&](QString text,int size,bool title=false) {
+                auto *line=new QLabel(text,dialog);line->setWordWrap(true);line->setFixedWidth(395);
+                auto f=line->font();f.setPixelSize(size);f.setBold(title);line->setFont(f);box->addWidget(line);return line;
+            };
+            label(QStringLiteral("NOCTWADE    /    HWID"),12,true)->setForegroundRole(QPalette::Link);
+            label(tr("Send HWID to subscription providers?"),21,true);
+            label(tr("Some providers bind subscriptions to a device. If enabled, subscription requests include your device ID (HWID), OS, OS version and model."),14);
+            label(tr("Off by default. Change it in Settings → Subscriptions or for individual subscriptions."),13)->setForegroundRole(QPalette::PlaceholderText);
+            auto *actions=new QHBoxLayout;box->addLayout(actions);
+            auto *skip=new QPushButton(tr("Keep disabled"),dialog);
+            auto *allow=new QPushButton(tr("Enable HWID"),dialog);
+            for(auto *button:{skip,allow}) { button->setMinimumHeight(36);actions->addWidget(button); }
+            skip->setDefault(true);allow->setAutoDefault(false);
+            connect(skip,&QPushButton::clicked,dialog,&QDialog::reject);
+            connect(allow,&QPushButton::clicked,dialog,&QDialog::accept);
+            connect(dialog,&QDialog::finished,this,[](int result){
+                auto &repo=Configs::dataManager->settingsRepo;
+                repo->sub_send_hwid=result==QDialog::Accepted;
+                repo->hwid_choice_made=true;
+                repo->Save();
+            });
+            dialog->open();
+        };
+        if (veil) connect(veil,&QObject::destroyed,this,consent,Qt::QueuedConnection);
+        else QTimer::singleShot(0,this,consent);
+    }
     syncConnectionViewState();
     scheduleProxyListRefresh();
     if (m_columnRefitPending) refresh_proxy_list_column_size();
@@ -123,7 +166,7 @@ void MainWindow::hideEvent(QHideEvent *event) {
 
 void MainWindow::syncConnectionViewState() {
     const bool inView = isVisible() && !isMinimized()
-        && ui->stats_widget->currentWidget() == ui->connections_tab;
+        && ui->stats_widget->isVisible() && ui->stats_widget->currentWidget() == ui->connections_tab;
     Stats::connection_lister->SetInView(inView);
     if (!inView) ProcessIcon::DropCachedPixmaps();
 }
@@ -221,12 +264,6 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
         return true;
     }
 
-    if (type == QEvent::Resize && obj == ui->toolButton_program) {
-        const int h = ui->toolButton_program->height();
-        if (h > 0 && ui->toolButton_startstop->height() != h) {
-            ui->toolButton_startstop->setFixedSize(h, h);
-        }
-    }
     if (type == QEvent::Resize && obj == ui->tabWidget->tabBar()) refresh_group_list_button();
     if (type == QEvent::ToolTip && obj == ui->tabWidget->tabBar()) {
         auto *bar = ui->tabWidget->tabBar();
@@ -296,6 +333,7 @@ bool MainWindow::eventFilter(QObject *obj, QEvent *event) {
 }
 
 void MainWindow::start_select_mode(QObject *context, const std::function<void(int)> &callback) {
+    if (m_serverTab && m_serverTab->isVisible()) m_serverTab->click();
     select_mode = true;
     if (shortcut_select_cancel == nullptr) {
         shortcut_select_cancel = new QShortcut(QKeySequence(Qt::Key_Escape), this);

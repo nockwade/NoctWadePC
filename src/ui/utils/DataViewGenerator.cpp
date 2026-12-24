@@ -299,7 +299,8 @@ DataViewContent DataViewGenerator::latencyTestContent() const {
     if (total > 1) {
         res.rows << testBar(kind, counts, counts.tested, total);
         row.spans << Span{title + dataViewCount(counts.tested, total)};
-        if (counts.tested > 0) appendVerdicts(row.spans, counts);
+        // The segmented bar already shows the breakdown. Keep Stop reachable on a narrow panel.
+        if (counts.tested > 0 && kind != Engine::TestKind::Latency) appendVerdicts(row.spans, counts);
     } else {
         row.spans << Span{title};
     }
@@ -371,20 +372,25 @@ DataViewContent DataViewGenerator::testSummaryContent() const {
     res.rows << testBar(summary.kind, counts, speed ? counts.passed : counts.tested, summary.total);
 
     Row row;
-    row.spans << Span{title};
-    if (speed) {
-        row.spans << dataViewSeparator() << Span{MainWindowTr::tr("%1 tested").arg(counts.passed)};
-    } else {
-        appendVerdicts(row.spans, counts);
-    }
     if (summary.kind == Engine::TestKind::Latency && summary.fastestId >= 0) {
-        row.spans << dataViewSeparator() << Span{MainWindowTr::tr("fastest") + QLatin1Char(' ')}
-                  << Span{summary.fastestName, Tone::Accent,
+        // Put short totals next to the bar. The result row is for the actionable link,
+        // otherwise the long translated status pushes the fastest server off screen.
+        auto &bar = *res.rows.first().bar;
+        bar.caption += dataViewSeparator().text + MainWindowTr::tr("%1 ok").arg(counts.passed);
+        if (counts.failed > 0) bar.caption += dataViewSeparator().text + MainWindowTr::tr("%1 failed").arg(counts.failed);
+        res.toolTip = title + dataViewCount(counts.tested, summary.total);
+        if (summary.stopped) row.spans << Span{title, Tone::Faded, {}, true} << dataViewSeparator();
+        const auto fastest = MainWindowTr::tr("fastest");
+        const auto name = summary.fastestName.simplified();
+        if (!name.isEmpty()) row.spans << Span{fastest + QLatin1Char(' '), Tone::Faded};
+        row.spans << Span{name.isEmpty() ? fastest : name, Tone::Accent,
                           QString::fromLatin1(ShowProfileActionPrefix) + QString::number(summary.fastestId), true};
-        if (summary.fastestMs > 0) {
-            row.spans << Span{QStringLiteral(", ")}
-                      << Span{QStringLiteral("%1 ms").arg(summary.fastestMs), dataViewLatencyTone(summary.fastestMs)};
-        }
+        row.spans << dataViewSeparator()
+                  << Span{QStringLiteral("%1 ms").arg(summary.fastestMs), dataViewLatencyTone(summary.fastestMs)};
+    } else {
+        row.spans << Span{title};
+        if (speed) row.spans << dataViewSeparator() << Span{MainWindowTr::tr("%1 tested").arg(counts.passed)};
+        else appendVerdicts(row.spans, counts);
     }
     res.rows << row;
     return res;

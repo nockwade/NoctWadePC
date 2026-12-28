@@ -1,6 +1,8 @@
+#include "include/ui/utils/MotionTrack.hpp"
 #include "include/ui/widget/StartStopButton.hpp"
 
 #include <cmath>
+#include <QElapsedTimer>
 #include <QContextMenuEvent>
 #include <QEvent>
 #include <QPainter>
@@ -46,6 +48,7 @@ void StartStopButton::setLook(const Noctwade::Look &look, const QPalette &colors
     m_accent = colors.color(QPalette::Active, QPalette::Link);
     m_base = colors.color(QPalette::Active, QPalette::Base);
     m_shape = look.shape;
+    m_lunar = look.scene==Noctwade::Lake && look.shape==Noctwade::Circle && !look.outline;
     m_outline = look.outline;
     m_glyph = look.glyph;
     m_label = look.label;
@@ -64,7 +67,11 @@ QSize StartStopButton::sizeHint() const {
 void StartStopButton::setState(State s) {
     if (s == m_state) return;
     m_state = s;
+    QElapsedTimer now; now.start();
+    setProperty("sessionOrigin",s==State::Running ? QVariant(now.msecsSinceReference()) : QVariant());
+    if(parentWidget()) parentWidget()->update();
     applyState(true);
+    emit stateChanged();
 }
 
 void StartStopButton::setMode(Mode m) {
@@ -171,11 +178,8 @@ void StartStopButton::hideEvent(QHideEvent *e) {
 
 bool StartStopButton::event(QEvent *e) {
     if (m_hoverAnim && (e->type()==QEvent::Enter || e->type()==QEvent::Leave || e->type()==QEvent::EnabledChange)) {
-        m_hoverAnim->stop();
-        m_hoverAnim->setStartValue(m_hover);
-        m_hoverAnim->setEndValue(underMouse() && isEnabled() && e->type()!=QEvent::Leave ? 1. : 0.);
-        m_hoverAnim->setDuration(MotionPrefs::enabled() ? 200 : 0);
-        m_hoverAnim->start();
+        const bool over=underMouse() && isEnabled() && e->type()!=QEvent::Leave;
+        Noctwade::retarget(*m_hoverAnim,m_hover,over?1.:0.,over?125:165,this);
     }
     // QWidget::event drops a disabled widget's context menu before consulting the policy, and the button is disabled when nothing can start.
     if (e->type() == QEvent::ContextMenu && !isEnabled() && contextMenuPolicy() == Qt::CustomContextMenu) {
@@ -217,7 +221,7 @@ namespace {
             path.addRoundedRect(QRectF(box.left()+w*.14,box.top()+h*.86,w*.72,h*.026),2,2);
             path.addRoundedRect(QRectF(box.left()+w*.24,box.top()+h*.91,w*.52,h*.021),2,2);
         } else {
-            const qreal radius = shape==Circle || shape==Sun || shape==Capsule ? h/2 : shape==Soft ? h*.17 : 0;
+            const qreal radius = shape==Circle || shape==Sun || shape==Machined || shape==Eclipse || shape==Capsule ? h/2 : shape==Soft ? h*.17 : 0;
             path.addRoundedRect(box,radius,radius);
         }
         return path;
@@ -281,7 +285,7 @@ void StartStopButton::paintEvent(QPaintEvent *) {
     const bool dark = base.lightness() < 128;
     const auto ink = busy ? (dark ? QColor("#ffbc64") : QColor("#975111")) : accent;
     const auto fill = (m_outline ? base : ink).lighter(100+qRound(m_hover*(m_outline ? 32 : 10)));
-    const auto glyph = m_outline ? ink : (qGray(fill.rgb()) > 144 ? QColor("#0a1110") : QColor("#ffffff"));
+    const auto glyph = (m_outline || m_shape==Machined || m_shape==Eclipse) ? ink : (qGray(fill.rgb()) > 144 ? QColor("#0a1110") : QColor("#ffffff"));
     const qreal inset = (m_shape==Circle ? 6 : 2) + m_press*2 - m_hover*1.25;
     const QRectF frame = QRectF(rect()).adjusted(inset,inset,-inset,-inset);
     const auto path = buttonPath(frame,m_shape);
@@ -291,7 +295,44 @@ void StartStopButton::paintEvent(QPaintEvent *) {
     p.setOpacity(m_dim);
     p.setBrush(m_outline || wide ? QBrush(fill) : QBrush(lunar));
     p.setPen(m_outline ? QPen(ink,2) : QPen(Qt::NoPen));
+    if (m_shape==Eclipse) {
+        // A solid, centered occluder; dim the controls, never the disc itself.
+        p.setOpacity(1);
+        QLinearGradient face(frame.topLeft(),frame.bottomLeft());
+        face.setColorAt(0,base.lighter(115+qRound(35*m_hover)));
+        face.setColorAt(1,base.darker(165));
+        p.setBrush(face);
+        auto edge=ink;edge.setAlpha(175+qRound(65*m_hover));
+        p.setPen(QPen(edge,1.1));
+    } else if (m_shape==Machined) {
+        QLinearGradient face(frame.topLeft(),frame.bottomLeft());
+        face.setColorAt(0,base.lighter(310+qRound(m_hover*48)));
+        face.setColorAt(1,base.darker(151));
+        p.setBrush(face);
+        QLinearGradient rim(frame.topLeft(),frame.bottomRight());
+        auto faint=ink; faint.setAlpha(44);
+        rim.setColorAt(0,ink);
+        rim.setColorAt(.54, faint); rim.setColorAt(1,ink);
+        p.setPen(QPen(QBrush(rim),2.4));
+    }
     p.drawPath(path);
+    p.setOpacity(m_dim);
+    const bool landscape=m_lunar && m_state==State::Disabled && property("landscapeOnly").toBool();
+    if (m_lunar && !busy) {
+        static const QPixmap texture(QStringLiteral(":/noctwade/lunar.jpg"));
+        p.save();
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.setClipPath(path);
+        if (!texture.isNull()) p.drawPixmap(frame,texture,QRectF(texture.rect()));
+        QLinearGradient wash(frame.topLeft(),frame.bottomLeft());
+        QColor light = fill.lighter(124), shade = fill;
+        light.setAlpha(126); shade.setAlpha(139);
+        wash.setColorAt(0,light); wash.setColorAt(1,shade);
+        if (landscape) p.fillPath(path,QColor(255,255,231,102));
+        else p.fillPath(path,wash);
+        p.restore();
+        if (landscape) return;
+    }
     if (sun && !m_outline) {
         p.save();p.setClipPath(path);
         const auto w=frame.width();
@@ -304,7 +345,9 @@ void StartStopButton::paintEvent(QPaintEvent *) {
     }
     p.setBrush(Qt::NoBrush);
     if (m_shape==Circle) {
-        p.setPen(QPen(ink,.8));
+        auto rim=ink;
+        rim.setAlpha(m_lunar ? 118+qRound(95*m_hover) : 180);
+        p.setPen(QPen(rim,1));
         p.drawEllipse(frame.adjusted(-5,-5,5,5));
     }
     if (focus || busy) {
@@ -314,14 +357,15 @@ void StartStopButton::paintEvent(QPaintEvent *) {
         p.drawPath(buttonPath(frame.adjusted(4,4,-4,-4),m_shape));
     }
     const QString text = (!busy && m_state == State::Running && !m_disconnectText.isEmpty()) ? m_disconnectText
-        : (!busy && m_state != State::Running && !m_connectText.isEmpty()) ? m_connectText : accessibleName().toUpper();
+        : (!busy && m_state != State::Running && !m_connectText.isEmpty()) ? m_connectText : m_shape==Command ? accessibleName().toUpper() : accessibleName();
     const auto h = frame.height();
     const int iconSpace = wide && m_glyph && m_label ? 23 : 0;
     qreal iconX = frame.center().x();
     if (m_label || !m_glyph) {
         QFont label = font();
-        label.setPixelSize(qBound(10, width()/10, wide ? 14 : 13));
-        label.setBold(true);
+        label.setPixelSize(qBound(10, width()/10, wide ? 14 : 16));
+        if(m_shape==Eclipse) label.setWeight(QFont::Medium);
+        else label.setWeight(QFont::DemiBold);
         p.setFont(label);
         const int half = int(frame.width() * (wide ? .42 : m_shape==Hexagon ? .37 : moon ? .39 : .42));
         QRectF box(0,0,qMax(1,2*half-iconSpace),p.fontMetrics().height()+3);
@@ -333,7 +377,7 @@ void StartStopButton::paintEvent(QPaintEvent *) {
     }
     if (m_glyph) {
         p.save();
-        const qreal r = wide ? 7 : qBound(8.,h*(m_label ? .125 : .18),25.);
+        const qreal r = wide ? 7 : qBound(8.,h*(m_label ? (m_shape==Eclipse ? .102 : .125) : .18),25.);
         p.translate(iconX,
                     frame.center().y() - (wide ? 0 : m_label ? h*.108 : moon ? h*.05 : 0));
         if (busy) {
@@ -341,9 +385,10 @@ void StartStopButton::paintEvent(QPaintEvent *) {
             p.setPen(QPen(glyph,qMax(1.7,r*.19),Qt::SolidLine,Qt::RoundCap));
             p.drawArc(QRectF(-r,-r,r*2,r*2),0,254*16);
         } else {
-            p.setOpacity(m_dim*(1-m_morph));
+            const auto morph = m_lunar || m_shape==Command ? 0. : m_morph;
+            p.setOpacity(m_dim*(1-morph));
             drawSymbol(p,m_symbol,r*(1+.06*m_hover),glyph);
-            if (m_morph>0) {
+            if (morph>0) {
                 p.setOpacity(m_dim*m_morph);
                 p.scale(.7+.3*m_morph,.7+.3*m_morph);
                 p.setPen(QPen(glyph,qMax(1.2,r*.12),Qt::SolidLine,Qt::RoundCap));

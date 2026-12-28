@@ -145,9 +145,9 @@ void DialogTrafficStats::refresh() {
     const int stride = qMax(1, (static_cast<int>(bars.size()) + 7) / 8);
     ui->chart->setData(bars, stride, bucket);
 
-    ui->summaryLabel->setText(tr("Download: %1     Upload: %2     Total: %3")
-                               .arg(ReadableSize(totalDown), ReadableSize(totalUp),
-                                    ReadableSize(totalDown + totalUp)));
+    ui->summaryLabel->setText(QStringLiteral("<table cellspacing='9'><tr><td>Получено</td><td>Отправлено</td><td>Всего</td></tr>"
+        "<tr style='font-size:20px'><td>%1 &nbsp;&nbsp;</td><td>%2 &nbsp;&nbsp;</td><td>%3</td></tr></table>")
+        .arg(ReadableSize(totalDown),ReadableSize(totalUp),ReadableSize(totalDown+totalUp)));
 }
 
 void DialogTrafficStats::populateProfileTable(long long fromSecs, long long toSecs) {

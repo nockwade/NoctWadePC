@@ -1,3 +1,6 @@
+#include "include/ui/profile/dialog_edit_profile.h"
+#include "include/global/Utils.hpp"
+#include "include/ui/utils/SmoothWheel.hpp"
 #include "include/ui/widget/ActionButton.hpp"
 #include "include/ui/mainwindow.h"
 
@@ -11,6 +14,10 @@
 #include "include/engine/tests/TestRunner.h"
 
 #include <QMenu>
+#include "include/ui/widget/SubscriptionPages.hpp"
+#include <QStackedWidget>
+#include "include/ui/utils/PageTurn.hpp"
+#include "include/ui/widget/FlagTile.hpp"
 #include <QToolTip>
 #include <QAbstractSpinBox>
 #include <QPlainTextEdit>
@@ -85,6 +92,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStackedWidget>
+#include "include/ui/widget/WindowRail.hpp"
 #include <QDesktopServices>
 #include <QTimer>
 #include <QMessageBox>
@@ -222,15 +230,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     if (isNum) {
         Configs::dataManager->settingsRepo->theme = "System";
     }
-    if (Configs::dataManager->settingsRepo->theme == "Terminal") Configs::dataManager->settingsRepo->theme = "Noctwade";
+    auto &themeId = Configs::dataManager->settingsRepo->theme;
+    themeId = Noctwade::canonicalTheme(themeId);
     themeManager()->ApplyTheme(Configs::dataManager->settingsRepo->theme);
     ui->setupUi(this);
     refresh_window_title();
 
     ui->stats_widget->setAutoFillBackground(false);
-    for (auto *tabs : {ui->tabWidget, ui->stats_widget}) {
-        auto *stack = tabs->findChild<QStackedWidget *>(QString(), Qt::FindDirectChildrenOnly);
-        if (!stack) continue;
+    // The server view draws its own inset border. A second integer region
+    // on its tab stack clips the thumb and aliases at 125/150%.
+    if (auto *stack = ui->stats_widget->findChild<QStackedWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
         auto *mask = new PaneMask(stack, themeManager()->paneCornerRadius());
         connect(themeManager(), &ThemeManager::themeChanged, mask, [mask] {
             mask->setRadius(themeManager()->paneCornerRadius());
@@ -264,7 +273,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     auto *nav = new QVBoxLayout(sideNav);
     nav->setContentsMargins(8,12,8,10);
     nav->setSpacing(5);
-    auto *browser = workspace->browser;
+    auto *pages=new QStackedWidget(workspace->browser);
+    auto *pageHost=new QVBoxLayout(workspace->browser);
+    pageHost->setContentsMargins(0,0,0,0);pageHost->addWidget(pages);
+    pages->setFrameShape(QFrame::NoFrame);
+    auto *browser = new QWidget(pages);
+    pages->addWidget(browser);
+    auto *welcome=Noctwade::Onboarding::welcome(pages,ui->menu_add_subscription);
+    pages->addWidget(welcome);
     auto *servers = new QVBoxLayout(browser);
     servers->setSpacing(9);
     auto *controls = workspace->controls;
@@ -273,11 +289,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
                               const QString &tip, const QString &caption = {}) {
         auto *button = new Noctwade::ActionButton(centralWidget());
         button->setObjectName(id);
-        button->setText(caption.isEmpty() ? caption : QStringLiteral(" ") + caption);
+        button->setText(caption);
         button->setIcon(ThemedIcon(id == "nwStudio" ? QStringLiteral("sliders-horizontal") : id));
         button->setIconSize(QSize(16, 16));
-        if (!caption.isEmpty()) button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        button->setMinimumSize(32, 34);
+        button->captioned(!caption.isEmpty());
         button->setToolTip(tip);
         button->setAccessibleName(tip);
         button->setCursor(Qt::PointingHandCursor);
@@ -290,13 +305,20 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         return button;
     };
     auto *sources = new QHBoxLayout;
-    sources->setSpacing(3);
+    sources->setSpacing(4);
     auto *title = new ElidingLabel(browser);
     title->setObjectName("nwTitle");
     title->setTextFormat(Qt::PlainText);
     sources->addWidget(title,1);
     servers->addLayout(sources);
-    quick(sources,ui->menu_update_subscription,"nwRefresh",ui->menu_update_subscription->text());
+    auto *refreshButton=quick(sources,ui->menu_update_subscription,"nwRefresh",ui->menu_update_subscription->text());
+    const auto syncRefresh=[refreshButton]{
+        const auto group=Configs::dataManager->groupsRepo->CurrentGroup();
+        refreshButton->setRefreshing(group && Subscription::updater()->IsBusy(group->id));
+    };
+    connect(Subscription::updater(),&Subscription::GroupUpdater::refreshActivityChanged,refreshButton,syncRefresh,Qt::QueuedConnection);
+    connect(ui->tabWidget,&QTabWidget::currentChanged,refreshButton,syncRefresh,Qt::QueuedConnection);
+    QTimer::singleShot(0,refreshButton,syncRefresh);
     auto *pingAll=new Noctwade::PingButton(browser);
     sources->addWidget(pingAll);
     connect(ui->profilesTableView->motion(),&ProfilesTableMotion::latencyBatch,pingAll,&Noctwade::PingButton::onBatch);
@@ -320,33 +342,29 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     quick(sources,ui->menu_add_subscription,"nwAdd",tr("Add subscription"));
     m_nodeSearch = new QLineEdit(browser);
     m_nodeSearch->setObjectName("nwSearch");
-    m_nodeSearch->setPlaceholderText(tr("Search by name, address or protocol"));
+    m_nodeSearch->setPlaceholderText(tr("Search servers"));
     m_nodeSearch->setAccessibleName(tr("Search servers"));
     m_nodeSearch->setClearButtonEnabled(true);
     m_nodeSearch->addAction(ThemedIcon("nwCommands"), QLineEdit::LeadingPosition);
     auto *searchRow = new QHBoxLayout;
+    searchRow->setSpacing(4);
     searchRow->addWidget(m_nodeSearch,1);
     m_favorites=new Noctwade::ActionButton(browser);
-    m_favorites->setText(QStringLiteral("☆"));
+    m_favorites->setObjectName("nwFavorites");
     m_favorites->setToolTip(QStringLiteral("Только избранные серверы этой группы"));
     m_favorites->setAccessibleName(QStringLiteral("Избранное"));
     m_favorites->setCheckable(true);
-    m_favorites->setFixedSize(38,38);
+    m_favorites->setFixedSize(Noctwade::ActionButton::Side,Noctwade::ActionButton::Side);
     m_favorites->setCursor(Qt::PointingHandCursor);
     searchRow->addWidget(m_favorites);
     connect(m_favorites,&QToolButton::toggled,this,[this](bool on){
-        m_favorites->setText(on ? QStringLiteral("★") : QStringLiteral("☆"));
         profilesFilterModel->favoritesOnly(on);
         refresh_proxy_list_column_size();
     });
     ui->profilesTableView->toggleFavorite=[this](int id){togglePins({id});};
     ui->profilesTableView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    auto *addressToggle=new Noctwade::ActionButton(browser);
-    addressToggle->setObjectName("nwAddressToggle");
-    addressToggle->setText(QStringLiteral("IP"));
-    addressToggle->setCheckable(true);
-    addressToggle->setMinimumSize(44,38);
-    addressToggle->setCursor(Qt::PointingHandCursor);
+    new Noctwade::SmoothWheel(ui->profilesTableView);
+    auto *addressToggle=new Noctwade::AddressButton(browser);
     searchRow->addWidget(addressToggle);
     servers->addLayout(searchRow);
     connect(addressToggle,&QToolButton::clicked,this,[this](bool show) {
@@ -359,18 +377,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         Configs::dataManager->groupsRepo->SaveView(group);
         refresh_proxy_list_column_size();
     });
-    m_nodeSearch->setMinimumHeight(38);
+    m_nodeSearch->setFixedHeight(40);
     auto *header = static_cast<ProfilesTableFilterHeader*>(ui->profilesTableView->horizontalHeader());
-    servers->addWidget(header->subscriptionCard());
+
     workspace->serverWidthChanged=[=](int width) {
         const int available=width-servers->contentsMargins().left()-servers->contentsMargins().right();
-        pingAll->setCompact(available<333);
-        groupsButton->setToolButtonStyle(available>=467 ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
-        servers->setSpacing(available<300 ? 5 : 8);
+        pingAll->setCompact(true);
+        groupsButton->captioned(available>=396);
+        servers->setSpacing(available<300 ? 5 : 12);
         title->setVisible(available>=236);
     };
     ui->splitter->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Ignored);
     servers->addWidget(ui->splitter, 1);
+    servers->addWidget(header->subscriptionCard());
     // The .ui file used Ignored for a horizontal toolbar. In a vertical stack the
     // two result lines need their own height; only the splitter should stretch.
     ui->data_view->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -400,17 +419,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         explicit MoonMark(QWidget *owner):QWidget(owner){setFixedSize(35,34);}
         void paintEvent(QPaintEvent *) override {
             QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
-            const auto ink=palette().link().color();
+            const auto ink=palette().text().color();
             p.setPen(Qt::NoPen);p.setBrush(ink);
             QPainterPath moon,cut;
-            moon.addEllipse(QRectF(8,4,18,18));cut.addEllipse(QRectF(14,1,16,16));
+            moon.addEllipse(QRectF(7,1,22,22));cut.addEllipse(QRectF(15,-3,22,22));
             p.drawPath(moon.subtracted(cut));
-            p.drawPolygon(QPolygonF{{23.,5.},{24.,8.},{27.,9.},{24.,10.},{23.,13.},{22.,10.},{19.,9.},{22.,8.}});
-            p.fillRect(6,23,23,2,ink);p.fillRect(11,27,13,1,ink);
+            p.drawEllipse(QRectF(1,25,33,1.9));
+            p.drawEllipse(QRectF(6,28,23,1.6));
+            p.drawEllipse(QRectF(11,31,13,1.3));
         }
     };
     auto *logo=new MoonMark(rail);
     row->addWidget(logo);
+    row->addSpacing(5);
     auto *word = new QVBoxLayout;
     word->setSpacing(0);
     auto *mark = new ElidingLabel(rail);
@@ -430,19 +451,48 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     arrangeAction->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));
     addAction(arrangeAction);
     ui->menuTools->insertAction(commandPaletteAction,arrangeAction);
-    const auto openStudio=[this,workspace](bool layoutFirst) {
-        if (dialog_is_using || QApplication::activeModalWidget()) return;
-        ThemeStudio studio(workspace->look(), this);
-        if (studio.edit(layoutFirst) == QDialog::Accepted) {
+    auto *studioButton=quick(row,studioAction,"nwStudio",tr("Theme Studio") + " (Ctrl+Shift+T)",tr("Theme Studio"));
+    const auto openStudio=[this,workspace,studioButton,studioAction,arrangeAction](bool layoutFirst) {
+        if (QApplication::activeModalWidget()) return;
+        if (dialog_is_using) {
+            if (centralWidget()->findChild<QWidget*>("themeStudio")) return;
+            if (auto leave=m_leaveEditor)
+                leave([action=layoutFirst ? arrangeAction : studioAction]{action->trigger();});
+            return;
+        }
+        setDialogInUse(true);
+        std::function<void()> pending;
+        int result;
+        {
+            // Dispose the studio (including the hidden editor controls) before
+            // changing the application palette and stylesheet.
+            Noctwade::ReturningPage<ThemeStudio> studio(nullptr,workspace->look(),centralWidget());
+            studio.setWindowFlags(Qt::Widget);
+            Noctwade::PageTurn::enter(workspace);
+            workspace->hide();
+            ui->horizontalLayout_2->addWidget(&studio,1);
+            m_leaveEditor=[&studio,&pending](std::function<void()> next) {
+                if (!pending && studio.leaveForNavigation()) pending=std::move(next);
+            };
+            const auto normalStyle=studioButton->styleSheet();
+            studioButton->setStyleSheet(normalStyle+"QToolButton#nwStudio {background:palette(highlight);color:palette(link);border-radius:8px;}");
+            result=studio.edit(layoutFirst);
+            studioButton->setStyleSheet(normalStyle);
+            m_leaveEditor={};
+        }
+        if (result == QDialog::Accepted) {
             Configs::dataManager->settingsRepo->theme = "Custom";
             Configs::dataManager->settingsRepo->Save();
             themeManager()->ApplyTheme("Custom", true);
         }
+        workspace->show();
+        Noctwade::PageTurn::raiseOver(centralWidget());
+        setDialogInUse(false);
+        if (pending) QTimer::singleShot(0,this,std::move(pending));
     };
     connect(studioAction,&QAction::triggered,this,[openStudio] { openStudio(false); });
     connect(arrangeAction,&QAction::triggered,this,[openStudio] { openStudio(true); });
-    quick(row,studioAction,"nwStudio",tr("Theme Studio") + " (Ctrl+Shift+T)",tr("Theme Studio"));
-    quick(row,commandPaletteAction,"nwCommands",commandPaletteAction->text() + " (Ctrl+K)");
+    auto *commands=quick(row,commandPaletteAction,"nwCommands",commandPaletteAction->text() + " (Ctrl+K)");
     auto *divider=new QFrame(rail);
     divider->setObjectName("nwDivider"); divider->setFixedSize(1,20);row->addWidget(divider);
     auto *logs = quick(row,nullptr,"nwConsole",tr("Status and Logs"));
@@ -465,7 +515,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->actionCheck_For_Update->setIcon(ThemedIcon("nwRefresh"));
     menu->addAction(ui->actionCheck_For_Update);
     menu->addSeparator();
-    connect(ui->actionCheck_For_Update,&QAction::triggered,this,&MainWindow::CheckUpdate);
+    connect(ui->actionCheck_For_Update,&QAction::triggered,this,[this]{openScreen(Screen::Updates);});
 #else
     ui->actionCheck_For_Update->setVisible(false);
 #endif
@@ -482,6 +532,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         menu->popup(more->mapToGlobal(QPoint(x, more->height()+6)));
     });
     connect(menu, &QMenu::aboutToHide, more, [more] { more->setDown(false); });
+    studioButton->setText(QStringLiteral("  ")+tr("Theme Studio"));
+    studioButton->setStyleSheet("QToolButton#nwStudio { font-size:14px; padding: 3px 10px; }");
+    studioButton->setIconSize(QSize(22,22));
+    settingsButton->setIcon(ThemedIcon("settings"));settingsButton->setIconSize(QSize(21,21));
+    logs->setIconSize(QSize(20,20));
+#ifdef Q_OS_WIN
+    mark->setAttribute(Qt::WA_TransparentForMouseEvents);
+    strap->setAttribute(Qt::WA_TransparentForMouseEvents);
+    row->removeWidget(divider);row->addWidget(divider);
+    new Noctwade::WindowRail(this,rail,row,logo,menu);
+    auto *openMenu=new QShortcut(QKeySequence(Qt::Key_F10),this);
+    connect(openMenu,&QShortcut::activated,rail,[=]{menu->popup(rail->mapToGlobal(QPoint(16,rail->height())));});
+#endif
     root->insertWidget(0, rail);
     const auto navButton = [=](const QString &text) {
         auto *button = new QPushButton(text,sideNav);
@@ -533,10 +596,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     bindNav(navLogs,Qt::Key_4);
     bindNav(navAbout,Qt::Key_5);
     bindNav(navQuit,Qt::Key_Q);
-    auto *pages = new QButtonGroup(sideNav);
+    auto *terminalPages = new QButtonGroup(sideNav);
     for (auto *button : {navConnect, navServers}) {
         button->setCheckable(true);
-        pages->addButton(button);
+        terminalPages->addButton(button);
     }
     navConnect->setChecked(true);
     const auto displayPage = [=] { workspace->setPage(navServers->isChecked()); };
@@ -566,33 +629,75 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     });
     auto *readout = workspace->readout;
     auto *info = new QVBoxLayout(readout);
-    info->setContentsMargins(7,8,7,4);
+    info->setContentsMargins(0,6,0,4);
     info->setSpacing(4);
-    auto *targetLink=new QPushButton(readout);
-    targetLink->setObjectName("nwTargetLink");
-    targetLink->setCursor(Qt::PointingHandCursor);
-    targetLink->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
-    targetLink->setFixedHeight(25);
+    auto *targetLink=new Noctwade::ServerLink(readout);
     auto *route=new QHBoxLayout(targetLink);
-    route->setContentsMargins(2,1,7,1);
+    route->setContentsMargins(34,0,34,0);
     m_targetNode = new ElidingLabel(targetLink);
     m_targetNode->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_targetNode->setTextFormat(Qt::PlainText);
     m_targetNode->setObjectName("nwTarget");
+    m_targetNode->setAlignment(Qt::AlignLeading|Qt::AlignVCenter);
     route->addWidget(m_targetNode,1);
-    auto *go=new QLabel(QStringLiteral("›"),targetLink);
-    go->setObjectName("nwTargetChevron");
-    go->setAttribute(Qt::WA_TransparentForMouseEvents);
-    route->addWidget(go);
     info->addWidget(targetLink);
-    connect(targetLink,&QPushButton::clicked,this,[this]{
+    connect(targetLink,&QPushButton::clicked,this,[this,pages,browser,workspace]{
         const auto running=runningSnapshot();
         const int id=running ? running->id : get_profile_to_start();
-        if(id>=0) show_profile(id);
-        else {
-            if(m_serverTab && m_serverTab->isVisible()) m_serverTab->click();
-            m_nodeSearch->setFocus();m_nodeSearch->selectAll();
+        auto profile=Configs::dataManager->profilesRepo->GetProfile(id);
+        if(!profile || workspace->look().sidebar || pages->currentWidget()!=browser){
+            if(id>=0)show_profile(id);
+            else {if(m_serverTab && m_serverTab->isVisible())m_serverTab->click();m_nodeSearch->setFocus();m_nodeSearch->selectAll();}
+            return;
         }
+        auto *details=new QScrollArea;details->setObjectName("profileDetails");details->setWidgetResizable(true);details->setFrameShape(QFrame::NoFrame);
+        auto *sheet=new QWidget;details->setWidget(sheet);auto *col=new QVBoxLayout(sheet);col->setContentsMargins(30,26,30,26);col->setSpacing(16);
+        auto *back=new QPushButton("←   Серверы");col->addWidget(back,0,Qt::AlignLeft);back->setShortcut(Qt::Key_Escape);
+        new Noctwade::SmoothWheel(details);
+        details->verticalScrollBar()->setSingleStep(30);
+        auto leave=[=]{
+            if (pages->currentWidget()==details) {
+                Noctwade::PageTurn::from(details,{7,0});pages->setCurrentWidget(browser);
+                Noctwade::PageTurn::raiseOver(pages);
+            }
+            pages->removeWidget(details);details->deleteLater();
+        };
+        connect(back,&QPushButton::clicked,details,[=,this]{leave();show_profile(id);});
+        col->addSpacing(20);
+        auto *head=new QHBoxLayout;head->setSpacing(12);col->addLayout(head);
+        auto displayName=profile->outbound?profile->outbound->DisplayName():profile->name;
+        const auto flag=Noctwade::nodeFlag(displayName,{});
+        if(!flag.isEmpty()) {
+            auto *badge=new QLabel;
+            const auto ratio=devicePixelRatioF();
+            QPixmap image(QSize(36,36)*ratio);image.setDevicePixelRatio(ratio);image.fill(Qt::transparent);
+            QPainter ink(&image);Noctwade::paintFlagTile(ink,QRectF(1,1,34,34),flag,palette());ink.end();
+            badge->setPixmap(image);badge->setObjectName("detailFlag");head->addWidget(badge);
+            displayName.remove(flag);displayName=displayName.trimmed();
+        }
+        auto *heading=new QLabel(displayName);heading->setWordWrap(true);heading->setTextFormat(Qt::PlainText);
+        heading->setStyleSheet("font-size:23px;font-weight:600");head->addWidget(heading,1);
+        const auto field=[=](QString key,QString value){auto *pair=new QHBoxLayout;pair->addWidget(new QLabel(key));auto *v=new QLabel(value);v->setTextFormat(Qt::PlainText);v->setAlignment(Qt::AlignRight|Qt::AlignVCenter);v->setWordWrap(true);pair->addWidget(v,1);col->addLayout(pair);auto *rule=new QFrame;rule->setFixedHeight(1);rule->setStyleSheet("background:palette(midlight)");col->addWidget(rule);return v;};
+        auto group=Configs::dataManager->groupsRepo->GetGroup(profile->gid);field("Подписка",group?group->name:"—");field("Протокол",profile->type.toUpper());
+        field("Локальный прокси",DisplayAddress(Configs::dataManager->settingsRepo->inbound_address,Configs::dataManager->settingsRepo->inbound_socks_port));
+        auto *traffic=field("Трафик",profile->DisplayTraffic());auto *latency=field("Задержка",profile->DisplayLatency());
+        auto *plot=new QLabel;plot->setFixedHeight(78);plot->setText("Пока нет замеров");col->addWidget(plot);
+        auto *tick=new QTimer(details);auto sample=[=,points=QList<QPointF>{},last=qint64(-1)]()mutable{
+            auto current=Configs::dataManager->profilesRepo->GetProfile(id);if(!current){leave();return;}
+            traffic->setText(current->DisplayTraffic());latency->setText(current->DisplayLatency());
+            auto now=QDateTime::currentSecsSinceEpoch();if(current->latency>0&&current->latency_at>last){last=current->latency_at;points.append(QPointF(last,current->latency));}
+            while(!points.isEmpty()&&points.first().x()<now-60)points.removeFirst();
+            if(points.isEmpty()){plot->setText("Нет замеров за последнюю минуту");return;}
+            QPixmap image(plot->size());image.fill(Qt::transparent);QPainter p(&image);p.setRenderHint(QPainter::Antialiasing);p.setPen(QPen(plot->palette().link(),2));QPolygonF path;double peak=1;for(auto pt:points)peak=qMax(peak,pt.y());
+            for(auto pt:points){QPointF v(4+(pt.x()+60-now)*(image.width()-8)/60.,72-pt.y()*64/peak);path.append(v);p.drawEllipse(v,2.,2.);}p.drawPolyline(path);p.end();plot->setPixmap(image);
+        };connect(tick,&QTimer::timeout,details,sample);tick->start(1000);
+        col->addStretch();auto *buttons=new QHBoxLayout;col->addLayout(buttons);auto *stats=new QPushButton("Статистика"),*edit=new QPushButton("Изменить");buttons->addWidget(stats);buttons->addStretch();buttons->addWidget(edit);
+        connect(stats,&QPushButton::clicked,ui->actionTraffic_Stats,&QAction::trigger);stats->setEnabled(ui->actionTraffic_Stats->isVisible());
+        connect(edit,&QPushButton::clicked,details,[this,id]{auto *d=new DialogEditProfile("",id,this);connect(d,&QDialog::finished,d,&QDialog::deleteLater);});
+        pages->addWidget(details);
+        Noctwade::PageTurn::from(browser);
+        pages->setCurrentWidget(details);
+        Noctwade::PageTurn::raiseOver(pages);
     });
     ui->horizontalLayout->removeWidget(ui->label_running);
     ui->horizontalLayout->removeWidget(ui->label_inbound);
@@ -601,6 +706,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     details->addWidget(ui->label_running);
     details->addWidget(ui->label_inbound);
     ui->horizontalLayout->insertLayout(0,details,1);
+    ui->horizontalLayout->setContentsMargins(12,0,12,0);
     info->addLayout(ui->horizontalLayout);
     auto *pickServer = workspace->pickServer;
     connect(pickServer,&QPushButton::clicked,navServers,&QPushButton::click);
@@ -635,9 +741,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         syncConnectionViewState();
     };
     connect(logs, &QToolButton::toggled, this, updateLogs);
+    connect(logs,&QToolButton::clicked,this,[this,workspace,logs](bool on){
+        if(on && !workspace->look().sidebar){logs->setChecked(false);openScreen(Screen::Journal);}
+    });
 
     auto applyLook = [=,this](const QString &theme) {
         const auto look = Noctwade::forTheme(theme);
+        targetLink->setProperty("terminal",look.sidebar);
         shellIcon->setVisible(look.sidebar);
         logo->setVisible(!look.sidebar);
         mark->setText(look.title);
@@ -650,8 +760,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         const bool wasTerminal = controls->property("nwTerminal").toBool();
         ui->profilesTableView->setProperty("terminalStyle",look.sidebar);
         for (auto *button:centralWidget()->findChildren<QToolButton *>())
-            if (dynamic_cast<Noctwade::ActionButton *>(button)) button->setProperty("corner",qMin(look.radius,9));
+            if (dynamic_cast<Noctwade::ActionButton *>(button)) button->setProperty("corner",qMin(look.radius,10));
         workspace->setLook(look);
+        studioButton->setIcon(Noctwade::paletteMark(look.text));
+#ifdef Q_OS_WIN
+        commands->setVisible(look.sidebar);more->setVisible(look.sidebar);
+        rail->setFixedHeight(look.sidebar?52:60);
+#endif
         if (look.sidebar != wasTerminal) navConnect->setChecked(true);
         settingsButton->setVisible(!look.sidebar);
         logs->setVisible(!look.sidebar);
@@ -660,8 +775,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         const int edge = look.padding + 1;
         const int vertical = qMax(7,edge*2/3);
         servers->setContentsMargins(qMin(edge,18),vertical,qMin(edge,18),vertical);
-        workspace->serverWidthChanged(browser->width());
-        root->setContentsMargins(look.sidebar ? 0 : 10,look.sidebar ? 0 : 8,look.sidebar ? 0 : 10,look.sidebar ? 0 : 10);
+        workspace->serverWidthChanged(workspace->browser->width());
+        root->setContentsMargins(0,0,0,0);
+        root->setSpacing(look.sidebar ? 8 : 0);
+        row->setContentsMargins(look.sidebar ? 14 : 24,look.sidebar ? 7 : 11,8,look.sidebar ? 7 : 11);
         if (look.sidebar != wasTerminal) {
             if (look.sidebar) {
                 logs->setProperty("beforeTerminal", logs->isChecked());
@@ -760,6 +877,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(ui->tabWidget->tabBar(), &QWidget::customContextMenuRequested, this,
             [this](const QPoint& pos) { show_group_tab_menu(pos); });
     auto btnFilter = new Noctwade::ActionButton(this);
+    btnFilter->square(Noctwade::ActionButton::CompactSide);
     btnFilter->setObjectName("nwTableMode");
     btnFilter->setCursor(Qt::PointingHandCursor);
     btnFilter->setIcon(ThemedIcon(QStringLiteral("nwFilter")));
@@ -776,6 +894,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->profilesTableView->setEmptyAction(ui->menu_add_subscription);
     ui->profilesTableView->setProperty("nodeList",true);
     connect(btnFilter,&QToolButton::toggled,this,[this](bool full) {
+        Noctwade::PageTurn::from(ui->profilesTableView,{});
         ui->profilesTableView->setProperty("nodeList",!full);
         refresh_proxy_list_column_size();
     });
@@ -783,7 +902,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     connect(static_cast<ProfilesTableFilterHeader*>(ui->profilesTableView->horizontalHeader()), &ProfilesTableFilterHeader::closeRequested,
             btnFilter, [btnFilter] { btnFilter->setChecked(false); });
     profileFilterButton = btnFilter;
-    groupListButton = new QToolButton(this);
+    auto *folderButton=new Noctwade::ActionButton(this);
+    folderButton->square(Noctwade::ActionButton::CompactSide);
+    folderButton->setCursor(Qt::PointingHandCursor);
+    groupListButton=folderButton;
     groupListButton->setIcon(ThemedIcon(QStringLiteral("folders")));
     groupListButton->setContextMenuPolicy(Qt::PreventContextMenu);
     groupListButton->hide();
@@ -799,7 +921,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     groupsCorner->setContextMenuPolicy(Qt::PreventContextMenu);
     auto *groupsCornerLayout = new QHBoxLayout(groupsCorner);
     groupsCornerLayout->setContentsMargins(0, 0, 0, 0);
-    groupsCornerLayout->setSpacing(2);
+    groupsCornerLayout->setSpacing(4);
     groupsCornerLayout->addWidget(groupListButton);
     groupsCornerLayout->addWidget(btnFilter);
     ui->tabWidget->setCornerWidget(groupsCorner, Qt::TopRightCorner);
@@ -842,7 +964,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->actionTraffic_Stats->setVisible(!Configs::dataManager->settingsRepo->disable_traffic_aggregation);
     ui->menu_open_dashboard->setVisible(Configs::dataManager->settingsRepo->core_box_api_port > 0);
     connect(ui->actionTraffic_Stats, &QAction::triggered, this, [=, this]() {
-        USE_DIALOG(DialogTrafficStats)
+        openScreen(Screen::Traffic);
     });
     ui->actionAuto_Selector->setVisible(false);
     connect(ui->actionAuto_Selector, &QAction::triggered, this, [=,this]() {
@@ -909,6 +1031,51 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     profilesFilterModel = new ProfilesFilterProxyModel(this);
     profilesFilterModel->setSourceModel(profilesTableModel);
     ui->profilesTableView->setModel(profilesFilterModel);
+    const auto syncEmpty=[this,workspace,pages,browser,welcome,logs] {
+        const auto &repo=Configs::dataManager->groupsRepo;
+        const auto group=repo->CurrentGroup();
+        const bool idle=ui->toolButton_startstop->state()==StartStopButton::State::Disabled;
+        const bool empty=profilesTableModel->rowCount()==0 && idle;
+        const bool first=empty && !workspace->look().sidebar && !logs->isChecked() &&
+            repo->GetAllGroupIds().size()<=1 && (!group || (group->id==1 && group->url.isEmpty() &&
+            group->Profiles().isEmpty() && (group->name==QStringLiteral("Default") || group->name==QObject::tr("Default"))));
+        auto *editor=qobject_cast<DialogEditGroup*>(pages->currentWidget());
+        m_firstLaunch=first && !editor;
+        if (!editor && (empty || pages->currentWidget()->objectName()!="profileDetails")) pages->setCurrentWidget(first ? welcome : browser);
+        workspace->setEmpty(empty || (editor && idle));
+    };
+    m_openSubscription=[this,workspace,pages,syncEmpty,navServers](const QString &url) {
+        if (workspace->look().sidebar) navServers->click();
+        if (auto *current=qobject_cast<DialogEditGroup*>(pages->currentWidget())) {
+            current->focusSubscription(url);return;
+        }
+        auto ent=Configs::GroupsRepo::NewGroup();
+        auto *editor=new Noctwade::ReturningPage<DialogEditGroup>(nullptr,ent,pages,DialogEditGroup::Presentation::SubscriptionPage);
+        editor->saveSubscription=[ent]() -> QString {
+            if (const auto error=Engine::GroupService::AddInteractive(ent)) return error->message;
+            return {};
+        };
+        connect(editor,&QDialog::finished,pages,[pages,editor,syncEmpty](int) {
+            pages->removeWidget(editor);editor->deleteLater();syncEmpty();
+            Noctwade::PageTurn::raiseOver(pages);
+        });
+        Noctwade::PageTurn::from(pages->currentWidget());
+        pages->addWidget(editor);pages->setCurrentWidget(editor);syncEmpty();editor->focusSubscription(url);
+        Noctwade::PageTurn::raiseOver(pages);
+    };
+    connect(engineEvents,&Engine::EngineEvents::groupsChanged,pages,syncEmpty,Qt::QueuedConnection);
+    connect(ui->tabWidget,&QTabWidget::currentChanged,pages,syncEmpty,Qt::QueuedConnection);
+    connect(logs,&QToolButton::toggled,pages,syncEmpty);
+    connect(themeManager(),&ThemeManager::themeChanged,pages,[=] {
+        Noctwade::Onboarding::polish(welcome);
+        if(auto *editor=qobject_cast<DialogEditGroup*>(pages->currentWidget())) Noctwade::Onboarding::polish(editor);
+        syncEmpty();
+    });
+    connect(profilesTableModel,&QAbstractItemModel::modelReset,workspace,syncEmpty);
+    connect(profilesTableModel,&QAbstractItemModel::rowsInserted,workspace,syncEmpty);
+    connect(profilesTableModel,&QAbstractItemModel::rowsRemoved,workspace,syncEmpty);
+    connect(ui->toolButton_startstop,&StartStopButton::stateChanged,workspace,syncEmpty);
+    syncEmpty();
     connect(ui->profilesTableView->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] {
         refresh_startstop_button();
         refresh_action_states();

@@ -46,48 +46,80 @@ namespace {
     }
 }
 
-QStringList presets() { return {"Noctwade", "CRT Terminal", "Violet", "Paper", "Ember", "Arctic"}; }
+QString canonicalTheme(const QString &id) {
+    // "Terminal" was the pre-CRT default. The real terminal has its own persistent ID.
+    const auto key = id.toLower();
+    if (key == "terminal" || key == "luna" || key == "noctwade" || key == "nockwade") return "Original";
+    return id;
+}
 
-bool isPreset(const QString &id) { return id.compare("Terminal", Qt::CaseInsensitive) == 0 || presets().contains(id, Qt::CaseInsensitive); }
+QStringList presets() {
+    return {"Original", "Graphite", "Eclipse", "Signal", "Midnight", "CRT Terminal", "Paper", "Ember", "Arctic", "Violet"};
+}
+
+bool isPreset(const QString &id) { return presets().contains(canonicalTheme(id), Qt::CaseInsensitive); }
 
 Look preset(const QString &id) {
     Look s;
-    s.name = s.base = "Noctwade";
-    s.title = "NoctWadePC";
-    s.window = QColor("#101519"); s.surface = QColor("#090e12");
-    s.accent = QColor("#c4f979"); s.text = QColor("#eff4ee"); s.muted = QColor("#9aabb8");
-    if (id.compare("CRT Terminal", Qt::CaseInsensitive) == 0) {
-        s.name = s.base = "CRT Terminal";
+    const auto names = presets();
+    const auto key = canonicalTheme(id).toLower();
+    s.name = s.base = names.first();
+    for (const auto &name : names) if (name.toLower() == key) s.name = s.base = name;
+    s.title = "NoctWade PC";
+    s.simpleSwitches = true;
+    s.split = 39; s.radius = 9; s.padding = 20; s.clockSize = 51;
+    s.shape = Circle; s.buttonSize = 174;
+    s.window = QColor("#191918"); s.surface = QColor("#101314");
+    s.text = QColor("#f5f4ec"); s.accent = QColor("#d8ed98"); s.muted = QColor("#aeafa9");
+    if (key == "graphite") {
+        s.window = QColor("#191a1c"); s.surface = QColor("#101113");
+        s.accent = QColor("#e1e4eb"); s.muted = QColor("#abaeb6");
+        s.scene = Solid; s.shape = Machined; s.glow = false; s.buttonSize = 204;
+    } else if (key == "eclipse") {
+        s.window = QColor("#1b1918"); s.surface = QColor("#100f10");
+        s.accent = QColor("#f6c68c"); s.muted = QColor("#b9afa4");
+        s.scene = Solid; s.shape = Eclipse; s.buttonSize = 198;
+        s.effect = Stardust; s.intensity = 18;
+    } else if (key == "signal") {
+        s.window = QColor("#171b1b"); s.surface = QColor("#0f1415");
+        s.accent = QColor("#90e9d8"); s.muted = QColor("#acb8b5");
+        s.scene = Solid; s.shape = Capsule; s.buttonSize = 210;
+        s.glow = false; s.effect = Waves; s.intensity = 70; s.waveSpeed = 68;
+    } else if (key == "midnight") {
+        s.window = QColor("#1b1921"); s.surface = QColor("#100e19");
+        s.accent = QColor("#d2beff"); s.muted = QColor("#b4accb");
+        s.scene = Orbit; s.symbol = Shield; s.shape = Capsule; s.buttonSize = 204;
+        s.vignette = true; s.sceneOpacity = 84; s.buttonPosition = {50,73};
+        s.effect = Meteors; s.intensity = 30; s.glow = false;
+    } else if (key == "crt terminal") {
         s.title = "noctwade.exe";
-        s.window = QColor("#030805"); s.surface = QColor("#030805");
-        s.accent = QColor("#67f584"); s.text = QColor("#dbebe1"); s.muted = QColor("#9ab9a4");
+        s.window = QColor("#071009"); s.surface = QColor("#030805");
+        s.accent = QColor("#67f584"); s.text = QColor("#dbebe1"); s.muted = QColor("#91b49d");
         s.font = Mono; s.scene = Map; s.shape = Command; s.buttonSize = 182;
-        s.sidebar = true; s.padding = 20; s.buttonPosition = {50, 100};
+        s.sidebar = true; s.radius = 0; s.simpleSwitches = false; s.buttonPosition = {50, 100};
         s.dial = Matrix; s.symbol = Prompt; s.glow = false; s.clockSize = 36; s.infoWidth = 39;
-    } else if (id.compare("Violet", Qt::CaseInsensitive) == 0) {
-        s.name = s.base = "Violet"; s.caption = "ORBIT  /  01";
-        s.window = QColor("#1c182c"); s.surface = QColor("#110e21"); s.accent = QColor("#d4b7ff");
+    } else if (key == "violet") {
+        s.window = QColor("#201c2a"); s.surface = QColor("#110e21"); s.accent = QColor("#d4b7ff");
         s.text = QColor("#f5edff"); s.muted = QColor("#b9afce");
-        s.scene = Orbit; s.radius = 13; s.shape = Circle; s.outline = true;
-        s.buttonSize = 126; s.effect = Meteors; s.dial = OrbitDial; s.clockOverArt = true; s.clockSize = 34; s.vignette = true; s.focus = {77,50};
-    } else if (id.compare("Paper", Qt::CaseInsensitive) == 0) {
-        s.name = s.base = "Paper"; s.caption = "S U M I   /   01";
-        s.window = QColor("#e9dfcd"); s.surface = QColor("#fbf5ea"); s.accent = QColor("#af402c");
+        s.scene = Orbit; s.outline = true; s.sceneOpacity = 88;
+        s.buttonSize = 166; s.effect = Meteors; s.intensity = 36; s.dial = OrbitDial; s.clockSize = 42; s.vignette = true; s.focus = {77,50};
+    } else if (key == "paper") {
+        s.window = QColor("#f6f1e7"); s.surface = QColor("#fbf5ea"); s.accent = QColor("#b03e28");
         s.text = QColor("#203731"); s.muted = QColor("#54665e");
-        s.font = Serif; s.scene = Ink; s.shape = Sun; s.buttonSize = 156; s.buttonPosition = {74, 16}; s.dial = SerifDial;
-        s.radius = 5; s.glow = false; s.clockSize = 38; s.frameArt = true; s.focus = {71, 50};
-    } else if (id.compare("Ember", Qt::CaseInsensitive) == 0) {
-        s.name = s.base = "Ember"; s.caption = "AFTER HOURS";
-        s.window = QColor("#271421"); s.surface = QColor("#180f1e"); s.accent = QColor("#ffab73");
-        s.text = QColor("#fff0e2"); s.muted = QColor("#d4aabc");
-        s.scene = Dusk; s.shape = Capsule; s.buttonSize = 184; s.buttonPosition = {50, 86};
-        s.dial = Segments; s.font = Mono; s.radius = 8; s.symbol = Bolt; s.effect = Raster; s.intensity = 19; s.vignette = true;
-    } else if (id.compare("Arctic", Qt::CaseInsensitive) == 0) {
-        s.name = s.base = "Arctic"; s.caption = "POLAR STATION";
-        s.window = QColor("#122239"); s.surface = QColor("#091426"); s.accent = QColor("#8ceff6");
+        s.scene = Ink; s.shape = Sun; s.buttonSize = 156; s.buttonPosition = {73, 22}; s.dial = SerifDial;
+        s.glow = false; s.clockSize = 46; s.focus = {71, 50};
+    } else if (key == "ember") {
+        s.window = QColor("#21191f"); s.surface = QColor("#180f1e"); s.accent = QColor("#ffaf7a");
+        s.text = QColor("#fff0e2"); s.muted = QColor("#d2b8be");
+        s.scene = Dusk; s.shape = Capsule; s.buttonSize = 196; s.buttonPosition = {50, 78};
+        s.dial = Segments; s.clockSize = 42; s.symbol = Bolt; s.glow = false; s.effect = Raster; s.intensity = 14; s.vignette = true;
+    } else if (key == "arctic") {
+        s.window = QColor("#141e29"); s.surface = QColor("#091426"); s.accent = QColor("#97e6f4");
         s.text = QColor("#e3f5fd"); s.muted = QColor("#a1becf");
-        s.scene = Aurora; s.shape = Hexagon; s.radius = 6; s.outline = true; s.swap = true; s.split = 44;
-        s.dial = SplitFlap; s.effect = Snow; s.intensity = 44; s.clockOverArt = true; s.clockSize = 36; s.buttonPosition = {50, 68}; s.buttonSize = 130;
+        s.scene = Aurora; s.outline = true; s.glow = false;
+        s.effect = Snow; s.intensity = 26; s.buttonPosition = {50, 51}; s.buttonSize = 178;
+    } else {
+        s.scene = Lake; s.buttonPosition = {50,36};
     }
     return s;
 }
@@ -141,13 +173,14 @@ bool readLook(const QString &path, Look &look) {
     s.accent = color(o, "accent", s.accent); s.text = color(o, "text", s.text); s.muted = color(o, "muted", s.muted);
     s.radius = number(o, "radius", s.radius, 0, 16);
     s.font = number(o, "font", s.font, Sans, Serif);
-    s.scene = number(o, "scene", s.scene, Night, Aurora);
+    s.scene = number(o, "scene", s.scene, Night, Lake);
     s.fit = number(o, "fit", s.fit, Cover, Stretch);
     s.sceneOpacity = number(o, "sceneOpacity", s.sceneOpacity, 0, 100);
-    s.shape = number(o, "shape", s.shape, Square, Sun);
+    s.shape = number(o, "shape", s.shape, Square, Eclipse);
     s.zoom = number(o, "zoom", s.zoom, 100, 240);
     s.focus = {number(o, "focusX", s.focus.x(), 0, 100), number(o, "focusY", s.focus.y(), 0, 100)};
-    s.effect = number(o, "effect", s.effect, NoEffect, Meteors);
+    s.effect = number(o, "effect", s.effect, NoEffect, Waves);
+    s.waveSpeed = number(o, "waveSpeed", s.waveSpeed, 10, 200);
     s.intensity = number(o, "intensity", s.intensity, 0, 100);
     s.symbol = number(o, "symbol", s.shape == Command ? Prompt : Power, Power, Leaf);
     s.dial = number(o,"dial",Classic,Classic,Matrix);
@@ -166,6 +199,7 @@ bool readLook(const QString &path, Look &look) {
     // Older exported files always used a docked timer, even on presets with new defaults.
     s.clockOverArt = o.value("clockOverArt").toBool();
     s.modesAbove = o.value("modesAbove").toBool();
+    s.simpleSwitches = o.value("simpleSwitches").toBool(s.simpleSwitches);
     s.flipModes = o.value("flipModes").toBool();
     s.frameArt = o.value("frameArt").toBool();
     s.vignette = o.value("vignette").toBool();
@@ -204,7 +238,7 @@ bool readLook(const QString &path, Look &look) {
     return true;
 }
 
-bool writeLook(const QString &path, const Look &s) {
+static QJsonObject lookDocument(const Look &s) {
     QJsonObject o{
         {"format", "noctwade-theme"}, {"version", 1}, {"base", s.base}, {"name", s.name},
         {"title", s.title}, {"caption", s.caption}, {"servers", s.servers},
@@ -213,12 +247,13 @@ bool writeLook(const QString &path, const Look &s) {
         {"text", s.text.name()}, {"muted", s.muted.name()}, {"radius", s.radius}, {"font", s.font},
         {"scene", s.scene}, {"fit", s.fit}, {"sceneOpacity", s.sceneOpacity}, {"shape", s.shape},
         {"zoom", s.zoom}, {"focusX", s.focus.x()}, {"focusY", s.focus.y()},
-        {"effect", s.effect}, {"intensity", s.intensity}, {"symbol", s.symbol}, {"label", s.label}, {"glow", s.glow},
+        {"effect", s.effect}, {"waveSpeed", s.waveSpeed}, {"intensity", s.intensity}, {"symbol", s.symbol}, {"label", s.label}, {"glow", s.glow},
         {"buttonSize", s.buttonSize}, {"buttonX", s.buttonPosition.x()}, {"buttonY", s.buttonPosition.y()},
         {"split", s.split}, {"padding", s.padding}, {"outline", s.outline}, {"glyph", s.glyph},
         {"dial",s.dial}, {"clockSize",s.clockSize}, {"modeHeight",s.modeHeight}, {"logHeight",s.logHeight},
         {"navWidth",s.navWidth}, {"infoWidth",s.infoWidth}, {"clockX",s.clockPosition.x()}, {"clockY",s.clockPosition.y()},
         {"clockOverArt",s.clockOverArt}, {"modesAbove",s.modesAbove}, {"flipModes",s.flipModes},
+        {"simpleSwitches",s.simpleSwitches},
         {"frameArt",s.frameArt}, {"vignette",s.vignette},
         {"sidebar", s.sidebar}, {"swap", s.swap}, {"statusBelow", s.statusBelow}
     };
@@ -239,7 +274,15 @@ bool writeLook(const QString &path, const Look &s) {
         layers.append(item);
     }
     o["layers"] = layers;
-    const auto contents = QJsonDocument(o).toJson(QJsonDocument::Compact);
+    return o;
+}
+
+bool sameLook(const Look &a, const Look &b) {
+    return lookDocument(a) == lookDocument(b);
+}
+
+bool writeLook(const QString &path, const Look &s) {
+    const auto contents = QJsonDocument(lookDocument(s)).toJson(QJsonDocument::Compact);
     if (contents.size() > MaxDocumentBytes) return false;
     QSaveFile f(path);
     return f.open(QIODevice::WriteOnly) && f.write(contents) == contents.size() && f.commit();
@@ -254,8 +297,28 @@ QString activeLookPath() {
 Look forTheme(const QString &theme) {
     if (theme.compare("Custom", Qt::CaseInsensitive) != 0) return preset(theme);
     if (!loaded) {
-        customLook = preset("Noctwade");
-        readLook(activeLookPath(), customLook);
+        customLook = preset("Original");
+        // The studio used to persist even an untouched preset as Custom. Upgrade only
+        // exact snapshots in the active profile; never rewrite imported/saved themes.
+        if (readLook(activeLookPath(), customLook) && customLook.base == "Original" &&
+            (customLook.name == "Luna" || customLook.name == "Noctwade")) {
+            Look legacy;
+            legacy.name = customLook.name;
+            legacy.base = "Original";
+            legacy.text = QColor("#eff4ee");
+            if (legacy.name == "Luna") {
+                legacy.title = "NoctWade PC"; legacy.simpleSwitches = true;
+                legacy.split = 42; legacy.radius = 12; legacy.padding = 14; legacy.clockSize = 46;
+                legacy.shape = Circle; legacy.buttonSize = 176;
+                legacy.window = QColor("#111718"); legacy.surface = QColor("#0b1011");
+                legacy.accent = QColor("#cbf799"); legacy.muted = QColor("#98a7a5");
+            } else {
+                legacy.title = "NoctWadePC";
+                legacy.window = QColor("#101519"); legacy.surface = QColor("#090e12");
+                legacy.accent = QColor("#c4f979"); legacy.muted = QColor("#9aabb8");
+            }
+            if (lookDocument(customLook) == lookDocument(legacy)) customLook = preset("Original");
+        }
         loaded = true;
     }
     return customLook;

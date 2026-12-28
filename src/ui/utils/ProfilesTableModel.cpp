@@ -287,7 +287,9 @@ namespace {
         if (profile->outbound) {
             key.address = profile->outbound->server;
             key.effectiveAddress = Configs::EffectiveEndpointHost(profile);
-            key.name = profile->outbound->name;
+            // Subscription labels often use repeated spaces as visual padding.
+            // Normalize only the cached search key, never the saved profile.
+            key.name = profile->outbound->name.simplified();
             key.port = profile->outbound->server_port;
         }
         return key;

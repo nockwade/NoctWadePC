@@ -1,3 +1,4 @@
+#include <QTime>
 #include "include/ui/mainwindow.h"
 
 #include <QAction>
@@ -211,7 +212,7 @@ void MainWindow::refreshLogLevelChips() {
 void MainWindow::pushLogLine(QString &&text) {
     const auto info = Qv2ray::ui::InspectLogLine(text);
     ++m_logLevelCounts[static_cast<int>(info.level)];
-    LogLine line{std::move(text), info.level, info.gutter, true};
+    LogLine line{std::move(text), info.level, info.gutter, true, QTime::currentTime().toString("HH:mm:ss.zzz")};
     line.visible = logLineVisible(line);
     m_logLines.push_back(std::move(line));
 }
@@ -474,7 +475,12 @@ void MainWindow::on_masterLogBrowser_customContextMenuRequested(const QPoint &po
     menu->addSeparator();
 
     auto *action_clear = menu->addAction(tr("Clear"));
-    connect(action_clear, &QAction::triggered, this, [=,this] {
+    connect(action_clear, &QAction::triggered, this, &MainWindow::clearJournal);
+
+    menu->exec(ui->masterLogBrowser->viewport()->mapToGlobal(pos));
+}
+
+void MainWindow::clearJournal(){
         {
             // Otherwise a flush already in flight repaints what was just cleared.
             QMutexLocker pendingLocker(&logPendingMutex);
@@ -486,7 +492,4 @@ void MainWindow::on_masterLogBrowser_customContextMenuRequested(const QPoint &po
         qvLogDocument->clear();
         m_logFollow = true;
         updateLogStatus();
-    });
-
-    menu->exec(ui->masterLogBrowser->viewport()->mapToGlobal(pos));
 }

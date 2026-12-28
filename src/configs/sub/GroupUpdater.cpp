@@ -1014,6 +1014,7 @@ namespace Subscription {
     }
 
     void GroupUpdater::enqueueLocked(Job job) {
+        if(job.gid>=0) emit refreshActivityChanged(); // UI observes pending via a queued connection.
         queue.append(std::move(job));
         if (running) return;
         running = true;
@@ -1053,6 +1054,7 @@ namespace Subscription {
                 }
                 if (job.batch) --pendingBatch;
             }
+            if (job.gid>=0) emit refreshActivityChanged();
             for (const auto &done : waiting) guarded([&] { done(*job.outcome); });
         }
     }

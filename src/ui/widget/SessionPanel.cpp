@@ -9,6 +9,10 @@
 #include "include/ui/utils/MotionPrefs.h"
 
 namespace {
+    qreal dialExtent(const QRect &button,const QSize &size) {
+        const int room=qMin(qMin(button.top(),size.height()-button.bottom()-1),qMin(button.left(),size.width()-button.right()-1));
+        return qBound(0.,qreal(room)-2.,button.width()*.19);
+    }
     QColor tint(QColor c, int alpha) { c.setAlpha(alpha); return c; }
     QColor mix(const QColor &from, const QColor &to, qreal weight) {
         return QColor::fromRgbF(from.redF() + (to.redF()-from.redF())*weight,
@@ -61,10 +65,13 @@ SessionPanel::SessionPanel(QWidget *parent, QWidget *button) : QWidget(parent), 
     m_clock.start();
     m_tick.setInterval(40);
     connect(&m_tick, &QTimer::timeout, this, [this, lastSkyStep=qint64(-1)]() mutable {
-        if (!isVisible() || window()->isMinimized() || !MotionPrefs::enabled()) m_tick.stop();
+        if (!isVisible() || window()->isMinimized()) m_tick.stop();
         if (!isVisible() || window()->isMinimized()) return;
         if (!window()->isActiveWindow() && QApplication::activeModalWidget()) return;
-        if (m_look.scene==Noctwade::Night && m_look.effect==Noctwade::NoEffect) {
+        if (m_look.scene==Noctwade::Lake && m_look.effect==Noctwade::NoEffect && m_look.shape!=Noctwade::Machined) {
+            const int w=pictureSize().width()/7+3;
+            update(QRect(width()/2-w,height()/2,w*2,height()));
+        } else if (m_look.scene==Noctwade::Night && m_look.shape!=Noctwade::Machined && m_look.effect==Noctwade::NoEffect) {
             const auto moon=buttonRect();
             const int horizon=moon.center().y()+moon.height()*41/100;
             update(QRect(moon.center().x()-124,horizon-4,248,105));
@@ -78,6 +85,18 @@ SessionPanel::SessionPanel(QWidget *parent, QWidget *button) : QWidget(parent), 
     });
 }
 
+void SessionPanel::setPreviewPaused(bool pause) {
+    if (pause == (m_pausedAt >= 0)) return;
+    if (pause) {
+        m_pausedAt = m_clock.elapsed();
+        m_tick.stop();
+    } else {
+        m_pausedDuration += m_clock.elapsed() - m_pausedAt;
+        m_pausedAt = -1;
+    }
+    update();
+}
+
 void SessionPanel::setLook(const Noctwade::Look &look) {
     const bool sceneChanged = !m_look.surface.isValid() || look.scene != m_look.scene;
     const bool inkChanged = look.scene == Noctwade::Night && (sceneChanged || m_night.isNull() || look.accent != m_look.accent || look.surface != m_look.surface);
@@ -88,7 +107,7 @@ void SessionPanel::setLook(const Noctwade::Look &look) {
     m_look = look;
     if (inkChanged) rebuildNight();
     if (sceneChanged) {
-        static const QStringList images{"orbit", "ink", "dusk", "aurora"};
+        static const QStringList images{"orbit", "ink", "dusk", "aurora", "lake"};
         const int index = look.scene - Noctwade::Orbit;
         m_art = index >= 0 && index < images.size() ? QPixmap(":/noctwade/" + images.at(index) + ".jpg") : QPixmap();
     }
@@ -115,6 +134,16 @@ QRect SessionPanel::buttonRect() const {
     const auto area = artArea();
     int w = qMin(m_look.buttonSize, qMax(1, area.width()));
     if (Noctwade::buttonSize(m_look.shape, w).height() > area.height()) w = qMax(1, area.height());
+    if (m_look.scene==Noctwade::Lake && m_look.shape==Noctwade::Circle) {
+        if (m_button->property("landscapeOnly").toBool()) {
+            const int diameter=qRound(qMin(width()*.24,height()*.256))+10;
+            return place(QSize(diameter,diameter),QPoint(50,42));
+        }
+        // Clear the shoreline even in a short catalogue tile.
+        w=qMin(w,qRound(qMin(width()*.36,height()*.39)));
+    }
+    if (m_look.shape==Noctwade::Machined || m_look.shape==Noctwade::Eclipse)
+        w=qMin(w,qRound(qMin(width(),height())*.69));
     // Keep the sun proportionate on short or very wide landscape previews.
     if(m_look.scene==Noctwade::Ink && m_look.shape==Noctwade::Sun)
         w=qMin(w,qMax(1,qRound(qMin(height()*.395,width()*.30)*m_look.buttonSize/156.)));
@@ -162,6 +191,10 @@ bool SessionPanel::editable(int index) const {
 QSize SessionPanel::pictureSize() const {
     const QSize source=m_art.isNull() ? m_look.background.image.size() : m_art.size();
     if (source.isEmpty()) return size();
+    if (m_look.scene==Noctwade::Lake && m_look.fit==Noctwade::Cover) {
+        const int h=qMax(height(),qRound(width()*.55));
+        return QSize(qMax(width(),qRound(h*1.14)),h)*(m_look.zoom/100.);
+    }
     return (m_look.fit == Noctwade::Stretch ? size()
         : source.scaled(size(), m_look.fit == Noctwade::Cover ? Qt::KeepAspectRatioByExpanding : Qt::KeepAspectRatio)) * (m_look.zoom / 100.);
 }
@@ -205,16 +238,26 @@ void SessionPanel::paintScenery(QPainter &p) {
         p.translate(area.center().x() - 62*scale, area.center().y() - 32*scale);
         p.scale(scale, scale);
         for (const auto &dot : mapDots()) {
-            const int brightness = 116 + (dot.x()*53 + dot.y()*31) % 115;
+            const int brightness = 134 + (dot.x()*53 + dot.y()*31) % 87;
             p.fillRect(QRectF(dot.x(), dot.y(), .87, .87), tint(accent, brightness));
         }
-        p.fillRect(QRectF(54.9,19,3,3), accent);
+        // Keep the phosphor point aligned to the original map grid.
+        p.fillRect(QRectF(53.8,17.8,5.4,5.4), tint(accent,39));
+        p.fillRect(QRectF(55,19,3,3), accent);
     } else if (!m_art.isNull() || (m_look.scene == Noctwade::Image && !m_look.background.image.isNull())) {
         const auto &art = m_look.background.image;
         const QSize fit=pictureSize();
         const QRect target(QPoint((width()-fit.width())*m_look.focus.x()/100, (height()-fit.height())*m_look.focus.y()/100), fit);
         if (m_art.isNull()) p.drawImage(target, art);
-        else p.drawPixmap(target, m_art);
+        else {
+            p.drawPixmap(target, m_art);
+            QLinearGradient fade(0,0,0,height());
+            fade.setColorAt(0,m_look.surface);
+            fade.setColorAt(.15,tint(m_look.surface,0));
+            fade.setColorAt(.81,tint(m_look.surface,0));
+            fade.setColorAt(1,m_look.surface);
+            p.fillRect(rect(),fade);
+        }
     }
     p.restore();
     if (m_look.vignette) {
@@ -223,7 +266,34 @@ void SessionPanel::paintScenery(QPainter &p) {
         edge.setColorAt(1,tint(m_look.surface,170));
         p.fillRect(rect(),edge);
     }
-    if (m_look.glow) {
+    if (m_look.shape==Noctwade::Machined) {
+        p.save();
+        p.translate(QRectF(button).center());
+        const qreal radius=button.width()*.5;
+        const qreal extent=dialExtent(button,size());
+        if (extent>7) {
+            p.setPen(QPen(tint(accent,45),.8));
+            p.drawEllipse(QPointF(),radius+extent*.35,radius+extent*.35);
+            for(int i=0;i<60;++i) {
+                p.setPen(QPen(tint(accent,i%5 ? 74 : 193),i%5 ? .85 : 1.4));
+                p.drawLine(QPointF(0,-radius-extent*(i%5 ? .79 : .55)),QPointF(0,-radius-extent));
+                p.rotate(6);
+            }
+        }
+        p.restore();
+    }
+    if (m_look.glow && m_look.shape==Noctwade::Eclipse) {
+        const qreal r=button.width()*.5-2;
+        QRadialGradient corona(QRectF(button).center(),r*1.6);
+        corona.setColorAt(0,tint(accent,0));
+        corona.setColorAt(.60,tint(accent,0));
+        corona.setColorAt(.625,tint(accent,178));
+        corona.setColorAt(.644,tint(accent,87));
+        corona.setColorAt(.70,tint(accent,37));
+        corona.setColorAt(.82,tint(accent,12));
+        corona.setColorAt(1,tint(accent,0));
+        p.fillRect(rect(),corona);
+    } else if (m_look.glow) {
         const auto r = qMax(button.width(),button.height())*.86;
         QRadialGradient halo(button.center(), r);
         halo.setColorAt(0, tint(accent,90)); halo.setColorAt(.56, tint(accent,45)); halo.setColorAt(1, tint(accent,0));
@@ -239,6 +309,24 @@ void SessionPanel::paintScenery(QPainter &p) {
 void SessionPanel::paintEffect(QPainter &p, qreal seconds) {
     using namespace Noctwade;
     const auto accent = m_look.accent;
+    if (m_look.scene == Lake && m_look.fit==Cover && m_look.zoom==100 && m_look.focus==QPoint(50,50)) {
+        // Reflection belongs to the photograph, not to the draggable button.
+        const auto size=pictureSize();
+        const qreal shore=height()*.5+size.height()*.11;
+        p.save();
+        p.setOpacity(m_look.sceneOpacity*.01);
+        p.setPen(Qt::NoPen);
+        for (int i=0;i<83;++i) {
+            const qreal depth=((i*43)%83)/83.;
+            const qreal phase=i*2.7+seconds*(1.1+.08*(i%9));
+            const qreal dx=(((i*97)%113)/113.-.5)*.19 + .009*std::sin(phase);
+            const qreal alpha=(1.-depth)*(.5+.5*std::cos(phase));
+            p.setBrush(tint(accent,qRound(99*alpha)));
+            p.drawEllipse(QPointF(width()*.5+size.width()*dx,shore+depth*size.height()*.23),
+                          size.width()*(.003+.013*alpha),.62);
+        }
+        p.restore();
+    }
     if (m_look.scene == Night) {
         const auto button = buttonRect();
         const int horizon = button.center().y()+button.height()*41/100;
@@ -268,6 +356,36 @@ void SessionPanel::paintEffect(QPainter &p, qreal seconds) {
     }
     if (m_look.effect == NoEffect) return;
     p.setOpacity(m_look.intensity/100.);
+    if (m_look.effect == Waves) {
+        // Hermite spans share position and slope at every join, even in a wide window.
+        const qreal time=seconds*m_look.waveSpeed/100.;
+        const qreal center=QRectF(buttonRect()).center().y();
+        const qreal amplitude=qMin(height()*.26,width()*.16);
+        constexpr int spans=12;
+        const qreal dx=width()/qreal(spans);
+        p.setBrush(Qt::NoBrush);
+        for (int i=0;i<32;++i) {
+            const qreal phase=i/31.-.5;
+            const qreal offset=phase*.83+.16*std::sin(time*.53);
+            p.setPen(QPen(tint(accent,104+qRound(60*std::abs(phase))),.9,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            QPainterPath ribbon;
+            QPointF previous;
+            for(int j=0;j<=spans;++j) {
+                const qreal u=j/qreal(spans);
+                const qreal a=u*8.4-time*.83+offset;
+                const qreal b=u*5.2+time*.49;
+                const qreal y=center+amplitude*(.31*std::sin(b)+phase*1.6*std::sin(a));
+                const qreal tangent=amplitude*(.31*5.2*std::cos(b)+phase*1.6*8.4*std::cos(a))/(3*spans);
+                const QPointF point(j*dx,y),handle(dx/3,tangent);
+                if(j==0)ribbon.moveTo(point);
+                else ribbon.cubicTo(previous,point-handle,point);
+                previous=point+handle;
+            }
+            p.drawPath(ribbon);
+        }
+        p.setOpacity(1);
+        return;
+    }
     if (m_look.effect == Meteors && seconds>0) {
         // Stagger the streaks so a new one appears roughly every two seconds.
         for (int i=0;i<5;++i) {
@@ -298,7 +416,7 @@ void SessionPanel::paintEffect(QPainter &p, qreal seconds) {
             const auto y = std::fmod((i*797+23)%1009 / 1009. * height()+travel, height()+16.)-8;
             const auto x = (i*179+131)%997 / 997. * width() + (rain ? -y*.27 : 6*std::sin(phase));
             const QPointF pt(x<0 ? x+width() : x, y);
-            const qreal size = .6+.28*(i%5);
+            const qreal size = rain ? .6+.28*(i%5) : .42+.16*(i%5);
             const auto color = tint((m_look.effect == Stardust || m_look.effect == Meteors) ? accent : QColor(Qt::white), 137+int(103*std::cos(phase)));
             if (rain) { p.setPen(color); p.drawLine(pt,pt+QPointF(-2.7*size,10*size)); }
             else { p.setPen(Qt::NoPen); p.setBrush(color); p.drawEllipse(pt,size,size); }
@@ -344,10 +462,16 @@ void SessionPanel::paintEvent(QPaintEvent *) {
         ink.setRenderHint(QPainter::SmoothPixmapTransform);
         paintScenery(ink);
     }
-    const bool motion = MotionPrefs::enabled() && !window()->isMinimized() && (m_look.scene==Noctwade::Night ||
+    const auto origin=m_button->property("sessionOrigin");
+    const bool timing=m_look.shape==Noctwade::Machined && origin.isValid();
+    const bool motion = MotionPrefs::enabled() && !window()->isMinimized() && (timing || m_look.scene==Noctwade::Night ||
+        (m_look.scene==Noctwade::Lake && m_look.fit==Noctwade::Cover && m_look.zoom==100 && m_look.focus==QPoint(50,50)) ||
         (m_look.effect != Noctwade::NoEffect && m_look.effect != Noctwade::Raster && m_look.intensity));
-    if (motion && isVisible() && !m_tick.isActive()) m_tick.start();
-    if (!motion) m_tick.stop();
+    if (m_pausedAt < 0 && isVisible() && !window()->isMinimized() && (motion || timing)) {
+        const int interval=!motion ? 1000 : m_look.effect==Noctwade::Waves ? 16 : 40;
+        if (m_tick.interval()!=interval) m_tick.setInterval(interval);
+        if (!m_tick.isActive()) m_tick.start();
+    } else m_tick.stop();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
@@ -357,7 +481,28 @@ void SessionPanel::paintEvent(QPaintEvent *) {
         p.setClipPath(frame);
     }
     p.drawPixmap(0,0,m_backdrop);
-    paintEffect(p,motion ? m_clock.elapsed()/1000. : 0.);
+    const qint64 paused = m_pausedDuration + (m_pausedAt < 0 ? 0 : m_clock.elapsed() - m_pausedAt);
+    paintEffect(p,motion ? (m_clock.elapsed()-paused)/1000. : 0.);
+    if (timing) {
+        const auto button=buttonRect();
+        const auto extent=dialExtent(button,size());
+        const auto radius=button.width()*.5;
+        const auto track=radius+extent*.35;
+        QElapsedTimer now;now.start();
+        const auto ms=qMax<qint64>(0,now.msecsSinceReference()-origin.toLongLong()-paused);
+        const qreal degrees=(motion ? ms%60000*.006 : (ms/1000)%60*6.);
+        p.save();
+        p.translate(QRectF(button).center());
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(tint(m_look.accent,184),1.6,Qt::SolidLine,Qt::RoundCap));
+        p.drawArc(QRectF(-track,-track,track*2,track*2),90*16,-qRound(degrees*16));
+        p.rotate(degrees);
+        p.setPen(QPen(m_look.accent,2.4,Qt::SolidLine,Qt::RoundCap));
+        p.drawLine(QPointF(0,-track),QPointF(0,-radius-extent));
+        p.setBrush(m_look.accent);p.setPen(Qt::NoPen);
+        p.drawEllipse(QPointF(0,-track),3.,3.);
+        p.restore();
+    }
     paintImages(p);
     if (m_look.frameArt) {
         p.setBrush(Qt::NoBrush);
@@ -374,7 +519,7 @@ void SessionPanel::paintEvent(QPaintEvent *) {
         const auto area = (m_selection == -1 ? buttonRect() : layerRect(m_selection)).adjusted(-3,-3,3,3);
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(tint(m_look.accent,150),1,Qt::DashLine));
-        if(m_selection==-1 && (m_look.shape==Noctwade::Sun || m_look.shape==Noctwade::Circle)) p.drawEllipse(area);
+        if(m_selection==-1 && (m_look.shape==Noctwade::Sun || m_look.shape==Noctwade::Circle || m_look.shape==Noctwade::Machined || m_look.shape==Noctwade::Eclipse)) p.drawEllipse(area);
         else p.drawRect(area);
         for (const auto corner : {area.topLeft(), area.topRight(), area.bottomLeft(), area.bottomRight()}) {
             p.fillRect(QRect(corner-QPoint(3,3), QSize(7,7)), QColor("#ffffff"));

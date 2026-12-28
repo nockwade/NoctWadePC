@@ -8880,10 +8880,13 @@ Close without saving?</source>
 </context>
 <context>
     <name>MainWindow</name>
-    <message><source>Send HWID to subscription providers?</source><translation>Отправлять HWID поставщикам подписок?</translation></message>
-    <message><source>Some providers bind subscriptions to a device. If enabled, subscription requests include your device ID (HWID), OS, OS version and model.</source><translation>Некоторые поставщики привязывают подписку к устройству. Если включить эту опцию, при загрузке подписок им будут передаваться идентификатор устройства (HWID), ОС, её версия и модель устройства.</translation></message>
-    <message><source>Off by default. Change it in Settings → Subscriptions or for individual subscriptions.</source><translation>По умолчанию выключено. Выбор можно изменить в настройках подписок или для отдельной подписки.</translation></message>
-    <message><source>Keep disabled</source><translation>Оставить выключенным</translation></message>
+    <message><source>Subscription privacy</source><translation>Конфиденциальность подписок</translation></message>
+    <message><source>Share your device ID?</source><translation>Передавать HWID?</translation></message>
+    <message><source>Some providers use HWID to link a subscription to one device.</source><translation>Некоторые провайдеры привязывают подписку к одному устройству по его идентификатору.</translation></message>
+    <message><source>If enabled, providers receive:</source><translation>Если разрешить, провайдер получит:</translation></message>
+    <message><source>Device ID (HWID), device model, operating system and its version.</source><translation>Идентификатор устройства (HWID), модель, операционную систему и её версию.</translation></message>
+    <message><source>Off by default. Change it in Settings → Subscriptions or for individual subscriptions.</source><translation>По умолчанию отправка выключена. Позже её можно включить для отдельной подписки или для всех в разделе «Настройки → Подписки».</translation></message>
+    <message><source>Do not send</source><translation>Не отправлять</translation></message>
     <message><source>Enable HWID</source><translation>Включить HWID</translation></message>
     <message>
         <source>Connection</source>
@@ -13952,11 +13955,11 @@ Remove that endpoint from this routing profile as well?</source>
     </message>
     <message>
         <source>Turn off</source>
-        <translation>Выключить</translation>
+        <translation>Отключить</translation>
     </message>
     <message>
         <source>Turn on</source>
-        <translation>Включить</translation>
+        <translation>Подключить</translation>
     </message>
 </context>
 <context>
@@ -18992,7 +18995,7 @@ Remove that endpoint from this routing profile as well?</source>
     <name>ProfilesTableView</name>
     <message>
         <source>Or paste a profile link with Ctrl+V</source>
-        <translation>Вставьте ссылку на профиль через Ctrl+V</translation>
+        <translation>Вставьте ссылку через Ctrl+V</translation>
     </message>
     <message>
         <source>Add a subscription or paste a profile link with Ctrl+V.</source>
@@ -19008,11 +19011,29 @@ Remove that endpoint from this routing profile as well?</source>
     </message>
     <message>
         <source>This group is empty</source>
-        <translation>Здесь пока нет серверов</translation>
+        <translation>Нет серверов</translation>
     </message>
 </context>
 <context>
     <name>ThemeStudio</name>
+    <message><source>All themes</source><translation>Все темы</translation></message>
+    <message><source>Collections</source><translation>Коллекции</translation></message>
+    <message><source>Recent</source><translation>Недавние</translation></message>
+    <message><source>Favorites</source><translation>Избранное</translation></message>
+    <message><source>Imported</source><translation>Импортированные</translation></message>
+    <message><source>Find theme</source><translation>Найти тему</translation></message>
+    <message><source>Customize</source><translation>Настроить</translation></message>
+    <message><source>Catalog</source><translation>Каталог</translation></message>
+    <message><source>No themes here</source><translation>Здесь пока нет тем</translation></message>
+    <message><source>Imported theme</source><translation>Импортированная тема</translation></message>
+    <message><source>Added to Imported</source><translation>Добавлено в «Импортированные»</translation></message>
+    <message><source>Minimal switches</source><translation>Минималистичные переключатели</translation></message>
+    <message><source>Signal waves</source><translation>Волны сигнала</translation></message>
+    <message><source>Wave speed</source><translation>Скорость волн</translation></message>
+    <message><source>Machined dial</source><translation>Металлический циферблат</translation></message>
+    <message><source>Eclipse</source><translation>Затмение</translation></message>
+    <message><source>Essentials</source><translation>Основные</translation></message>
+    <message><source>Classics</source><translation>Классика</translation></message>
     <message>
         <source>Edit window</source>
         <translation>Править окно</translation>
@@ -19216,6 +19237,10 @@ Remove that endpoint from this routing profile as well?</source>
     <message>
         <source>Sunset city</source>
         <translation>Город на закате</translation>
+    </message>
+    <message>
+        <source>Moonlit lake</source>
+        <translation>Лунное озеро</translation>
     </message>
     <message>
         <source>Northern lights</source>
@@ -19748,6 +19773,57 @@ Remove that endpoint from this routing profile as well?</source>
     <message>
         <source>Double-click to reset</source>
         <translation>Двойной щелчок — сброс размера</translation>
+    </message>
+</context>
+<context>
+    <name>SubscriptionPage</name>
+    <message>
+        <source>No servers</source>
+        <translation>Нет серверов</translation>
+    </message>
+    <message>
+        <source>Paste a link with</source>
+        <translation>Вставьте ссылку через</translation>
+    </message>
+    <message>
+        <source>Add subscription</source>
+        <translation>Добавить подписку</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>New subscription</source>
+        <translation>Новая подписка</translation>
+    </message>
+    <message>
+        <source>Copy the link from your provider's account page and paste it here.</source>
+        <translation>Скопируйте ссылку в личном кабинете вашего провайдера и вставьте её сюда.</translation>
+    </message>
+    <message>
+        <source>Subscription link</source>
+        <translation>Ссылка на подписку</translation>
+    </message>
+    <message>
+        <source>Paste from clipboard</source>
+        <translation>Вставить из буфера обмена</translation>
+    </message>
+    <message>
+        <source>Name (optional)</source>
+        <translation>Название (необязательно)</translation>
+    </message>
+    <message>
+        <source>Provider name</source>
+        <translation>Название провайдера</translation>
+    </message>
+    <message>
+        <source>Additional settings</source>
+        <translation>Дополнительные параметры</translation>
+    </message>
+    <message>
+        <source>The link is stored only on this device.</source>
+        <translation>Ссылка хранится только на этом устройстве.</translation>
     </message>
 </context>
 </TS>

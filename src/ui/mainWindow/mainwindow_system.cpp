@@ -59,24 +59,11 @@
 #include "include/sys/windows/WinVersion.h"
 #endif
 
-void MainWindow::on_menu_basic_settings_triggered() {
-    USE_DIALOG(DialogBasicSettings)
-}
+#include "Screens.inc"
 
-void MainWindow::on_menu_manage_groups_triggered() {
-    USE_DIALOG(DialogManageGroups)
-}
-
-void MainWindow::on_menu_routing_settings_triggered() {
-    if (dialog_is_using) return;
-    setDialogInUse(true);
-    auto dialog = new DialogManageRoutes(this);
-    connect(dialog, &QDialog::finished, this, [=,this] {
-        dialog->deleteLater();
-        setDialogInUse(false);
-    });
-    dialog->show();
-}
+void MainWindow::on_menu_basic_settings_triggered() { openScreen(Screen::Settings); }
+void MainWindow::on_menu_manage_groups_triggered() { openScreen(Screen::Groups); }
+void MainWindow::on_menu_routing_settings_triggered() { openScreen(Screen::Routes); }
 
 void MainWindow::openRouteProfileEditor(int routeId) {
     // Also keeps the routing dialog from saving its stale copy over this edit.
@@ -338,11 +325,14 @@ void MainWindow::OpenDashboard() {
 
 void MainWindow::CheckUpdate() {
     const QString title=QStringLiteral("Обновления NoctWadePC");
+    auto report=[this,title](const QString &message){
+        if(auto *status=findChild<QLabel*>("releaseStatus"); status && status->isVisible()) status->setText(message);
+        else QMessageBox::information(this,title,message);
+    };
     const auto root=QCoreApplication::applicationDirPath();
     const auto helper=root+"/NoctWadePCUpdate.exe";
-    QFile channel(root+"/updates.txt");
-    if (!channel.open(QIODevice::ReadOnly) || channel.readAll().trimmed().isEmpty()) {
-        QMessageBox::information(this,title,QStringLiteral("Версия %1\n\nКанал пока не подключён. После публикации укажите владельца и репозиторий в updates.txt рядом с NoctWadePC.exe в формате OWNER/REPO. Используйте только доверенный источник.").arg(NKR_VERSION));
+    if (!QFile::exists(helper)) {
+        QMessageBox::warning(this,title,QStringLiteral("Не найден NoctWadePCUpdate.exe. Распакуйте клиент целиком и повторите проверку."));
         return;
     }
     auto *action=ui->actionCheck_For_Update;
@@ -354,6 +344,7 @@ void MainWindow::CheckUpdate() {
         bar.setWindowTitle(title);
         bar.setWindowModality(Qt::WindowModal);
         bar.setAutoClose(false);
+        bar.setAutoReset(false);
         bar.setMinimumDuration(0);
         QProcess job;
         QJsonObject response;
@@ -370,16 +361,16 @@ void MainWindow::CheckUpdate() {
         job.setWorkingDirectory(root);
         job.start(helper,args);
         if(bar.exec()!=QDialog::Accepted){job.kill();job.waitForFinished();return {};}
-        if(response.isEmpty() || response.contains("error") || job.exitCode()!=0){
-            QMessageBox::warning(this,title,response["error"].toString(QStringLiteral("Проверьте наличие NoctWadePCUpdate.exe и доступ к сети.")));
+        if(response.isEmpty() || response.contains("error") || job.exitStatus()!=QProcess::NormalExit || job.exitCode()!=0){
+            report(response["error"].toString(QStringLiteral("Проверьте наличие NoctWadePCUpdate.exe и доступ к сети.")));
             return {};
         }
         return response;
     };
-    auto info=run({"check",NKR_VERSION},QStringLiteral("Проверяем GitHub Releases…"));
+    auto info=run({"check",NKR_VERSION},QStringLiteral("Проверяем релизы nockwade/NoctWadePC на GitHub…"));
     if(info.isEmpty()) return;
     if(!info["newer"].toBool()) {
-        QMessageBox::information(this,title,QStringLiteral("Установлена актуальная версия: %1").arg(NKR_VERSION));return;
+        report(QStringLiteral("Новых версий нет.\n\nУстановлено: %1\nПоследний релиз: %2\nGitHub: %3").arg(NKR_VERSION,info["tag"].toString(),info["repo"].toString()));return;
     }
     auto busy=[&]{
         auto other=Sys::HostPresence::OtherHeadless();

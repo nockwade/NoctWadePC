@@ -68,7 +68,7 @@ namespace Configs {
         int h2_max_concurrent_streams = 0;
         int quic_initial_packet_size = 0;
         bool quic_disable_path_mtu_discovery = false;
-        QString theme = "Noctwade";
+        QString theme = "Original";
         int language = 0;
         QString font = "";
         int font_size = 0;

@@ -7,10 +7,10 @@
 #include <QList>
 
 namespace Noctwade {
-    enum Scene { Night, Solid, Grid, Map, Scanlines, Image, Orbit, Ink, Dusk, Aurora };
-    enum Shape { Square, Soft, Circle, Command, Moon, Capsule, Hexagon, Sun };
+    enum Scene { Night, Solid, Grid, Map, Scanlines, Image, Orbit, Ink, Dusk, Aurora, Lake };
+    enum Shape { Square, Soft, Circle, Command, Moon, Capsule, Hexagon, Sun, Machined, Eclipse };
     enum Fit { Cover, Contain, Stretch };
-    enum Effect { NoEffect, Stardust, Snow, Rain, Raster, Meteors };
+    enum Effect { NoEffect, Stardust, Snow, Rain, Raster, Meteors, Waves };
     enum Symbol { Power, Play, Bolt, Prompt, Shield, Crescent, Spark, Heart, Signal, Rocket, Compass, Leaf };
     enum Dial { Classic, Segments, OrbitDial, SplitFlap, SerifDial, Matrix };
     enum Font { Sans, Mono, Serif };
@@ -41,7 +41,7 @@ namespace Noctwade {
         int radius = 0;
         int font = Sans;
         int scene = Night, fit = Cover, sceneOpacity = 100;
-        int zoom = 100, effect = NoEffect, intensity = 60;
+        int zoom = 100, effect = NoEffect, intensity = 60, waveSpeed = 100;
         QPoint focus{50, 50};
         int shape = Moon, buttonSize = 150, symbol = Power;
         bool label = true, glow = true;
@@ -51,6 +51,7 @@ namespace Noctwade {
         int clockSize = 42, modeHeight = 66, logHeight = 174, navWidth = 196, infoWidth = 40;
         QPoint clockPosition{50, 4};
         bool clockOverArt = false, modesAbove = false, flipModes = false;
+        bool simpleSwitches = false;
         bool frameArt = false, vignette = false;
         bool outline = false, glyph = true, sidebar = false, swap = false, statusBelow = false;
         Art background;
@@ -67,6 +68,7 @@ namespace Noctwade {
     inline constexpr int MinLog = 112, MaxLog = 400;
     inline constexpr int MinInfo = 30, MaxInfo = 60;
     inline constexpr int MaxImageBytes = 2 * 1024 * 1024;
+    QString canonicalTheme(const QString &id);
     QStringList presets();
     bool isPreset(const QString &id);
     Look preset(const QString &id);
@@ -74,6 +76,7 @@ namespace Noctwade {
     bool readArt(const QByteArray &bytes, Art &art);
     bool readArtFile(const QString &path, Art &art);
     bool readLook(const QString &path, Look &look);
+    bool sameLook(const Look &a, const Look &b);
     bool writeLook(const QString &path, const Look &look);
     QString activeLookPath();
     Look forTheme(const QString &theme);

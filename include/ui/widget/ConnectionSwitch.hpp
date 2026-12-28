@@ -1,4 +1,5 @@
 #pragma once
+#include "include/ui/utils/MotionTrack.hpp"
 
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -24,21 +25,14 @@ public:
             update();
         });
         connect(this, &QCheckBox::toggled, this, [this](bool on) {
-            m_slide.stop();
-            if (!isVisible() || !MotionPrefs::enabled()) {
-                m_position = on ? 1 : 0;
-                update();
-                return;
-            }
-            m_slide.setStartValue(m_position);
-            m_slide.setEndValue(on ? 1. : 0.);
-            m_slide.start();
+            Noctwade::retarget(m_slide,m_position,on?1.:0.,180,this);
         });
     }
     void setScene(const QString &resource) {
         m_ink.load(resource);
         update();
     }
+    void setMinimal(bool simple) { m_minimal = simple; update(); }
     void setCompact(bool compact) { m_compact = compact; updateGeometry(); update(); }
     void setCornerRadius(int radius) { m_radius = radius; update(); }
     QSize sizeHint() const override { return {240, m_compact ? 38 : qMax(66, fontMetrics().height() + 46)}; }
@@ -66,13 +60,31 @@ protected:
         if (!isEnabled()) p.setOpacity(.48);
         QPainterPath frame;
         frame.addRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5), m_radius, m_radius);
-        p.fillPath(frame, fill);
+        if (m_compact || !m_minimal || focus || hover>0 || isDown()) p.fillPath(frame, fill);
         if (m_compact) {
             p.setPen(QPen(focus || hover ? accent : edge));
             p.drawPath(frame);
             p.setPen(mix(primary,accent,t));
             const QString textLine = (isChecked() ? QStringLiteral("[x]  ") : QStringLiteral("[ ]  ")) + text();
             p.drawText(rect().adjusted(10,0,-10,0),Qt::AlignVCenter|Qt::AlignLeft, fontMetrics().elidedText(textLine,Qt::ElideRight,width()-20));
+            return;
+        }
+        if (m_minimal) {
+            if (focus || hover) {
+                p.setPen(QPen(edge,focus ? 2 : 1));
+                p.drawPath(frame);
+            }
+            const QRectF track(rtl ? 14 : width()-56, height()*.5-11, 42, 22);
+            p.setPen(Qt::NoPen);
+            p.setBrush(mix(mix(fill,muted,.4),accent,t));
+            p.drawRoundedRect(track,11,11);
+            p.setBrush(mix(primary,base,t));
+            p.drawEllipse(track.center()+QPointF((rtl ? -1 : 1)*(20*t-10),0),8.,8.);
+            auto heading=font();
+            heading.setWeight(QFont::Medium); heading.setPixelSize(14);
+            p.setFont(heading); p.setPen(primary);
+            const auto title=rect().adjusted(rtl ? 64 : 15,0,rtl ? -15 : -64,0);
+            p.drawText(title,Qt::AlignVCenter|Qt::AlignLeading,p.fontMetrics().elidedText(text(),Qt::ElideRight,title.width()));
             return;
         }
         p.save();
@@ -136,16 +148,13 @@ private:
                                 a.blueF() + (b.blueF()-a.blueF())*t);
     }
     void lift(qreal end) {
-        m_lift.stop();
-        if(!MotionPrefs::enabled()) {m_hover=end;update();return;}
-        m_lift.setDuration(end?185:255);
-        m_lift.setStartValue(m_hover);m_lift.setEndValue(end);m_lift.start();
+        Noctwade::retarget(m_lift,m_hover,end,end?120:165,this);
     }
     QVariantAnimation m_lift;
     qreal m_hover=0;
     QPixmap m_ink;
     QVariantAnimation m_slide;
     int m_radius = 0;
-    bool m_compact = false;
+    bool m_compact = false, m_minimal = false;
     qreal m_position = 0;
 };

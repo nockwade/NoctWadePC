@@ -18,7 +18,7 @@ public:
     std::function<void(int from, int target, bool below)> rowDropped;
 
     std::function<void(int)> testLatency, toggleFavorite;
-    bool isChipPaint(const QPainter *p,int left) const { return m_dirtyLeft>=left && p->device()==viewport(); }
+    bool isChipPaint(const QPainter *p,const QRect &box) const { return m_dirtyLeft>=box.left() && m_dirtyRight<=box.right() && p->device()==viewport(); }
     bool pressingLatency(int profileId) const { return m_pressedLatencyId==profileId; }
     void updatePinnedIndicator();
     void setEmptyAction(QAction *action);
@@ -44,7 +44,7 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
-    int m_dirtyLeft = 0;
+    int m_dirtyLeft = 0, m_dirtyRight = 0;
     int m_pressedStar = -1;
     int m_pressedLatencyId = -1;
     class QToolButton *m_emptyAction = nullptr;

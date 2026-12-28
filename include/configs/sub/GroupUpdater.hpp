@@ -145,6 +145,7 @@ namespace Subscription {
 
     signals:
         void asyncUpdateCallback(int gid);
+        void refreshActivityChanged();
 
     private:
         struct Job {

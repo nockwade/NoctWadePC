@@ -52,6 +52,9 @@ public:
     qreal press() const { return m_press; }
     void setPress(qreal v) { m_press = v; update(); }
 
+signals:
+    void stateChanged();
+
 protected:
     bool hitButton(const QPoint &pos) const override;
     void paintEvent(QPaintEvent *) override;
@@ -90,6 +93,7 @@ private:
     qreal m_hover = 0;
     bool m_shown = false;
     int m_shape = Noctwade::Square;
+    bool m_lunar = false;
     bool m_outline = false, m_glyph = true, m_label = true;
     int m_symbol = Noctwade::Power;
     int m_side = 144;

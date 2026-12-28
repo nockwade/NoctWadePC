@@ -301,6 +301,8 @@ private:
     QToolButton *groupListButton = nullptr;
     QAbstractButton *m_serverTab = nullptr;
     QLineEdit *m_nodeSearch = nullptr;
+    std::function<void(const QString &)> m_openSubscription;
+    bool m_firstLaunch = false;
     QLabel *m_targetNode = nullptr;
     QLabel *m_sessionTime = nullptr;
     QLabel *m_sessionState = nullptr;
@@ -373,6 +375,7 @@ private:
         Qv2ray::ui::LogLevel level{};
         int gutter = 0;
         bool visible = true;
+        QString received;
     };
     std::deque<LogLine> m_logLines;
     std::deque<QString> m_logHeld;
@@ -394,6 +397,7 @@ private:
     // UI thread only.
     void flush_log_batch();
 
+    void clearJournal();
     void setupLogView();
 
     void setupThemedIcons();
@@ -600,6 +604,10 @@ private:
     QHash<int, QString> m_scannerNames;
     bool m_scannerPanelShown = false;
 
+    enum class Screen { Settings, Routes, Traffic, Journal, Updates, Groups };
+    void openScreen(Screen page, int category = 0);
+    // Embedded editors are mutually exclusive. Release their edit locks before opening the next one.
+    std::function<void(std::function<void()>)> m_leaveEditor;
     void CheckUpdate();
 
     void OpenDashboard();

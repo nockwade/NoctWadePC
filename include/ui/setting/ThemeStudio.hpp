@@ -3,11 +3,12 @@
 #include <QDialog>
 #include "include/ui/setting/NoctwadeLook.hpp"
 
-class ThemeStudio final : public QDialog {
+class ThemeStudio : public QDialog {
 public:
     ThemeStudio(const Noctwade::Look &look, QWidget *parent = nullptr);
+    bool leaveForNavigation();
     int edit(bool layoutFirst = false);
 
 private:
-    Noctwade::Look draft;
+    Noctwade::Look original, draft;
 };

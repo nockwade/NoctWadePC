@@ -1,3 +1,6 @@
+#include <QJsonArray>
+#include <QTableWidget>
+#include <QHeaderView>
 #include "include/ui/setting/dialog_manage_routes.h"
 
 #include <QClipboard>
@@ -810,6 +813,50 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
     }, nullptr, Validation::Severity::Error, ui->warp_mode_l->text());
     form->markAll();
 
+    // Leave DNS, egress and advanced profile management available behind the summary.
+    if(parent && parent->findChild<QWidget*>("desk")) {
+        auto *summary=new QWidget;
+        auto *column=new QVBoxLayout(summary);column->setContentsMargins(0,16,0,0);column->setSpacing(14);
+        auto *tools=new QHBoxLayout;column->addLayout(tools);
+        auto *profile=new QComboBox;auto *search=new QLineEdit;search->setPlaceholderText("Найти правило");
+        auto *edit=new QPushButton("Изменить правила");tools->addWidget(profile);tools->addStretch();tools->addWidget(search);tools->addWidget(edit);
+        auto *note=new QLabel("Правила проверяются сверху вниз до первого совпадения.");column->addWidget(note);
+        auto *table=new QTableWidget(0,4);column->addWidget(table,1);
+        table->setHorizontalHeaderLabels({"Название","Условие","Действие","Вкл."});table->setShowGrid(false);table->verticalHeader()->hide();table->verticalHeader()->setDefaultSectionSize(46);
+        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);table->horizontalHeader()->setSectionResizeMode(3,QHeaderView::Fixed);table->setColumnWidth(3,60);
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);table->setSelectionBehavior(QAbstractItemView::SelectRows);
+        auto *fallback=new QLabel;fallback->setTextFormat(Qt::PlainText);column->addWidget(fallback);
+        auto routeName=[](int id)->QString{switch(id){case Configs::proxyID:return "Через прокси";case Configs::directID:return "Напрямую";case Configs::blockID:return "Блокировать";case Configs::warpBypassID:return "WARP";default:return QString("Сервер %1").arg(id);}};
+        auto render=[=,this]{
+            int idx=profile->currentIndex();if(idx<0||idx>=chainList.size())return;
+            const auto draft=chainList[idx];table->setRowCount(0);
+            note->setText(draft->isRaw?"Для этого профиля используется конфигурация JSON.":"Правила проверяются сверху вниз до первого совпадения.");
+            fallback->setText(draft->isRaw?QString():"Остальной трафик     ·     "+routeName(draft->defaultOutboundID));
+            for(int i=0;i<draft->Rules.size();++i){
+                const auto rule=draft->Rules[i];QStringList types;
+                if(rule->ip_is_private||rule->source_ip_is_private)types<<"Частные IP";
+                if(!rule->ip_cidr.empty()||!rule->source_ip_cidr.empty())types<<"IP";
+                if(!rule->domain.empty()||!rule->domain_suffix.empty()||!rule->domain_keyword.empty()||!rule->domain_regex.empty())types<<"Домены";
+                if(!rule->process_name.empty()||!rule->process_path.empty()||!rule->process_path_regex.empty())types<<"Приложения";
+                if(!rule->rule_set.empty())types<<"Наборы правил";
+                QStringList cells{rule->name.isEmpty()?QString("Правило %1").arg(i+1):rule->name,types.isEmpty()?Configs::ruleTypeToString(Configs::ruleType(rule->type)):types.join(", "),rule->action=="route"?routeName(rule->outboundID):rule->action};
+                if(!cells.join(" ").contains(search->text(),Qt::CaseInsensitive))continue;
+                int row=table->rowCount();table->insertRow(row);for(int c=0;c<3;c++)table->setItem(row,c,new QTableWidgetItem(cells[c]));
+                auto *enabled=new QCheckBox;enabled->setChecked(!rule->disabled);enabled->setAccessibleName(cells[0]);table->setCellWidget(row,3,enabled);
+                connect(enabled,&QCheckBox::toggled,this,[this,idx,i](bool on){
+                    if(idx>=chainList.size()||i>=chainList[idx]->Rules.size())return;
+                    auto copy=std::make_shared<Configs::RouteProfile>(*chainList[idx]);copy->Rules[i]->disabled=!on;
+                    if(currentRoute==chainList[idx])currentRoute=copy;chainList[idx]=copy;editedIds.insert(copy->id);
+                });
+            }
+        };
+        auto reload=[=,this]{QSignalBlocker block(profile);profile->clear();for(auto p:chainList)profile->addItem(p->name);profile->setCurrentIndex(chainList.indexOf(currentRoute));render();};
+        connect(search,&QLineEdit::textChanged,summary,render);connect(profile,&QComboBox::currentIndexChanged,summary,render);
+        connect(edit,&QPushButton::clicked,summary,[=,this]{ui->route_profiles->setCurrentRow(profile->currentIndex());on_edit_route_clicked();});
+        connect(ui->route_profiles->model(),&QAbstractItemModel::rowsInserted,summary,reload,Qt::QueuedConnection);
+        ui->tabWidget->insertTab(0,summary,"Правила");ui->tabWidget->setCurrentIndex(0);
+        connect(ui->tabWidget,&QTabWidget::currentChanged,summary,[=](int index){if(index==0)reload();});reload();
+    }
     ADD_ASTERISK(this)
     // The size it was last closed at, which the layout still grows to its minimum; else the .ui geometry, grown once a translation outgrows it.
     const QStringList savedSize = snapshot_.routing_settings_size.split('x');
@@ -906,13 +953,7 @@ DialogManageRoutes::~DialogManageRoutes() {
     delete ui;
 }
 
-void DialogManageRoutes::accept() {
-    if (!form->validateAll()) return;
-    if (chainList.empty()) {
-        MessageBoxInfo(tr("Invalid settings"), tr("Routing profile cannot be empty"));
-        return;
-    }
-
+Configs::SettingsValues DialogManageRoutes::draftValues() const {
     Configs::SettingsValues proposed = snapshot_;
     proposed.ruleset_mirror = ui->ruleset_mirror->currentIndex();
     S_SAVE_INT_ENABLE(route_auto_update, route_auto_update_enable)
@@ -968,6 +1009,45 @@ void DialogManageRoutes::accept() {
     proposed.warp_masque_sni = warp_advanced.masque_sni.trimmed();
     proposed.warp_masque_http_mode = warp_advanced.masque_http_mode;
 
+    if (currentRoute) proposed.current_route_id = currentRoute->id;
+    return proposed;
+}
+
+QJsonArray DialogManageRoutes::draftProfiles() const {
+    QJsonArray result;
+    for (const auto &p : chainList) {
+        QJsonArray rules, endpoints, hops;
+        // Compare persisted fields, not the generated core config: generation
+        // normalizes legacy actions and resolves outbound IDs through the repo.
+        for (const auto &rule : p->Rules) {
+            QJsonArray fields{rule->name, rule->type, rule->action, rule->outboundID,
+                              rule->disabled, rule->remote};
+            for (const auto &attr : Configs::RouteRule::attribute_table()) {
+                if (!attr.column) continue;
+                if (const auto *flag = attr.field<bool>(*rule)) fields.append(*flag);
+                else if (const auto *text = attr.field<QString>(*rule)) fields.append(*text);
+                else if (const auto *list = attr.field<QStringList>(*rule)) fields.append(QJsonArray::fromStringList(*list));
+            }
+            rules.append(fields);
+        }
+        for (int id : p->endpointProfileIDs) endpoints.append(id);
+        for (int id : p->innerHopEndpointIDs) hops.append(id);
+        result.append(QJsonArray{p->id, p == currentRoute, p->name, p->defaultOutboundID, rules,
+            p->isRaw, p->rawRoute, p->preventModifications, p->isRemote, p->remoteURL, p->autoUpdate,
+            p->remoteLastUpdate, p->source_gid, endpoints, hops, p->customDns,
+            p->dns ? p->dns->ToJson() : QJsonObject{}});
+    }
+    return result;
+}
+
+void DialogManageRoutes::accept() {
+    if (!form->validateAll()) return;
+    if (chainList.empty()) {
+        MessageBoxInfo(tr("Invalid settings"), tr("Routing profile cannot be empty"));
+        return;
+    }
+
+    auto proposed = draftValues();
     QList<std::shared_ptr<Configs::RouteProfile>> changed;
     for (const auto &route : chainList) {
         if (route->id < 0 || editedIds.contains(route->id)) changed << route;

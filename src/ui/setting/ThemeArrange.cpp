@@ -52,7 +52,7 @@ public:
             p.setPen(Qt::NoPen); p.setBrush(tint);
             if (i) {tint.setAlpha(13);p.setBrush(tint);}
             p.drawRoundedRect(0,y,width(),55,7,7);
-            Noctwade::paintFlagTile(p,QRect(10,y+11,33,33),flags[i],palette(),6);
+            Noctwade::paintFlagTile(p,QRect(10,y+11,33,33),flags[i],palette());
             p.setPen(ink); p.setFont(small);
             p.setPen(Qt::NoPen);p.setBrush(tint);p.drawRoundedRect(width()-87,y+13,81,28,5,5);
             p.setBrush(palette().base().color().lightness()<128?QColor("#66e6af"):QColor("#066b45"));
@@ -60,7 +60,7 @@ public:
             p.setPen(p.brush().color());
             p.drawText(QRect(width()-85,y,47,55),Qt::AlignRight|Qt::AlignVCenter,QStringLiteral("%1 ms").arg(23+i*7));
             p.setFont(h); p.setPen(i==0 ? accent : fg);
-            p.drawText(55,y+22,p.fontMetrics().elidedText(flags[i]+" "+cities[i],Qt::ElideRight,width()-148));
+            p.drawText(55,y+22,p.fontMetrics().elidedText(cities[i],Qt::ElideRight,width()-148));
             p.setFont(small); p.setPen(faint);
             p.drawText(55,y+40,p.fontMetrics().elidedText(QStringLiteral("demo-%1.invalid").arg(i+1),Qt::ElideRight,width()-148));
         }

@@ -93,7 +93,9 @@ void TrafficChartWidget::paintEvent(QPaintEvent*) {
 
     const int n = bars_.size();
     const double slotW = plot.width() / n;
-    const double barW = qMin(slotW * 0.66, 44.0);
+    const QColor received=palette().link().color(),sent("#70adcf");
+    QPolygonF download,upload;
+    p.setRenderHint(QPainter::Antialiasing);
     for (int i = 0; i < n; ++i) {
         const auto& b = bars_[i];
         const double slotLeft = plot.left() + i * slotW;
@@ -106,14 +108,14 @@ void TrafficChartWidget::paintEvent(QPaintEvent*) {
             p.fillRect(QRectF(slotLeft, plot.top(), slotW, plot.height()), hl);
         }
 
-        if (b.down + b.up <= 0) continue;
-        const double x = slotLeft + (slotW - barW) / 2.0;
-        const double downH = b.down / static_cast<double>(maxTotal) * plot.height();
-        const double upH = b.up / static_cast<double>(maxTotal) * plot.height();
-        if (downH > 0) p.fillRect(QRectF(x, plot.bottom() - downH, barW, downH), kChartDownColor);
-        if (upH > 0) p.fillRect(QRectF(x, plot.bottom() - downH - upH, barW, upH), kChartUpColor);
+        const double x=slotLeft+slotW/2.;
+        download<<QPointF(x,plot.bottom()-b.down*plot.height()/maxTotal);
+        upload<<QPointF(x,plot.bottom()-b.up*plot.height()/maxTotal);
     }
-
+    auto shade=received;shade.setAlpha(44);QLinearGradient fade(plot.topLeft(),plot.bottomLeft());fade.setColorAt(0,shade);shade.setAlpha(0);fade.setColorAt(1,shade);
+    QPolygonF area=download;area<<QPointF(download.last().x(),plot.bottom())<<QPointF(download.first().x(),plot.bottom());
+    p.setPen(Qt::NoPen);p.setBrush(fade);p.drawPolygon(area);p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(received,2));p.drawPolyline(download);p.setPen(QPen(sent,1.6));p.drawPolyline(upload);
     p.setPen(mutedColor);
     for (int i = 0; i < n; ++i) {
         if (i % labelStride_ != 0) continue;
@@ -130,12 +132,12 @@ void TrafficChartWidget::paintEvent(QPaintEvent*) {
     const int itemGap = 16;
     const double ly = (marginTop - sw) / 2.0;
     double lx = plot.right() - (sw + 4 + downTextW + itemGap + sw + 4 + upTextW);
-    p.fillRect(QRectF(lx, ly, sw, sw), kChartDownColor);
+    p.fillRect(QRectF(lx, ly, sw, sw), received);
     lx += sw + 4;
     p.setPen(textColor);
     p.drawText(QRectF(lx, ly - 2, downTextW + 2, sw + 4), Qt::AlignLeft | Qt::AlignVCenter, downLbl);
     lx += downTextW + itemGap;
-    p.fillRect(QRectF(lx, ly, sw, sw), kChartUpColor);
+    p.fillRect(QRectF(lx, ly, sw, sw), sent);
     lx += sw + 4;
     p.drawText(QRectF(lx, ly - 2, upTextW + 2, sw + 4), Qt::AlignLeft | Qt::AlignVCenter, upLbl);
 }

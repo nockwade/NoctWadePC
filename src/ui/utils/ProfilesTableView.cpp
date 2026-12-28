@@ -31,9 +31,41 @@
 #include <optional>
 #include <cmath>
 
+QString Noctwade::nodeFlag(const QString &title, const QString &tested) {
+    static const QRegularExpression flags(QStringLiteral("[\\x{1F1E6}-\\x{1F1FF}]{2}"));
+    const auto match = flags.match(title);
+    if (match.hasMatch()) return match.captured();
+    // Only match complete country names, never host suffixes or arbitrary pairs in a UUID.
+    static const QHash<QString, QString> countries = [] {
+        QHash<QString, QString> result;
+
+        for (auto it = CountryMap.cbegin(); it != CountryMap.cend(); ++it) {
+            result.insert(it.key().toCaseFolded(),it.value());
+
+        }
+        const QStringList names=QStringLiteral("Швеция SE|Латвия LV|Эстония EE|Польша PL|Финляндия FI|Италия IT|Норвегия NO|Швейцария CH|Великобритания GB|Франция FR|Канада CA|Беларусь BY|Австрия AT|Бельгия BE|Болгария BG|Грузия GE|Турция TR|Украина UA|Казахстан KZ|Япония JP|Китай CN|Испания ES|Сингапур SG|Израиль IL|Индия IN|ОАЭ AE|Австралия AU|Румыния RO|Чехия CZ|Литва LT|Кипр CY|Венгрия HU|Дания DK|Армения AM|Молдова MD|Бразилия BR|Португалия PT|Ирландия IE|Греция GR|Гонконг HK|Сербия RS|Южная Корея KR|Тайвань TW|USA US|UK GB").split('|');
+        for (const auto &pair:names) result.insert(pair.chopped(3).toCaseFolded(),pair.right(2));
+        result.insert(QStringLiteral("сша"),QStringLiteral("US"));
+        result.insert(QStringLiteral("россия"),QStringLiteral("RU"));
+        result.insert(QStringLiteral("англия"),QStringLiteral("GB"));
+        result.insert(QStringLiteral("германия"),QStringLiteral("DE"));
+        result.insert(QStringLiteral("нидерланды"),QStringLiteral("NL"));
+        return result;
+    }();
+    static const QRegularExpression separators(QStringLiteral("[^\\p{L}]+"));
+    const auto words = title.toCaseFolded().split(separators, Qt::SkipEmptyParts);
+    for (int i=0;i<words.size();++i) {
+        for (int n=qMin(3,int(words.size())-i);n>=1;--n) {
+            const auto code = countries.value(words.mid(i,n).join(' '));
+            if (!code.isEmpty()) return CountryCodeToFlag(code);
+        }
+    }
+    return tested.size()==2 && !CountryCodeToName(tested).isEmpty() ? CountryCodeToFlag(tested.toUpper()) : QString();
+}
+
 namespace {
     QRect starArea(const QRect &cell) {
-        return {ProfilesTableMotion::latencyArea(cell,true).left()-32,cell.center().y()-18,32,37};
+        return {cell.right()-39,cell.center().y()-18,32,37};
     }
     constexpr int kProfilesTableServiceIconSize = 16;
     constexpr char16_t kUploadArrow = u'↑';
@@ -59,38 +91,6 @@ namespace {
     public:
         RowBackgroundDelegate(const ProfilesTableMotion *motion, QObject *parent)
             : QStyledItemDelegate(parent), m_motion(motion) {}
-
-        static QString nodeFlag(const QString &title, const QString &tested) {
-            static const QRegularExpression flags(QStringLiteral("[\\x{1F1E6}-\\x{1F1FF}]{2}"));
-            const auto match = flags.match(title);
-            if (match.hasMatch()) return match.captured();
-            // Only match complete country names, never host suffixes or arbitrary pairs in a UUID.
-            static const QHash<QString, QString> countries = [] {
-                QHash<QString, QString> result;
-
-                for (auto it = CountryMap.cbegin(); it != CountryMap.cend(); ++it) {
-                    result.insert(it.key().toCaseFolded(),it.value());
-
-                }
-                const QStringList names=QStringLiteral("Швеция SE|Латвия LV|Эстония EE|Польша PL|Финляндия FI|Италия IT|Норвегия NO|Швейцария CH|Великобритания GB|Франция FR|Канада CA|Беларусь BY|Австрия AT|Бельгия BE|Болгария BG|Грузия GE|Турция TR|Украина UA|Казахстан KZ|Япония JP|Китай CN|Испания ES|Сингапур SG|Израиль IL|Индия IN|ОАЭ AE|Австралия AU|Румыния RO|Чехия CZ|Литва LT|Кипр CY|Венгрия HU|Дания DK|Армения AM|Молдова MD|Бразилия BR|Португалия PT|Ирландия IE|Греция GR|Гонконг HK|Сербия RS|Южная Корея KR|Тайвань TW|USA US|UK GB").split('|');
-                for (const auto &pair:names) result.insert(pair.chopped(3).toCaseFolded(),pair.right(2));
-                result.insert(QStringLiteral("сша"),QStringLiteral("US"));
-                result.insert(QStringLiteral("россия"),QStringLiteral("RU"));
-                result.insert(QStringLiteral("англия"),QStringLiteral("GB"));
-                result.insert(QStringLiteral("германия"),QStringLiteral("DE"));
-                result.insert(QStringLiteral("нидерланды"),QStringLiteral("NL"));
-                return result;
-            }();
-            static const QRegularExpression separators(QStringLiteral("[^\\p{L}]+"));
-            const auto words = title.toCaseFolded().split(separators, Qt::SkipEmptyParts);
-            for (int i=0;i<words.size();++i) {
-                for (int n=qMin(3,int(words.size())-i);n>=1;--n) {
-                    const auto code = countries.value(words.mid(i,n).join(' '));
-                    if (!code.isEmpty()) return CountryCodeToFlag(code);
-                }
-            }
-            return tested.size()==2 && !CountryCodeToName(tested).isEmpty() ? CountryCodeToFlag(tested.toUpper()) : QString();
-        }
 
         static QColor washed(QColor c, int alpha) { c.setAlpha(qBound(0,alpha,255));return c; }
 
@@ -131,7 +131,8 @@ namespace {
             const int opacity=down?54:hot?35:state.pending?28:ms?19:12;
             p->setPen(QPen(washed(color,(hot?140:32)+int(85*pulse)),1));
             p->setBrush(washed(color,opacity+int(49*pulse)));
-            p->drawRoundedRect(plate,radius,radius);
+            if (hot || down || state.pending || pulse>0 || !radius) p->drawRoundedRect(plate,radius,radius);
+            else if (bars==4) color=washed(accent,205);
             if (pulse>0) {
                 p->save();
                 QPainterPath clip;clip.addRoundedRect(plate,radius,radius);p->setClipPath(clip,Qt::IntersectClip);
@@ -150,9 +151,9 @@ namespace {
                 p->setPen(QPen(color,1.7,Qt::SolidLine,Qt::RoundCap));
                 p->drawArc(QRectF(txt.center().x()-5,mid-5,10,10),int(-16*angle),232*16);
             } else if (w>40) {
-                QFont f(QStringLiteral("Consolas")); f.setPixelSize(tiny?10:12);f.setWeight(QFont::DemiBold); p->setFont(f);
+                QFont f=p->font(); f.setPixelSize(tiny?10:13); f.setWeight(QFont::Medium); p->setFont(f);
                 if (p->fontMetrics().horizontalAdvance(text)>txt.width()) { f.setPixelSize(10);p->setFont(f); }
-                p->setPen(color);
+                p->setPen(radius && ms>0 ? palette.text().color() : color);
                 p->drawText(txt.translated(0,qRound(3*pulse*pulse)),Qt::AlignCenter,text);
             }
             p->setPen(Qt::NoPen);
@@ -174,41 +175,53 @@ namespace {
             const bool terminal=parent()->property("terminalStyle").toBool();
             const qreal hover=m_motion->hoverLevel(idx.row());
             const QColor accent=opt.palette.link().color(), muted=opt.palette.placeholderText().color();
-            const QColor base=opt.palette.base().color(), ink=opt.palette.text().color();
-            const QRect r=opt.rect.adjusted(1,3,-4,-3);
+            const QColor base=terminal ? opt.palette.base().color() : opt.palette.window().color(), ink=opt.palette.text().color();
+            const QRect r=opt.rect.adjusted(2,3,-2,-3);
             const int radius=terminal?0:8;
-            const int mid=r.center().y();
+            const int mid=r.top()+r.height()/2;
             const bool narrow=r.width()<305;
             const auto chip=ProfilesTableMotion::latencyArea(opt.rect,true);
             p->save();p->setRenderHint(QPainter::Antialiasing);
             p->fillRect(opt.rect,base);
             p->setClipRect(r,Qt::IntersectClip);
             const auto tone=selected || running ? accent : ink;
-            p->setBrush(washed(tone,(selected ? 24 : running ? 16 : 6)+qRound(hover*9)));
-            p->setPen(QPen(washed(tone,(selected ? 96 : running ? 60 : 14)+qRound(hover*30)),1));
+            p->setBrush(washed(tone,(selected ? 27 : running ? 13 : 0)+qRound(hover*10)));
+            p->setPen(Qt::NoPen);
             p->drawRoundedRect(QRectF(r).adjusted(.5,.5,-.5,-.5),radius,radius);
-            if (selected || running) {
-                p->setPen(Qt::NoPen);p->setBrush(accent);
-                p->drawRoundedRect(QRectF(r.left(),mid-12,3,24),1.4,1.4);
+            if (selected && terminal) {
+                // A crescent inset into the edge marks selection; the flag dot means connected.
+                const QRectF disc(r.left()-8,mid-10,15,20);
+                QPainterPath outer,cut;
+                outer.addEllipse(disc);
+                cut.addEllipse(disc.translated(-3.5,-2));
+                p->fillPath(outer.subtracted(cut),accent);
             }
             paintSignalBars(p,chip,idx,opt.palette);
             // The view preserves the actual dirty bounds: QPainter's clip excludes Qt's system clip.
-            if (static_cast<ProfilesTableView *>(parent())->isChipPaint(p,chip.left())) {p->restore();return;}
+            if (static_cast<ProfilesTableView *>(parent())->isChipPaint(p,chip)) {p->restore();return;}
             const auto protocol=idx.siblingAtColumn(M::ColType).data().toString();
             const auto address=parent()->property("concealAddress").toBool() ? QString() : idx.siblingAtColumn(M::ColAddress).data().toString();
             const auto name=idx.data().toString().simplified();
-            const auto flag=nodeFlag(name,idx.data(M::CountryCodeRole).toString());
-            const int side=narrow?30:36;
+            const auto flag=Noctwade::nodeFlag(name,idx.data(M::CountryCodeRole).toString());
+            const int side=narrow?26:32;
             const int left=r.left()+(narrow?8:12);
             const QRect tile(left,mid-side/2,side,side);
-            Noctwade::paintFlagTile(*p,tile,flag,opt.palette,terminal?0:7);
-            if (running) {
+            Noctwade::paintFlagTile(*p,tile,flag,opt.palette);
+            if (running && (narrow || terminal)) {
                 p->setPen(QPen(base,2));p->setBrush(accent);
                 p->drawEllipse(tile.bottomRight(),5,5);
             }
             const int from=tile.right()+(narrow?8:12);
             const auto star=starArea(opt.rect);
-            const int room=qMax(0,star.left()-from);
+            const bool showingSignal=running && !terminal && !narrow;
+            const int room=qMax(0,chip.left()-from-(showingSignal ? 30 : 4));
+            if (showingSignal) {
+                p->setPen(QPen(accent,1.9,Qt::SolidLine,Qt::RoundCap));
+                int x=chip.left()-23;
+                for (int half:{2,6,4,2}) {
+                    p->drawLine(x,mid-half,x,mid+half); x+=5;
+                }
+            }
             const bool pinned=idx.data(M::PinnedRole).toBool();
             QPolygonF shape;
             for(int i=0;i<10;++i) {
@@ -219,10 +232,25 @@ namespace {
             p->setBrush(pinned ? QBrush(accent) : QBrush(Qt::NoBrush));
             p->drawPolygon(shape);
             QFont label=opt.font;
-            label.setPixelSize(narrow?13:14);label.setWeight(QFont::DemiBold);
-            p->setFont(label);p->setPen(selected?accent:ink);
-            const QString title=(name.isEmpty()?(address.isEmpty()?protocol:address):name);
+            label.setPixelSize(narrow?13:15);label.setWeight(QFont::DemiBold);
+            p->setFont(label);p->setPen(selected||running?accent:ink);
+            QString title=name;
+            if (!flag.isEmpty() && title.startsWith(flag)) title=title.mid(flag.size()).trimmed();
+            // Avoid repeating decorative subscription prefixes, without changing stored names.
+            static const QRegularExpression badges(QStringLiteral("^[🎮⚡⭐️ ]+"));
+            const auto plain=title.mid(badges.match(title).capturedLength());
+            if (!plain.isEmpty()) title=plain;
+            if (title.isEmpty()) title=name.isEmpty() ? (address.isEmpty()?protocol:address) : name;
             p->drawText(QRect(from,mid-21,room,22),Qt::AlignVCenter|Qt::AlignLeft,p->fontMetrics().elidedText(title,Qt::ElideRight,room));
+            if (!terminal) {
+                QFont detail=opt.font; detail.setPixelSize(narrow?11:13);
+                p->setFont(detail); p->setPen(muted);
+                QString description=protocol.toUpper();
+                if (!address.isEmpty()) description+=QStringLiteral("  ·  ")+address;
+                p->drawText(QRect(from,mid+1,room,21),Qt::AlignVCenter|Qt::AlignLeft,
+                            p->fontMetrics().elidedText(description,Qt::ElideMiddle,room));
+                p->restore(); return;
+            }
             QFont small(QStringLiteral("Consolas"));small.setPixelSize(11);small.setLetterSpacing(QFont::AbsoluteSpacing,.3);
             p->setFont(small);
             const int tagWidth=qMin(room,p->fontMetrics().horizontalAdvance(protocol.toUpper())+10);
@@ -598,50 +626,18 @@ void ProfilesTableView::setEmptyAction(QAction *action) {
 }
 
 namespace {
-// Tiny radio island, drawn in the current ink colour even for a custom light theme.
-void drawBeacon(QPainter &p,const QRect &box,QColor color) {
+void drawServerMark(QPainter &p,const QRect &box,QColor color) {
     p.save();
-    p.translate(box.center().x(),box.bottom());
-    p.scale(box.width()/248.,box.height()/92.);
-    const auto ink=[color](int alpha) { QColor shade=color; shade.setAlpha(alpha); return shade; };
+    p.translate(QRectF(box).center());
+    const auto scale=box.width()/248.;p.scale(scale,scale);
     p.setRenderHint(QPainter::Antialiasing);
-    QRadialGradient glow(0,-37,70);
-    glow.setColorAt(.1,ink(22)); glow.setColorAt(1,ink(0));
-    p.fillRect(-79,-96,158,96,glow);
-    for (int i=0;i<30;++i) {
-        int x=(i*67%192)-96, y=-24-(i*17%51);
-        if (qAbs(x)<38) continue;
-        p.fillRect(x,y,1,1,ink(75+i%4*22));
-        if (i%7==0) { p.fillRect(x-2,y,5,1,ink(119)); p.fillRect(x,y-2,1,5,ink(119)); }
-    }
-    p.setPen(Qt::NoPen);
-    for (int i : {-1,1}) {
-        p.save(); p.scale(i,1);
-        p.setBrush(ink(22));
-        p.drawPolygon(QPolygon{{4,-20},{23,-32},{31,-27},{52,-44},{66,-29},{81,-36},{103,-21},{117,-20}});
-        p.setBrush(ink(44));
-        p.drawPolygon(QPolygon{{12,-20},{31,-28},{53,-25},{69,-33},{79,-33},{111,-20}});
-        p.fillRect(4,-20,111,1,ink(84));
-        for (int j=0;j<4;++j) {
-            int x=28+j*10, h=12+(j*13%9);
-            p.setBrush(ink(100-j*13)); p.drawPolygon(QPolygon{{x-4,-20},{x,-20-h},{x+4,-20}});
-        }
-        p.restore();
-    }
-    p.setBrush(ink(158));
-    p.drawPolygon(QPolygon{{-31,-20},{-17,-26},{8,-27},{28,-20}});
-    p.setPen(QPen(ink(230),1.6));
-    p.drawLine(-9,-25,0,-53); p.drawLine(9,-25,0,-53);
-    p.drawLine(-5,-36,8,-26); p.drawLine(5,-36,-8,-26); p.drawLine(-5,-36,5,-36);
-    p.setBrush(color); p.drawEllipse(QPoint(0,-55),3,3);
-    for (int i=0; i<3; ++i) {
-        const int r=10+i*7;
-        p.setPen(QPen(ink(233-i*62),1.7,Qt::SolidLine,Qt::RoundCap));
-        for (int start : {-44,136}) p.drawArc(-r,-55-r,2*r,2*r,start*16,88*16);
-    }
-    for (int i=0;i<5;++i) {
-        const int w=37-6*i;
-        p.fillRect(-w+(i%2)*4,-16+i*3,2*w,1,ink(115-i*19));
+    color.setAlpha(196);
+    p.setPen(QPen(color,1.9,Qt::SolidLine,Qt::RoundCap));
+    p.setBrush(Qt::NoBrush);
+    for (int y : {-16,16}) {
+        p.drawRoundedRect(QRectF(-39,y-13,78,26),6,6);
+        p.drawEllipse(QPointF(-26,y),2.6,2.6);
+        p.drawLine(-2,y,27,y);
     }
     p.restore();
 }
@@ -651,6 +647,7 @@ void ProfilesTableView::paintEvent(QPaintEvent *event) {
     QElapsedTimer timer;
     timer.start();
     m_dirtyLeft=event->rect().left();
+    m_dirtyRight=event->rect().right();
     QTableView::paintEvent(event);
     m_dirtyLeft=0;
     const auto areaBelow = signalArea();
@@ -673,10 +670,10 @@ void ProfilesTableView::paintEvent(QPaintEvent *event) {
                         offer ? tr("Or paste a profile link with Ctrl+V") : tr("Add a subscription or paste a profile link with Ctrl+V.");
         const int hintHeight=qMin(58,fontMetrics().boundingRect(QRect(0,0,width,0),Qt::TextWordWrap,hint).height()+3);
         const auto text=filtered ? tr("No matching profiles") : tr("This group is empty");
-        auto title=font(); title.setBold(true); title.setPixelSize(16);
+        auto title=font(); title.setBold(true); title.setPixelSize(area.width()>300 ? 22 : 17);
         const int titleHeight=QFontMetrics(title).boundingRect(QRect(0,0,width,0),Qt::TextWordWrap,text).height()+3;
-        const int top=qMax(0,(area.height()-(artHeight+titleHeight+hintHeight+(offer ? 60 : 8)))/2);
-        if (artWidth && !filtered) drawBeacon(p,{center-artWidth/2,top,artWidth,artHeight},palette().link().color());
+        const int top=qMax(0,(area.height()-(artHeight+titleHeight+hintHeight+(offer ? 74 : 8)))/2);
+        if (artWidth && !filtered) drawServerMark(p,{center-artWidth/2,top,artWidth,artHeight},palette().text().color());
         if (artWidth && filtered) {
             p.setRenderHint(QPainter::Antialiasing);
             p.setPen(QPen(palette().link().color(),2,Qt::SolidLine,Qt::RoundCap));
@@ -691,7 +688,7 @@ void ProfilesTableView::paintEvent(QPaintEvent *event) {
         p.drawText(QRect(center-width/2,hintY,width,hintHeight),Qt::AlignHCenter|Qt::TextWordWrap,hint);
         if (offer) {
             int w=qMin(area.width(),m_emptyAction->sizeHint().width()+10);
-            m_emptyAction->setGeometry(center-w/2,hintY+hintHeight+12,w,35);
+            m_emptyAction->setGeometry(center-w/2,hintY+hintHeight+16,w,42);
             m_emptyAction->show();
         }
     }

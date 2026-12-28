@@ -27,6 +27,9 @@ class DialogManageRoutes : public QDialog {
 public:
     explicit DialogManageRoutes(QWidget *parent = nullptr);
 
+    Configs::SettingsValues draftValues() const;
+    QJsonArray draftProfiles() const;
+
     ~DialogManageRoutes() override;
 
 private:

@@ -26,6 +26,8 @@ class DialogBasicSettings : public QDialog {
 public:
     explicit DialogBasicSettings(QWidget *parent = nullptr);
 
+    Configs::SettingsValues draftValues() const;
+
     ~DialogBasicSettings();
 
     // Widgets this platform or installation does not offer: the dialog hides them and the settings search skips them.

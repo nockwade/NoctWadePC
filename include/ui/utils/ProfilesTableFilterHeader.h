@@ -168,7 +168,7 @@ public:
         // Keep a right-clickable header even when every column has been unchecked.
         s.setHeight(qMax(s.height(), fontMetrics().height() + 2 * style()->pixelMetric(QStyle::PM_HeaderMargin, nullptr, this)));
         if (m_filtersVisible) {
-            s.setHeight(qMax(29,s.height()+7)+filterHeight()+10);
+            s.setHeight(qMax(30,s.height()+5)+filterHeight()+14);
         }
         return s;
     }
@@ -184,10 +184,14 @@ protected:
         QRect sectionRect=rect;
         if (m_filtersVisible) {
             painter->save();
-            painter->fillRect(rect,palette().base());
-            sectionRect.setHeight(rect.height()-filterHeight()-10);
+            // The search strip is independent of column widths. Keep it
+            // above the column labels so each label still sits over its data.
+            painter->fillRect(rect,palette().window());
+            sectionRect.setTop(rect.top()+filterHeight()+10);
+            QColor edge=palette().text().color();edge.setAlpha(25);
+            painter->fillRect(rect.left(),rect.bottom(),rect.width(),1,edge);
             auto f=font(); f.setPixelSize(12);f.setWeight(QFont::DemiBold);painter->setFont(f);
-            painter->setPen(logicalIndex==m_sortSection ? palette().link().color() : palette().text().color());
+            painter->setPen(logicalIndex==m_sortSection ? palette().link().color() : palette().placeholderText().color());
             auto label=model()->headerData(logicalIndex,Qt::Horizontal).toString();
             const int pad=logicalIndex==m_sortSection ? HeaderSortArrow::kRoom : 3;
             const auto room=sectionRect.adjusted(pad,0,-pad,0);
@@ -271,12 +275,12 @@ public slots:
 	    }
 
         const int editHeight = filterHeight();
-        const int topPos = height() - editHeight - 4;
+        const int topPos = 7;
         QLineEdit *hiddenFocus = nullptr;
 
         int slotsLeft=0;
         for (auto *edit:filterEdits()) if(!isSectionHidden(columnOf(edit))) ++slotsLeft;
-        int x=0;
+        int x=3;
         auto place = [&](QLineEdit *edit, int section) {
             const bool visible = !isSectionHidden(section);
             if (!visible) {
@@ -287,8 +291,9 @@ public slots:
             if (!visible) return;
             const int cell=(viewport()->width()-x)/qMax(1,slotsLeft--);
             const auto text=model()->headerData(section,Qt::Horizontal).toString();
-            edit->setPlaceholderText(edit->fontMetrics().elidedText(text,Qt::ElideRight,qMax(1,cell-20)));
-            edit->setGeometry(x+2,topPos,qMax(1,cell-5),editHeight);
+            const auto hint=edit->fontMetrics().elidedText(text,Qt::ElideRight,qMax(1,cell-26));
+            if (edit->placeholderText()!=hint) edit->setPlaceholderText(hint);
+            edit->setGeometry(x,topPos,qMax(1,cell-7),editHeight);
             x+=cell;
         };
         for(auto *edit:filterEditsOnScreen()) place(edit,columnOf(edit));
@@ -308,7 +313,7 @@ signals:
     void closeRequested();
 
 private:
-    int filterHeight() const { return qMax(30,fontMetrics().height()+12); }
+    int filterHeight() const { return qMax(32,fontMetrics().height()+14); }
     std::array<QLineEdit*, 4> filterEdits() const {
         return {type_filter, address_filter, name_filter, test_filter};
     }

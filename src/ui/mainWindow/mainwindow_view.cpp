@@ -276,7 +276,8 @@ void MainWindow::updateLogFilterFields() {
 void MainWindow::applyProfileFilters()
 {
     if (!profilesFilterModel) return;
-    profilesFilterModel->setFilters(typeFilterString, addressFilterString, nameFilterString, testFilterString, m_nodeSearch->text().trimmed());
+    profilesFilterModel->setFilters(typeFilterString, addressFilterString, nameFilterString.simplified(),
+                                    testFilterString, m_nodeSearch->text().simplified());
     refresh_proxy_list_column_size();
 }
 
@@ -419,6 +420,7 @@ void MainWindow::refresh_startstop_button() {
         const bool active = state == State::Running;
         if (active && !m_sessionTick->isActive()) {
             m_sessionClock.start();
+            btn->setProperty("sessionOrigin",m_sessionClock.msecsSinceReference());
             m_sessionTick->start();
         } else if (!active && m_sessionTick->isActive()) {
             m_sessionTick->stop();
@@ -426,10 +428,10 @@ void MainWindow::refresh_startstop_button() {
         }
         const QString status = active ? tr("Connected") : state == State::Connecting ? tr("Connecting")
                              : state == State::Disconnecting ? tr("Disconnecting") : tr("Disconnected");
-        m_sessionState->setText((active ? QStringLiteral("●  ") : QStringLiteral("○  ")) + status.toUpper());
+        m_sessionState->setText((active ? QStringLiteral("●  ") : QStringLiteral("○  ")) + status);
         const auto target = running ? running : Configs::dataManager->profilesRepo->GetProfile(get_profile_to_start());
         const QString name = target && target->outbound ? target->outbound->DisplayTypeAndName() : tr("Select a server");
-        m_targetNode->setText((ui->profilesTableView->property("terminalStyle").toBool() ? QStringLiteral(">_  ") : QStringLiteral("◎   ")) + name.simplified());
+        m_targetNode->setText(name.simplified());
         auto *link=m_targetNode->parentWidget();
         link->setAccessibleName(name.simplified());
         link->setToolTip(target ? Qt::convertFromPlainText(QStringLiteral("Показать в списке: ")+name) : tr("Search servers"));
@@ -627,6 +629,8 @@ void MainWindow::refresh_proxy_list_column_size() {
                 widths[col] = qBound(hHeader->minimumSectionSize(), qMax(content, group->calculated_column_width.value(col)),
                                      hHeader->maximumSectionSize());
                 if(col==ProfilesTableModel::ColLatency) widths[col]=qMax(91,widths[col]);
+                if (col == ProfilesTableModel::ColType)
+                    widths[col] = qMax(widths[col], qBound(54, content + 8, 118));
                 pinnedWidth += widths[col];
             }
             // Qt's Stretch split, remainder pixels first in visual order; Stretch alone keeps stale widths when the pins overflow.

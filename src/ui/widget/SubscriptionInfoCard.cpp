@@ -647,7 +647,7 @@ void SubscriptionInfoCard::applyTheme() {
     const int radius=2;
 
     QString sheet = QStringLiteral(
-                        "QFrame#SubscriptionInfoCard { background-color: %1; border: 1px solid %2; border-radius: 6px; }"
+                        "QFrame#SubscriptionInfoCard { background-color: %1; border: none; border-top: 1px solid %2; border-radius: 0; }"
                         "QLabel { background: transparent; padding: 0px; }"
                         "QLabel#subTitle { font-size: 13px; font-weight: 600; } QLabel#subExpiryText {font-size:12px;}"
                         "QProgressBar#subQuotaBar { border:none; border-radius: %3px; background-color: %2; padding:0; }"

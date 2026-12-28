@@ -60,7 +60,8 @@ namespace {
             for (const int gid : Configs::dataManager->groupsRepo->GetGroupsTabOrder()) {
                 const auto group = Configs::dataManager->groupsRepo->GetGroup(gid);
                 if (group == nullptr) continue;
-                auto *item = new QStandardItem(group->name);
+                auto *item = new QStandardItem(QStringLiteral("%1    ·    %2").arg(group->name).arg(group->Profiles().size()));
+                item->setToolTip(group->name.toHtmlEscaped());
                 item->setData(gid, groupJumpGidRole);
                 item->setEditable(false);
                 model->appendRow(item);
@@ -74,6 +75,8 @@ namespace {
             list->setFrameShape(QFrame::NoFrame);
             list->setFocusPolicy(Qt::NoFocus);
             list->setUniformItemSizes(true);
+            list->setStyleSheet(QStringLiteral("QListView::item {padding: 7px 10px; border-radius: 6px;}"
+                                               "QListView::item:selected {background: palette(highlight); color: palette(highlighted-text);}"));
             list->setEditTriggers(QAbstractItemView::NoEditTriggers);
             list->setSelectionMode(QAbstractItemView::SingleSelection);
             list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -406,7 +409,7 @@ void MainWindow::refresh_groups() {
 void MainWindow::refresh_group_list_button() {
     if (groupListButton == nullptr) return;
     const QTabBar *bar = ui->tabWidget->tabBar();
-    groupListButton->setVisible(bar->sizeHint().width() > bar->width());
+    groupListButton->setVisible(bar->count()>1 || bar->sizeHint().width() > bar->width());
 }
 
 void MainWindow::show_group_list() {

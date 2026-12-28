@@ -123,24 +123,8 @@ void MainWindow::on_menu_server_aboutToHide() {
     ui->menu_find_warp_endpoint->setVisible(true);
 }
 
-void MainWindow::on_menu_edit_triggered() {
-    const auto *selection = ui->profilesTableView->selectionModel();
-    if (selection == nullptr || !selection->hasSelection()) return;
-    QModelIndex index = selection->currentIndex();
-    if (!selection->isSelected(index)) index = selection->selectedRows().value(0);
-    on_profilesTableView_doubleClicked(index);
-}
-
 void MainWindow::on_menu_add_subscription_triggered() {
-    auto ent = Configs::dataManager->groupsRepo->NewGroup();
-    auto dialog = new DialogEditGroup(ent, this);
-    dialog->StartAsSubscription();
-    int ret = dialog->exec();
-    dialog->deleteLater();
-
-    if (ret == QDialog::Accepted) {
-        if (const auto error = Engine::GroupService::AddInteractive(ent)) MW_show_log(error->message);
-    }
+    if (m_openSubscription) m_openSubscription({});
 }
 
 void MainWindow::setupRoutingMenu() {

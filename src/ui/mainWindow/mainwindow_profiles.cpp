@@ -62,7 +62,20 @@ namespace {
 
 void MainWindow::on_profilesTableView_doubleClicked(const QModelIndex &index) {
     if (!index.isValid() || !profilesTableModel) return;
-    int id = index.data(ProfilesTableModel::ProfileIdRole).toInt();
+    bool ok=false;
+    const int id=index.data(ProfilesTableModel::ProfileIdRole).toInt(&ok);
+    if (ok && id>=0) profile_start(id);
+}
+
+void MainWindow::on_menu_edit_triggered() {
+    const auto *selection = ui->profilesTableView->selectionModel();
+    if (selection == nullptr || !selection->hasSelection()) return;
+    QModelIndex index = selection->currentIndex();
+    if (!selection->isSelected(index)) index = selection->selectedRows().value(0);
+    if (!index.isValid() || !profilesTableModel) return;
+    bool ok=false;
+    const int id=index.data(ProfilesTableModel::ProfileIdRole).toInt(&ok);
+    if (!ok || id<0) return;
     if (select_mode) {
         finish_select_mode(id);
         return;
@@ -77,7 +90,13 @@ void MainWindow::on_menu_add_from_input_triggered() {
 }
 
 void MainWindow::on_menu_add_from_clipboard_triggered() {
-    auto clipboard = QApplication::clipboard()->text();
+    const auto clipboard = QApplication::clipboard()->text();
+    const auto link=clipboard.trimmed();
+    if (m_firstLaunch && m_openSubscription && !link.contains('\n') && !link.contains('\r') &&
+        (link.startsWith("https://", Qt::CaseInsensitive) || link.startsWith("http://", Qt::CaseInsensitive))) {
+        m_openSubscription(link);
+        return;
+    }
     import_or_handle_deeplink(clipboard);
 }
 

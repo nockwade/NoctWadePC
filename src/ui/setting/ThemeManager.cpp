@@ -480,15 +480,19 @@ QString NoctwadeFontFamily(int style) {
 #endif
     }
     if (style == Noctwade::Serif) return QStringLiteral("Georgia");
-    return qApp->font().family();
+    static const QString onest = [] {
+        const int id=QFontDatabase::addApplicationFont(":/noctwade/Onest.ttf");
+        return QFontDatabase::applicationFontFamilies(id).value(0);
+    }();
+    return onest.isEmpty() ? qApp->font().family() : onest;
 }
 
 // Match the widget-painted session controls to the same geometry and palette as the shell.
 static QString noctwadeSheet(const ThemeColors &c, const Noctwade::Look &look) {
-    const QColor edge = look.sidebar ? blendToward(c.link,c.window,.68) : blendToward(c.text,c.base,.13);
+    const QColor edge = look.sidebar ? blendToward(c.link,c.window,.32) : blendToward(c.text,c.base,.13);
     const QColor hover = blendToward(c.link, c.base, .13);
     const QColor ink = contrastRatio(c.link, Qt::white) >= 4.5 ? QColor(Qt::white) : QColor("#07110c");
-    return QStringLiteral(R"qss(
+    auto sheet = QStringLiteral(R"qss(
         #centralwidget { background: %9; }
         #centralwidget, #centralwidget QWidget, QMenu { font-family: "%10"; }
         #nwRail, #nwSideNav, #nwControls, #nwBrowser, #nwFooterHost {
@@ -506,20 +510,15 @@ static QString noctwadeSheet(const ThemeColors &c, const Noctwade::Look &look) {
         #nwReadout { border-top: 1px solid %2; }
         #nwControls[nwTerminal="true"] #nwReadout { border:none; }
         #nwTarget { color: %3; font-size: 13px; font-weight: 600; }
-        #nwTargetChevron { color:%3; font-size:19px; }
-        #nwReadout QPushButton#nwTargetLink { background:transparent; padding:0; border:1px solid transparent; }
+        #nwReadout QPushButton#nwTargetLink { background:transparent; padding:0; border:1px solid transparent; border-radius:%13px; }
         #nwReadout QPushButton#nwTargetLink:hover {background:%5;}
-        #nwReadout QPushButton#nwTargetLink:focus {border:1px solid %3;}
+        #nwReadout QPushButton#nwTargetLink:focus, #nwReadout QPushButton#nwTargetLink:pressed {background:%6;}
         #nwDivider {background:%2; border:none;}
-        #nwAddressToggle {font-size:12px; font-weight:bold;}
-        #nwBrowser QToolButton#nwAddressToggle {border:1px solid %2; color:%4;}
-        #nwBrowser QToolButton#nwAddressToggle:checked {color:%3; border-color:%3; background:%5;}
-        #nwBrowser QToolButton#nwAddressToggle:hover {border-color:%3;}
         #nwBrowser QToolButton#nwTableMode {padding:4px;}
         #nwBrowser QToolButton#nwTableMode:checked {background:%5; color:%3;}
-        #nwBrowser QTabBar::tab:top { padding:7px 12px; font-weight:600; }
-        #nwBrowser QTabBar::tab:top:selected {background:%5; border-bottom:2px solid %3;}
-        #nwBrowser QTabBar::tab:top:hover {color:%3;}
+        #nwBrowser QTabBar::tab:top { padding:6px 12px; margin:3px 4px 3px 0; font-weight:600; border:1px solid transparent; border-radius:%13px; }
+        #nwBrowser QTabBar::tab:top:selected {background:%5; color:%3; border-color:%6;}
+        #nwBrowser QTabBar::tab:top:hover {color:%3; background:%5;}
         #nwBrowser QScrollBar:vertical, QDialog QScrollBar:vertical, #nwFooterHost QScrollBar:vertical { width:10px; background:transparent; margin:0; }
         #nwBrowser QScrollBar::handle:vertical, QDialog QScrollBar::handle:vertical, #nwFooterHost QScrollBar::handle:vertical {background:%2; min-height:24px; margin:0 2px; border-radius:3px;}
         #nwBrowser QScrollBar::handle:vertical:hover, QDialog QScrollBar::handle:vertical:hover, #nwFooterHost QScrollBar::handle:vertical:hover {background:%4;}
@@ -536,12 +535,13 @@ static QString noctwadeSheet(const ThemeColors &c, const Noctwade::Look &look) {
         #nwStatusCard { background: transparent; border: none; }
         #nwControls[nwTerminal="true"] #nwTime { font-size: 34px; letter-spacing: 0; }
         #nwControls[nwTerminal="true"] #nwState { font-size: 15px; letter-spacing: 1px; }
-        #nwSearch { background: %9; border: 1px solid %2; padding: 6px; border-radius: %8px; }
-        #nwBrowser QLineEdit#nwFilterField { border:1px solid %2; background:%9; border-radius:5px; padding:2px 6px; font-size:12px; }
+        #nwSearch { background: %9; border: 1px solid %2; padding: 4px 6px; border-radius: %13px; }
+        #nwBrowser QLineEdit#nwFilterField { border:1px solid %2; background:%1; border-radius:%13px; padding:2px 8px; font-size:13px; }
+        #nwBrowser QLineEdit#nwFilterField:hover { border-color:%4; }
         #nwBrowser QLineEdit#nwFilterField:focus { border-color:%3; background:%1; }
         #nwSearch:focus { border-color: %3; }
         #nwRail QToolButton, #nwBrowser QToolButton, #nwSideNav QPushButton, #nwFooterHost QToolButton {
-            border: 1px solid transparent; border-radius: %8px; background: transparent; padding: 4px;
+            border: 1px solid transparent; border-radius: %13px; background: transparent; padding: 4px;
         }
         #nwRail QToolButton:hover, #nwBrowser QToolButton:hover, #nwFooterHost QToolButton:hover, QPushButton:hover { background: %5; color: %3; }
         #nwRail QToolButton:focus, #nwBrowser QToolButton:focus, #nwSideNav QPushButton:focus, #nwFooterHost QToolButton:focus, QPushButton:focus { border-color: %3; }
@@ -552,11 +552,16 @@ static QString noctwadeSheet(const ThemeColors &c, const Noctwade::Look &look) {
         #nwGroups, #nwAdd, #nwStudio { color: %3; }
         #nwBrowser QToolButton#nwFirstServer { color:%3; font-weight:600; background:%5; padding: 5px 13px; }
         #nwBrowser QToolButton#nwFirstServer:hover, #nwBrowser QToolButton#nwFirstServer:focus { border-color:%3; background:%6; }
-        #nwRail QToolButton#nwStudio, #nwBrowser QToolButton#nwAdd { background: %5; color: %3; padding: 5px 8px; }
-        #nwRail QToolButton#nwStudio:hover, #nwBrowser QToolButton#nwAdd:hover { background: %6; border-color: %3; }
+        #nwRail QToolButton#nwStudio { background: %5; color: %3; padding: 5px 8px; }
+        #nwRail QToolButton#nwStudio:hover { background: %6; }
         QPushButton { border: 1px solid %2; border-radius: %8px; background: %9; padding: 5px 10px; }
         QPushButton:default { border-color: %3; }
-        #tabWidget::pane { border: none; }
+        #nwBrowser QTabWidget#tabWidget::pane { border:none; background:transparent; }
+        #nwBrowser #profilesTableView {border:1px solid %2; border-radius:%8px; padding:3px;}
+        #nwBrowser #profilesTableView QScrollBar:vertical {margin:7px 0;}
+        #nwBrowser #profilesTableView QScrollBar:horizontal {margin:0 7px;}
+        #nwBrowser #profilesTableView QTableCornerButton::section {border:none;background:%9;}
+        #nwBrowser #profilesTableView QHeaderView {background:%9; border:none;}
         QDialog QLabel[colorRole="tag"] { color: %3; }
         QTabWidget::pane { border: 1px solid %2; border-radius: %8px; background: %1; }
         QTabBar::tab:top { background: transparent; color: %4; padding: 6px 10px; border-bottom: 2px solid transparent; }
@@ -593,7 +598,29 @@ static QString noctwadeSheet(const ThemeColors &c, const Noctwade::Look &look) {
         QDialog QComboBox QLineEdit, QDialog QAbstractSpinBox QLineEdit { padding: 0; border: none; }
         QToolTip { padding: 4px; border: 1px solid %2; }
     )qss").arg(c.base.name(), edge.name(), c.link.name(), c.placeholder.name(), hover.name(), c.highlight.name(),
-                 ink.name(), QString::number(look.radius), c.window.name(), NoctwadeFontFamily(look.font), NoctwadeFontFamily(Noctwade::Mono), c.base.lightness()<128 ? QStringLiteral("#ff9181"):QStringLiteral("#aa3427"));
+                 ink.name(), QString::number(look.radius), c.window.name(), NoctwadeFontFamily(look.font), NoctwadeFontFamily(Noctwade::Mono), c.base.lightness()<128 ? QStringLiteral("#ff9181"):QStringLiteral("#aa3427"), QString::number(qMin(look.radius,10)));
+    if (!look.sidebar) {
+        auto field=blendToward(c.text,c.window,.045);
+        sheet += QStringLiteral(R"qss(
+            #nwRail, #nwBrowser, #nwControls {border:none; border-radius:0;}
+            #nwRail {background:%1; border-bottom:1px solid %2;}
+            #nwBrowser {background:%1; border-right:1px solid %2;}
+            #nwControls {background:%3;}
+            #nwBrowser #profilesTableView {background:%1;}
+            #nwBrowser #nwTitle {font-size:23px;font-weight:600;letter-spacing:-0.6px;}
+            #nwRail #nwWordmark {font-size:20px;font-weight:600;letter-spacing:-0.5px;}
+            #nwRail QToolButton#nwStudio, #nwBrowser QToolButton#nwGroups {color:%4;background:transparent; font-weight:500;}
+            #nwBrowser #nwSearch {background:%5;padding:4px 9px;}
+            #nwBrowser QTabBar::tab:top:selected {color:%4;background:%5;border-color:transparent;}
+            #nwBrowser QToolButton#nwFirstServer {background:%6;color:%7; font-size:15px; padding:6px 18px;}
+            #nwBrowser QToolButton#nwFirstServer:hover, #nwBrowser QToolButton#nwFirstServer:focus {background:%8;border-color:%4;}
+            #nwControls #nwTarget {color:%4; font-size:15px;}
+            #nwReadout QLabel {font-size:13px;}
+            QDialog#themeStudio, #themeStudio QWidget {font-family:"%9";}
+        )qss").arg(c.window.name(),edge.name(),c.base.name(),c.text.name(),field.name(),c.link.name(),ink.name(),
+                   blendToward(c.link,c.text,.88).name(),NoctwadeFontFamily(look.font));
+    }
+    return sheet;
 }
 
 QString NoctwadeStyleSheet(const Noctwade::Look &look) {
@@ -619,9 +646,14 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
 
     const auto lowerTheme = theme.toLower();
     const auto &themes = customThemes();
-    const bool leavingCustom = themes.contains(current_theme.toLower()) || Noctwade::isPreset(current_theme) || current_theme.compare("Custom", Qt::CaseInsensitive) == 0;
+    const bool wasNoctwade = Noctwade::isPreset(current_theme) || current_theme.compare("Custom", Qt::CaseInsensitive) == 0;
+    const bool leavingCustom = themes.contains(current_theme.toLower()) || wasNoctwade;
     const bool noctwade = Noctwade::isPreset(theme) || lowerTheme == "custom";
     const bool enteringCustom = noctwade || themes.contains(lowerTheme);
+    // All studio looks use the same Fusion base. Replacing it tears down
+    // every polished widget, even when only the artwork changed.
+    const bool reuseStyle = wasNoctwade && noctwade && !qApp->styleSheet().isEmpty();
+    const auto previousPalette = qApp->palette();
     const auto look = noctwade ? Noctwade::forTheme(theme) : Noctwade::Look{};
     const ThemeColors colors = noctwade ? lookColors(look) : themes.value(lowerTheme);
 
@@ -634,12 +666,14 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
         // The whole palette goes on first, or a colour role leaks from Qt or the previous theme.
         auto palette = buildThemePalette(colors);
         if (noctwade) {
-            if (QStyle *fusion = QStyleFactory::create("Fusion")) qApp->setStyle(fusion);
+            if (!reuseStyle) {
+                if (QStyle *fusion = QStyleFactory::create("Fusion")) qApp->setStyle(fusion);
+            }
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
             palette.setColor(QPalette::Accent, colors.link);
 #endif
         }
-        qApp->setPalette(palette);
+        if (!reuseStyle || previousPalette != palette) qApp->setPalette(palette);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
         // After the palette: Qt darkens a title bar only while the app palette is dark.
         requestColorScheme(colors.windowText.lightness() > colors.window.lightness() ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
@@ -692,20 +726,19 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
     QString sheet = themeSheet + overlayStyleSheet(tokens);
     if (windows11Tabs) sheet += windows11TabStyleSheet(qApp->palette(), tokens);
     if (macosPane) sheet += macPaneStyleSheet(tokens);
-    qApp->setStyleSheet(sheet);
-
-    // Every setStyle() above - setStyleSheet() runs one itself whenever it installs or drops the
-    // proxy - refills Qt's per-class platform font table (QMenu/QAbstractItemView/QMessageBox...),
-    // which outranks the app font. Re-asserting the font drops the table; the second sheet call is
-    // a plain repolish that re-resolves the widgets the table already stamped (#1829).
-    qApp->setFont(qApp->font());
-    qApp->setStyleSheet(sheet);
+    if (reuseStyle) {
+        if (previousPalette != qApp->palette() || qApp->styleSheet() != sheet)
+            qApp->setStyleSheet(sheet);
+    } else {
+        qApp->setStyleSheet(sheet);
+        // Installing a style or the QSS proxy refills Qt's per-class platform
+        // font table (#1829). Ordinary palette changes do not; one pass suffices.
+        qApp->setFont(qApp->font());
+        qApp->setStyleSheet(sheet);
+    }
 
     current_theme = theme;
-    standardIcons.clear();
-    // Loaded with the restyle, so the next dialog's validation marks don't pay for them.
-    for (const auto pixmap : {QStyle::SP_MessageBoxCritical, QStyle::SP_MessageBoxWarning}) standardIcon(pixmap);
-
+    standardIcons.clear(); // Resolve lazily: Windows may load standard icons from disk.
     emit themeChanged(theme);
 }
 

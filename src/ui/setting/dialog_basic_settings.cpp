@@ -19,6 +19,7 @@
 #include "include/engine/services/SettingsService.h"
 #include "include/ui/setting/ServiceCheckSelector.h"
 #include "include/ui/utils/MotionPrefs.h"
+#include "include/ui/utils/PageTurn.hpp"
 #include "include/ui/utils/ValidationForm.h"
 
 #include <QStyleFactory>
@@ -393,16 +394,19 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
         ui->theme->setCurrentIndex(themeId);
     } else {
         if (snapshot_.theme == "Custom") ui->theme->setCurrentIndex(ui->theme->findData(QStringLiteral("Custom")));
-        else ui->theme->setCurrentText(snapshot_.theme == "Terminal" ? QStringLiteral("Noctwade") : snapshot_.theme);
+        else ui->theme->setCurrentText(Noctwade::canonicalTheme(snapshot_.theme));
     }
     connect(ui->theme, &QComboBox::currentIndexChanged, this, [=,this](int index) {
         CACHE.theme = ui->theme->currentData().toString();
         if (CACHE.theme.isEmpty()) CACHE.theme = ui->theme->currentText().trimmed();
+        if (auto *desk=window()->findChild<QWidget*>("desk"); desk && desk->isAncestorOf(this))
+            Noctwade::PageTurn::from(desk,{});
         themeManager()->ApplyTheme(CACHE.theme);
         refreshUrlSchemeStatus();
     });
 
     auto *studioButton = new QPushButton(tr("Theme Studio…"), ui->theme_box);
+    studioButton->setObjectName("settingsStudio");
     studioButton->setToolTip(tr("Save and apply changes in the studio without closing Settings"));
     auto *themeRow = new QHBoxLayout;
     ui->gridLayout_theme->removeWidget(ui->theme);
@@ -410,8 +414,10 @@ DialogBasicSettings::DialogBasicSettings(QWidget *parent)
     themeRow->addWidget(studioButton);
     ui->gridLayout_theme->addLayout(themeRow, 0, 1);
     connect(studioButton, &QPushButton::clicked, this, [this] {
-        ThemeStudio studio(Noctwade::forTheme(themeManager()->current_theme), this);
-        if (studio.edit() != QDialog::Accepted) return;
+        {
+            ThemeStudio studio(Noctwade::forTheme(themeManager()->current_theme), this);
+            if (studio.edit() != QDialog::Accepted) return;
+        }
         // Unlike the combo preview, the studio explicitly saves and applies. Keep other Settings edits pending.
         CACHE.openTheme = CACHE.theme = snapshot_.theme = QStringLiteral("Custom");
         Configs::dataManager->settingsRepo->theme = CACHE.theme;
@@ -634,8 +640,7 @@ void DialogBasicSettings::refreshUrlSchemeStatus() {
     show(ui->file_assoc_status, Association::ConfigFiles);
 }
 
-void DialogBasicSettings::accept() {
-    if (!form->validateAll()) return;
+Configs::SettingsValues DialogBasicSettings::draftValues() const {
     Configs::SettingsValues proposed = snapshot_;
 
     proposed.inbound_address = ui->inbound_address->text().trimmed();
@@ -663,8 +668,7 @@ void DialogBasicSettings::accept() {
 
     proposed.url_scheme_auto_register = ui->url_scheme_auto_register->isChecked();
     proposed.file_assoc_auto_register = ui->file_assoc_auto_register->isChecked();
-    const bool registrationTurnedOn = (!snapshot_.url_scheme_auto_register && proposed.url_scheme_auto_register) ||
-                                      (!snapshot_.file_assoc_auto_register && proposed.file_assoc_auto_register);
+
 
     proposed.max_log_line = ui->max_log_line->text().trimmed().toInt();
     proposed.log_level = ui->log_level->currentText().trimmed();
@@ -735,7 +739,14 @@ void DialogBasicSettings::accept() {
     proposed.use_mozilla_certs = ui->mozilla_cert->isChecked();
     S_SAVE_BOOL(xray_use_system_ca)
     S_SAVE_BOOL(kill_switch)
+    return proposed;
+}
 
+void DialogBasicSettings::accept() {
+    if (!form->validateAll()) return;
+    auto proposed = draftValues();
+    const bool registrationTurnedOn = (!snapshot_.url_scheme_auto_register && proposed.url_scheme_auto_register) ||
+                                      (!snapshot_.file_assoc_auto_register && proposed.file_assoc_auto_register);
     if (const auto error = Engine::SettingsService::ApplyEdit(snapshot_, proposed, {.interactive = true})) {
         MessageBoxWarning(windowTitle(), SettingsApplyErrorText(*error));
         return;

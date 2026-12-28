@@ -20,6 +20,7 @@ public:
                        ConnectionSwitch *tun = nullptr, ConnectionSwitch *proxy = nullptr);
     void setLook(const Look &look);
     const Look &look() const { return current; }
+    void setEmpty(bool empty);
     void setPage(bool servers);
     void setJournal(bool visible);
     QRect box(int part) const;
@@ -43,6 +44,7 @@ private:
     QWidget *wordmark;
     QWidget *columns, *journal, *details;
     bool serverPage = false, logOpen = true;
+    bool emptySession = false;
     bool preview;
 };
 }

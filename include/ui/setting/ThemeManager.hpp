@@ -71,7 +71,7 @@ signals:
 private:
     int m_paneCornerRadius = 0;
     bool m_softTableSelection = false;
-    QHash<int, QIcon> standardIcons; // the current style's; ApplyTheme() reloads the message box icons
+    QHash<int, QIcon> standardIcons; // resolved on demand for the current style
     bool applying = false;
 };
 

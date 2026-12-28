@@ -1,7 +1,15 @@
+#include "include/ui/utils/MotionTrack.hpp"
+#include "include/ui/utils/SmoothWheel.hpp"
+#include "include/ui/utils/PageTurn.hpp"
 #include "include/ui/widget/SessionDial.hpp"
 #include "include/ui/utils/MotionPrefs.h"
 #include <QVariantAnimation>
 #include <QStackedWidget>
+#include <QButtonGroup>
+#include <QSettings>
+#include <QLabel>
+#include <QScrollBar>
+#include <QWheelEvent>
 #include <QGridLayout>
 #include <QPainterPath>
 #include "include/ui/setting/ThemeStudio.hpp"
@@ -39,6 +47,9 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QTabBar>
+#include <QStyle>
+#include "include/ui/utils/ThemedIcon.hpp"
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <functional>
@@ -47,84 +58,175 @@
 namespace {
     QString tx(const char *text) { return QCoreApplication::translate("ThemeStudio", text); }
 
+    enum StudioSymbol { GridIcon, HistoryIcon, StarIcon, FolderIcon, ImportedIcon, DownloadIcon, UploadIcon, ExpandIcon, PauseIcon, PlayIcon, PanelIcon, ArrowIcon, CheckIcon, SearchIcon };
+    QIcon studioSymbol(StudioSymbol type, QColor ink) {
+        QPixmap pm(72,72);pm.fill(Qt::transparent);
+        QPainter p(&pm);p.scale(3,3);p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QPen(ink,1.65,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        switch(type) {
+        case GridIcon:
+            for(int x:{3,14})for(int y:{3,14})p.drawRoundedRect(QRect(x,y,7,7),1,1);
+            break;
+        case HistoryIcon:
+            p.drawArc(QRect(3,3,18,18),155*16,-310*16);p.drawPolyline(QPolygonF{{2,4},{2,9},{7,9}});
+            p.drawPolyline(QPolygonF{{12,7},{12,12},{15,14}});break;
+        case StarIcon:p.drawPolygon(QPolygonF{{12,2},{15,8.5},{22,9.5},{17,14.4},{18.2,21.5},{12,18},{5.8,21.5},{7,14.4},{2,9.5},{9,8.5}});break;
+        case FolderIcon: case ImportedIcon:
+            p.drawPolygon(QPolygonF{{2,4},{9,4},{12,7},{22,7},{22,20},{2,20}});
+            if(type==ImportedIcon){p.drawLine(12,10,12,17);p.drawPolyline(QPolygonF{{9,14},{12,17},{15,14}});}break;
+        case UploadIcon:case DownloadIcon:
+            p.drawLine(4,21,20,21);if(type==DownloadIcon){p.translate(0,20);p.scale(1,-1);}
+            p.drawLine(12,3,12,16);p.drawPolyline(QPolygonF{{6,9},{12,3},{18,9}});break;
+        case ExpandIcon:
+            for(int i=0;i<2;++i){p.drawPolyline(QPolygonF{{15,3},{21,3},{21,9}});p.drawLine(21,3,14,10);p.translate(24,24);p.rotate(180);}break;
+        case PauseIcon: for(int x:{6,14})p.drawRoundedRect(QRect(x,4,4,16),1,1);break;
+        case PlayIcon: p.drawPolygon(QPolygonF{{6,4},{20,12},{6,20}});break;
+        case PanelIcon: p.drawRoundedRect(QRect(2,3,20,18),2,2);p.drawLine(2,9,22,9);p.drawLine(10,9,10,21);break;
+        case ArrowIcon: p.drawLine(4,12,20,12);p.drawPolyline(QPolygonF{{11,5},{4,12},{11,19}});break;
+        case CheckIcon:p.drawPolyline(QPolygonF{{5,12},{10,17},{19,7}});break;
+        case SearchIcon:p.drawEllipse(QRect(3,3,14,14));p.drawLine(15,15,21,21);break;
+        }
+        p.end();pm.setDevicePixelRatio(3);return QIcon(pm);
+    }
+
+    class PreviewSwitch final : public QCheckBox {
+    public:
+        explicit PreviewSwitch(QString label) : QCheckBox(label) {
+            setFixedHeight(32);setCursor(Qt::PointingHandCursor);
+        }
+        QSize sizeHint()const override{return {fontMetrics().horizontalAdvance(text())+56,32};}
+        bool hitButton(const QPoint &p)const override{return rect().contains(p);}
+        void paintEvent(QPaintEvent *)override{
+            QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(palette().text().color());p.drawText(rect().adjusted(0,0,-49,0),Qt::AlignVCenter|Qt::AlignLeft,text());
+            p.setPen(Qt::NoPen);p.setBrush(isChecked()?palette().link():QBrush(QColor("#686964")));
+            p.drawRoundedRect(QRectF(width()-39,6,38,20),10,10);
+            p.setBrush(isChecked()?palette().window():palette().text());p.drawEllipse(QPointF(width()-(isChecked()?11:29),16),7.,7.);
+            if(hasFocus()){p.setPen(palette().link().color());p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(width()-41,4,41,24),12,12);}
+        }
+    };
+
     class PresetTile final : public QAbstractButton {
     public:
-        PresetTile(const QString &id, Noctwade::Look look, QWidget *parent) : QAbstractButton(parent) {
+        PresetTile(const QString &id, Noctwade::Look look, QWidget *parent, QString file={}) : QAbstractButton(parent), source(file) {
             setText(id);
             setAccessibleName(id);
             setCheckable(true);
             setCursor(Qt::PointingHandCursor);
             setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
-            setFixedHeight(108);
+            setFixedHeight(178);
+            setToolTip(id);
+            selection.setEasingCurve(QEasingCurve::OutCubic);
+            connect(&selection,&QVariantAnimation::valueChanged,this,[this](QVariant v){selected=v.toReal();update();});
+            connect(this,&QAbstractButton::toggled,this,[this](bool on){
+                Noctwade::retarget(selection,selected,on?1.:0.,150,this);
+            });
             connect(&lift,&QVariantAnimation::valueChanged,this,[this](QVariant v){zoom=v.toReal();update();});
             lift.setEasingCurve(QEasingCurve::OutCubic);
-            accent=look.accent;
+
+            if (source.isEmpty()) renderPreview(look);
+        }
+        void renderPreview(Noctwade::Look look) {
+            swatch=look.accent;
             anchor=look.buttonPosition.y()/100.;
             // Render at the same aspect as a session, once. Never stretch a round button.
             const auto render=[&] {
                 auto *power=new StartStopButton;
                 SessionPanel scene(nullptr,power);
                 scene.setPalette(NoctwadePalette(look));
-                scene.resize(452,204);
+                scene.resize(480,240);
                 look.label=false;
                 look.buttonSize=qBound(56,look.buttonSize*2/3,119);
                 if (look.shape==Noctwade::Sun) look.buttonSize=144;
-                look.buttonPosition.setY(qBound(23,look.buttonPosition.y(),81));
+                if (look.scene!=Noctwade::Map) look.buttonPosition.setY(qBound(23,look.buttonPosition.y(),81));
                 scene.setEmbedded(true);
                 scene.setLook(look);
                 power->setLook(look,NoctwadePalette(look));
                 power->setState(StartStopButton::State::Idle);
                 power->setDim(1);
-                return scene.grab().scaled(452,204,Qt::KeepAspectRatio,Qt::SmoothTransformation);
+                return scene.grab().scaled(480,240,Qt::KeepAspectRatio,Qt::SmoothTransformation);
             };
-            if(parent->objectName()=="builtinThemes") {
-                const QString key=QStringLiteral("noctwade-tile:")+id;
+            if(source.isEmpty()) {
+                const QString key=QStringLiteral("noctwade-tile:")+text();
                 if(!QPixmapCache::find(key,&image)) { image=render();QPixmapCache::insert(key,image); }
             } else image=render();
         }
-        QSize sizeHint() const override { return {155,108}; }
-        QSize minimumSizeHint() const override { return {90,108}; }
+        QSize sizeHint() const override { return {245,178}; }
+        QSize minimumSizeHint() const override { return {118,178}; }
     protected:
         void enterEvent(QEnterEvent *) override { animate(1.); }
         void leaveEvent(QEvent *) override { animate(0.); }
         void paintEvent(QPaintEvent *) override {
+            // Personal themes can contain several MB of art. Load only tiles in view.
+            if (image.isNull() && !source.isEmpty()) {
+                Noctwade::Look look;
+                if (!Noctwade::readLook(source,look)) {
+                    setToolTip(tx("Theme not loaded"));look=Noctwade::preset("Original");
+                }
+                renderPreview(look);
+            }
             QPainter p(this);
             p.setRenderHint(QPainter::Antialiasing);
             p.setRenderHint(QPainter::SmoothPixmapTransform);
-            const QRectF frame=QRectF(rect()).adjusted(2,2,-2,-2);
-            QPainterPath edge;edge.addRoundedRect(frame,10,10);
-            p.save();p.setClipPath(edge);p.fillRect(frame,palette().base());
-            const QRect picture(2,2,width()-4,height()-34);
-            p.save();p.setClipRect(picture,Qt::IntersectClip);
-            const auto extent=image.size().scaled(picture.size(),Qt::KeepAspectRatioByExpanding)*(1.+zoom*.045);
-            QRect destination({},extent);destination.moveCenter(picture.center());
-            // Anchor the crop to the scene when the studio is very wide.
-            if(destination.height()>picture.height()+8)
-                destination.moveTop(picture.top()-qRound((destination.height()-picture.height())*anchor));
-            p.drawPixmap(destination,image);p.restore();
-            if(isChecked()) {
-                auto tint=accent;tint.setAlpha(25);p.fillRect(0,height()-32,width(),32,tint);
-                p.setPen(Qt::NoPen);p.setBrush(accent);p.drawEllipse(QPoint(width()-18,18),10,10);
-                p.setPen(QPen(accent.lightness()>132?QColor("#121820"):QColor(Qt::white),1.9,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-                p.drawPolyline(QPolygonF{{-4.,0.},{-1.,3.},{4.,-3.}}.translated(width()-18,18));
-            }
+            const QRectF frame(2,5-zoom*3+(isDown()?2:0),width()-4,height()-40);
+            QPainterPath edge; edge.addRoundedRect(frame,11,11);
+            p.save(); p.setClipPath(edge);
+            const auto extent=image.size().scaled(frame.size().toSize(),Qt::KeepAspectRatioByExpanding)*(1.+zoom*.09);
+            QRectF destination(QPointF(),extent);
+            destination.moveCenter(frame.center());
+            destination.moveTop(frame.top()-(destination.height()-frame.height())*anchor);
+            p.drawPixmap(destination,image,QRectF(image.rect()));
             p.restore();
-            auto f=font();f.setPixelSize(13);f.setBold(true);p.setFont(f);p.setPen(palette().text().color());
-            p.drawText(rect().adjusted(7,height()-32,-7,-2),Qt::AlignCenter,p.fontMetrics().elidedText(text(),Qt::ElideRight,width()-14));
-            auto border=isChecked()?accent:palette().text().color();
-            border.setAlpha(isChecked() ? 235 : underMouse() || hasFocus() ? 143 : 34);
-            p.setBrush(Qt::NoBrush);p.setPen(QPen(border,isChecked()?2:1));p.drawPath(edge);
+            auto border=palette().text().color(); border.setAlphaF(.09+.26*zoom);
+            p.setBrush(Qt::NoBrush); p.setPen(QPen(border,1)); p.drawPath(edge);
+            auto highlight=palette().link().color();
+            if(hasFocus() && window()->testAttribute(Qt::WA_KeyboardFocusChange)) {
+                p.setPen(QPen(highlight,1.5,Qt::DashLine)); p.drawPath(edge);
+            }
+            auto f=font(); f.setPixelSize(15); f.setWeight(QFont::Medium); p.setFont(f);
+            auto ink=palette().text().color(); ink.setAlphaF(.72+.28*qMax(zoom,selected)); p.setPen(ink);
+            p.drawText(QRect(23,height()-33,width()-51,28),Qt::AlignLeft|Qt::AlignVCenter,p.fontMetrics().elidedText(text(),Qt::ElideRight,width()-51));
+            p.setPen(Qt::NoPen); p.setBrush(swatch);p.drawEllipse(QPointF(10,height()-19),4.,4.);
+            if(selected>0) {
+                highlight.setAlphaF(selected); p.setPen(Qt::NoPen); p.setBrush(highlight);
+                p.setBrush(Qt::NoBrush);p.setPen(QPen(highlight,1.5));p.drawPath(edge);
+                p.setPen(QPen(highlight,1.8,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+                p.drawPolyline(QPolygonF{{0.,0.},{4.,4.},{12.,-5.}}.translated(width()-19,height()-19));
+            }
         }
     private:
         void animate(double target) {
-            lift.stop(); lift.setStartValue(zoom); lift.setEndValue(target);
-            lift.setDuration(MotionPrefs::enabled()?200:0); lift.start();
+            Noctwade::retarget(lift,zoom,target,180,this);
         }
-        QVariantAnimation lift;
-        qreal zoom=0,anchor=.5;
+        QVariantAnimation lift,selection;
+        qreal zoom=0,anchor=.5,selected=0;
         QPixmap image;
-        QColor accent;
+        QString source;
+        QColor swatch;
     };
+
+    QString themeFile(const QString &name) {
+        return QStringLiteral("nw-")+QString::fromLatin1(name.toUtf8().toHex())+".nwtheme";
+    }
+
+    QString themeName(const QString &file) {
+        return QString::fromUtf8(QByteArray::fromHex(QFileInfo(file).completeBaseName().mid(3).toLatin1()));
+    }
+
+    // Keep imported files separate from originals and user-authored copies.
+    QString addImport(const QDir &folder, Noctwade::Look &look) {
+        if (!QDir().mkpath(folder.absolutePath())) return {};
+        const auto base=look.name.isEmpty() ? tx("Imported theme") : look.name;
+        for (int n=1;;++n) {
+            const QString suffix=n==1 ? QString() : QStringLiteral(" (%1)").arg(n);
+            auto name=base.left(48-suffix.size());
+            while (!name.isEmpty() && ((name+suffix).toUtf8().size()>116 || name.back().isHighSurrogate())) name.chop(1);
+            look.name=name+suffix;
+            const auto path=folder.filePath(themeFile(look.name));
+            if (QFileInfo::exists(path)) continue;
+            return Noctwade::writeLook(path,look) ? path : QString();
+        }
+    }
 
     class LayoutPreview final : public QAbstractButton {
     public:
@@ -267,7 +369,22 @@ namespace {
     QString themeFilter() { return tx("Noctwade themes (*.nwtheme)"); }
 }
 
-ThemeStudio::ThemeStudio(const Noctwade::Look &look, QWidget *parent) : QDialog(parent), draft(look) {}
+ThemeStudio::ThemeStudio(const Noctwade::Look &look, QWidget *parent) : QDialog(parent), original(look), draft(look) {}
+
+bool ThemeStudio::leaveForNavigation() {
+    if (!Noctwade::sameLook(original,draft)) {
+        const auto choice=QMessageBox::question(this,tx("Theme Studio"),
+            QStringLiteral("Применить изменения темы перед переходом?"),
+            QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel);
+        if (choice==QMessageBox::Cancel) return false;
+        if (choice==QMessageBox::Save) {
+            findChild<QPushButton*>("studioApply")->click();
+            return result()==QDialog::Accepted;
+        }
+    }
+    reject();
+    return true;
+}
 
 int ThemeStudio::edit(bool layoutFirst) {
     using namespace Noctwade;
@@ -281,8 +398,34 @@ int ThemeStudio::edit(bool layoutFirst) {
         #studioHeader { font-size: 22px; font-weight: 600; }
         #themeStudio QPushButton {border-radius:6px;}
         #themeStudio QPushButton:disabled {color:%2; border-color:%3;}
-        #studioShelf {background:%4;border-radius:8px;}
-        #studioShelf QPushButton:checked {background:%5; color:%1; font-weight:600;}
+        #catalogNav {border:none;border-right:1px solid %3;}
+        #catalogNav QPushButton {text-align:left;padding:11px 10px;border:none;background:transparent;color:%2;}
+        #catalogNav QPushButton:hover, #catalogNav QPushButton:focus {color:%1;background:%4;}
+        #catalogNav QPushButton:checked {color:%1;background:%5;font-weight:600;}
+        #catalogNav QPushButton {font-size:15px;}
+        #catalogSearch {min-width:112px;}
+        #themeStudio QPushButton[flatTool="true"]{border:none;background:transparent;padding:7px 10px;font-size:14px;}
+        #themeStudio QPushButton[flatTool="true"]:hover {background:%5;}
+        #themeStudio #studioCreate,#themeStudio #studioArrange, #themeStudio #studioCustomize,#themeStudio #studioCopy {border:1px solid %3;background:%4;font-size:14px;padding:8px 14px;}
+        #themeStudio #studioCreate:hover,#themeStudio #studioArrange:hover,#themeStudio #studioCustomize:hover,#themeStudio #studioCopy:hover {background:%5;}
+        #themeStudio #catalogFoot,#themeStudio #sampleFoot {border:none;border-top:1px solid %3;}
+        #themeStudio #toolPane {border:none;border-right:1px solid %3;}
+        #themeStudio #studioSegments {border:none;border-radius:8px;background:%4;}
+        #studioSegments QPushButton {border:none;background:transparent;color:%2;padding:6px;}
+        #studioSegments QPushButton:hover {color:palette(text);}
+        #studioSegments QPushButton:checked {background:palette(window);color:palette(text);font-weight:600;}
+        #studioTabs QScrollBar:vertical {width:8px;background:transparent;}
+        #studioTabs QScrollBar::handle:vertical {background:%3;min-height:32px;border-radius:4px;}
+        #studioTabs QScrollBar::add-line:vertical,#studioTabs QScrollBar::sub-line:vertical {height:0;}
+        #studioTabs QScrollBar::add-page:vertical,#studioTabs QScrollBar::sub-page:vertical {background:transparent;}
+        #catalogHeading {font-size:23px;font-weight:600;}
+        #catalogSearch {padding:7px 12px;border:1px solid %3;border-radius:8px;background:%4;}
+        #catalogSearch:focus {border-color:%1;}
+        #catalogScroll, #catalogScroll > QWidget > QWidget {background:transparent;border:none;}
+        #catalogScroll QScrollBar:vertical {width:9px;background:transparent;}
+        #catalogScroll QScrollBar::handle:vertical {background:%3;min-height:36px;border-radius:4px;}
+        #catalogScroll QScrollBar::handle:vertical:hover {background:%2;}
+        #catalogScroll QScrollBar::add-line:vertical, #catalogScroll QScrollBar::sub-line:vertical {height:0;}
         #studioTabs QTabBar::tab:hover {color:%1;}
         #studioTabs QSlider::handle:horizontal:hover {border:1px solid %4;}
         #studioTabs QSlider::groove:horizontal {border-radius:2px;}
@@ -293,11 +436,13 @@ int ThemeStudio::edit(bool layoutFirst) {
         #studioTabs QCheckBox::indicator {width:15px;height:15px;}
         #studioTabs QToolButton:checked {background:%5;}
         #studioTabs QScrollArea {background:transparent;}
+        #studioTabs QScrollArea:focus {border:none;}
+        #studioTabs QComboBox, #studioTabs QLabel {font-size:14px;}
+        #themeStudio #studioPreview #studioHint {font-size:14px;}
+        #themeStudio #studioPreview #studioPause {font-size:14px;}
         #studioTabs QTabBar::tab:selected {font-weight:600;}
         #studioTabs QSlider::handle:horizontal:disabled {background:%2;}
-        #studioShelf QPushButton { padding: 6px 12px; border-radius: 6px; border: 1px solid transparent; }
-        #studioShelf QPushButton:checked, #studioTabs QToolButton:checked { color:%1; background:%5; border:1px solid %1; }
-        #studioShelf QPushButton:hover { border:1px solid %1; }
+        #studioTabs QToolButton:checked { color:%1; background:%5; border:1px solid %1; }
         #studioTabs QToolButton { border-radius:6px; border:1px solid %3; }
         #studioTabs QLineEdit, #studioTabs QComboBox, #studioTabs QSpinBox, #studioTabs QPushButton { border-radius:6px; }
         #studioTabs QScrollArea > QWidget > QWidget { background:transparent; }
@@ -310,7 +455,7 @@ int ThemeStudio::edit(bool layoutFirst) {
         #studioTabs QTabBar::tab:selected { border-bottom-color:%1; color:%1; }
         #studioTabs QScrollArea { border: none; }
         #studioTabs QComboBox, #studioTabs QSpinBox { min-height: 24px; }
-        #studioTabs QSlider::groove:horizontal { height: 4px; background: %3; }
+        #studioTabs QSlider::groove:horizontal { height: 4px; background: palette(midlight); }
         #studioTabs QSlider::sub-page:horizontal { background: %1; }
         #studioTabs QSlider::handle:horizontal { width: 14px; border-radius:7px; margin: -5px 0; background: %1; }
         #studioTabs QToolButton { padding: 2px; }
@@ -318,93 +463,151 @@ int ThemeStudio::edit(bool layoutFirst) {
         #studioPreview { background: transparent; }
     )").arg(accent.name(),palette().placeholderText().color().name(),palette().mid().color().name(),palette().base().color().name(),palette().highlight().color().name()));
     auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(17,14,17,14);
-    root->setSpacing(12);
-    auto *top = new QHBoxLayout;
-    root->addLayout(top);
+    root->setContentsMargins(0,0,0,0);
+    root->setSpacing(0);
+    const auto ink=palette().text().color();
+    const auto flat=[](QPushButton *b){b->setProperty("flatTool",true);b->setMinimumHeight(36);};
     auto *header = new QLabel(tx("Theme Studio"),this);
     header->setObjectName("studioHeader");
-    top->addWidget(header);
-    top->addStretch(1);
     auto *undo = new QPushButton(QStringLiteral("↶"),this);
     auto *redo = new QPushButton(QStringLiteral("↷"),this);
     auto *restore = new QPushButton(tx("Reset"),this);
-    auto *library = new QPushButton(tx("My themes"),this);
+
     auto *importButton = new QPushButton(tx("Import…"),this);
     auto *share = new QPushButton(tx("Export…"),this);
     for (auto *b : {undo,redo}) {
-        b->setFixedSize(33,30);
+        b->setFixedSize(34,34);
         b->setStyleSheet(QStringLiteral("font-size: 19px; padding: 1px;"));
     }
     undo->setToolTip(tx("Undo")+"  Ctrl+Z"); redo->setToolTip(tx("Redo")+"  Ctrl+Y");
     undo->setAccessibleName(tx("Undo")); redo->setAccessibleName(tx("Redo"));
     undo->setShortcut(QKeySequence::Undo); redo->setShortcut(QKeySequence::Redo);
-    for (auto *b : {undo,redo,restore,importButton,share}) top->addWidget(b);
-    auto *shelfBar=new QFrame(this);shelfBar->setObjectName("studioShelf");
-    auto *switcher=new QHBoxLayout(shelfBar);switcher->setContentsMargins(5,4,5,4);
-    auto *builtIns=new QPushButton(tx("Presets"));
-    for(auto *b:{builtIns,library}) { b->setCheckable(true);b->setCursor(Qt::PointingHandCursor);switcher->addWidget(b); }
-    builtIns->setChecked(true);
-    auto *create=new QPushButton(tx("+ New theme"));
-    auto *saveCopy=new QPushButton(tx("Save to My themes"));
-    auto *erase=new QPushButton(tx("Delete"));
-    switcher->addStretch(1);switcher->addWidget(erase);switcher->addWidget(create);switcher->addWidget(saveCopy);
-    erase->hide();
-    saveCopy->setStyleSheet(QStringLiteral("#studioShelf QPushButton { color:%1; font-weight:bold; border:1px solid %1; }").arg(accent.name()));
-    root->addWidget(shelfBar);
-    auto *shelves=new QStackedWidget(this); shelves->setFixedHeight(110);root->addWidget(shelves);
-    auto *stock=new QWidget;stock->setObjectName("builtinThemes"); shelves->addWidget(stock);
-    auto *gallery = new QHBoxLayout(stock);gallery->setContentsMargins(0,0,0,0);gallery->setSpacing(10);
-    QList<PresetTile *> tiles;
-    for (const auto &id : presets()) {
-        auto *tile = new PresetTile(id,preset(id),stock);
-        gallery->addWidget(tile,1);
-        tiles << tile;
+    for (auto *b : {undo,redo,restore,importButton,share}) flat(b);
+    importButton->setText("Импорт");share->setText("Экспорт");
+    importButton->setIcon(studioSymbol(DownloadIcon,ink));share->setIcon(studioSymbol(UploadIcon,ink));
+    auto *pages=new QStackedWidget(this);
+    root->addWidget(pages,1);
+    auto *catalog=new QWidget;
+    auto *editor=new QWidget;
+    pages->addWidget(catalog); pages->addWidget(editor);
+    auto *catalogRow=new QHBoxLayout(catalog);
+    catalogRow->setContentsMargins(0,0,0,0); catalogRow->setSpacing(0);
+    auto *nav=new QFrame; nav->setObjectName("catalogNav");nav->setFixedWidth(258);
+    auto *rail=new QVBoxLayout(nav); rail->setContentsMargins(18,18,18,22);rail->setSpacing(6);
+    header->setContentsMargins(10,8,0,16);rail->addWidget(header);
+    auto *folders=new QButtonGroup(nav);
+    enum Folder { AllThemes, RecentThemes, FavoriteThemes, MyThemes, ImportedThemes };
+    const QStringList titles{tx("All themes"),tx("Recent"),tx("Favorites"),tx("My themes"),tx("Imported")};
+    for (int i=0;i<titles.size();++i) {
+        if(i==MyThemes){auto *rule=new QFrame;rule->setFixedHeight(1);rule->setStyleSheet("background:palette(midlight)");rail->addSpacing(10);rail->addWidget(rule);rail->addSpacing(10);}
+        auto *b=new QPushButton("  "+titles[i]);b->setCheckable(true);folders->addButton(b,i);rail->addWidget(b);
+        auto *count=new QLabel(b);count->setObjectName("folderCount");count->setAttribute(Qt::WA_TransparentForMouseEvents);
+        count->setAlignment(Qt::AlignRight|Qt::AlignVCenter);count->setStyleSheet("background:transparent;color:palette(placeholder-text);font-size:13px;border:none;");
+        auto *inside=new QHBoxLayout(b);inside->setContentsMargins(0,0,10,0);inside->addWidget(count);
+        auto icon=[b,i,ink,accent](bool on){b->setIcon(studioSymbol(StudioSymbol(i),on?accent:ink));};
+        connect(b,&QPushButton::toggled,b,icon);icon(false);b->setIconSize(QSize(18,18));
     }
-    auto *personal=new QWidget; shelves->addWidget(personal);
-    auto *copies=new QHBoxLayout(personal);copies->setContentsMargins(0,0,0,0);copies->setSpacing(10);
-    auto *prevPage=new QPushButton(QStringLiteral("‹")),*nextPage=new QPushButton(QStringLiteral("›"));
-    for(auto *b:{prevPage,nextPage}) b->setFixedSize(32,44);
-    auto *cards=new QHBoxLayout;
-    copies->addWidget(prevPage);copies->addLayout(cards,1);copies->addWidget(nextPage);
-    QString selectedFile;
-    int shelfPage=0;
-    QList<PresetTile *> userTiles;
-    auto *content = new QHBoxLayout;
-    content->setSpacing(18);
-    root->addLayout(content,1);
-    auto *tabs = new QTabWidget(this);
-    tabs->setObjectName("studioTabs");
-    tabs->setMinimumWidth(325);
-    content->addWidget(tabs,43);
-    auto *previewColumn = new QVBoxLayout;
-    content->addLayout(previewColumn,57);
-    auto *demoHead = new QHBoxLayout;
-    auto *previewLabel = lineLabel({},this);
-    previewLabel->setStyleSheet(QStringLiteral("font-size:15px;font-weight:600;"));
-    previewLabel->setProperty("colorRole","tag");
-    auto *demoState = new QCheckBox(tx("Connected"),this);
-    demoHead->addWidget(previewLabel,1);
-    demoHead->addWidget(demoState);
-    auto *arrange=new QPushButton(tx("Edit window"),this);
-    arrange->setCursor(Qt::PointingHandCursor);
-    arrange->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));
+    folders->button(AllThemes)->setChecked(true);
+    auto *create=new QPushButton(tx("+ New theme"));create->setObjectName("studioCreate");create->setMinimumHeight(41);rail->addStretch();rail->addWidget(create);
+    catalogRow->addWidget(nav);
+    auto *column=new QVBoxLayout;column->setContentsMargins(32,23,26,0);column->setSpacing(12); catalogRow->addLayout(column,1);
+    auto *catalogHead=new QHBoxLayout;
+    auto *headingLabel=new QLabel;headingLabel->setObjectName("catalogHeading");
+    auto *search=new QLineEdit;search->setObjectName("catalogSearch"); search->setPlaceholderText(tx("Find theme"));
+    search->setClearButtonEnabled(true);search->setMaximumWidth(244);
+    search->addAction(studioSymbol(SearchIcon,palette().placeholderText().color()),QLineEdit::LeadingPosition);
+    headingLabel->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+    catalogHead->addWidget(headingLabel,1);catalogHead->addWidget(importButton);catalogHead->addWidget(share);catalogHead->addSpacing(12);
+    search->setMinimumHeight(36);catalogHead->addWidget(search);column->addLayout(catalogHead);
+    // Fit complete rows above the fixed selection bar, even at fractional DPI.
+    class CatalogScroll final : public QScrollArea {
+    public:
+        int tileHeight() const {
+            const int h=viewport()->height();
+            // The source is 2:1. Reserve space for its caption before choosing
+            // how many complete rows fit. Use the outer width so the presence
+            // of a vertical scroll bar cannot change this decision on resize.
+            const int w=qMax(0,(width()-50)/3);
+            const int rowStep=qBound(158, 56+qRound(w*.44), 300);
+            const int rows=qMax(1,(h+6)/rowStep);
+            return qBound(142,(h-10-(rows-1)*16)/rows,284);
+        }
+        void resizeEvent(QResizeEvent *event) override {
+            QScrollArea::resizeEvent(event);
+            if (!widget() || !widget()->layout()) return;
+            auto *layout=widget()->layout();
+            for (int i=0;i<layout->count();++i)
+                if (auto *tile=layout->itemAt(i)->widget()) tile->setFixedHeight(tileHeight());
+        }
+    };
+    auto *scroll=new CatalogScroll;scroll->setObjectName("catalogScroll");scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->verticalScrollBar()->setSingleStep(48);
+    new Noctwade::SmoothWheel(scroll);
+    auto *gridHost=new QWidget;gridHost->setObjectName("builtinThemes");
+    auto *grid=new QGridLayout(gridHost);grid->setContentsMargins(2,2,12,8);
+    grid->setHorizontalSpacing(18);grid->setVerticalSpacing(16);grid->setAlignment(Qt::AlignTop);
+    for(int col=0;col<3;++col)grid->setColumnStretch(col,1);
+    scroll->setWidget(gridHost);column->addWidget(scroll,1);
+    auto *catalogFoot=new QFrame;catalogFoot->setObjectName("catalogFoot");
+    auto *selectionBar=new QHBoxLayout(catalogFoot);selectionBar->setContentsMargins(0,14,10,14);selectionBar->setSpacing(12);
+    auto *selectedName=lineLabel({},catalog);selectedName->setTextFormat(Qt::PlainText);
+    auto *favorite=new QPushButton;favorite->setFixedSize(34,34);favorite->setStyleSheet("padding:0;font-size:18px;");favorite->setCheckable(true);favorite->setAccessibleName(tx("Favorites"));
+    auto *erase=new QPushButton(tx("Delete"));auto *customize=new QPushButton(tx("Customize"));
+    for(auto *b:{erase,customize,restore,importButton,share}) b->setMinimumHeight(34);
+    auto *names=new QVBoxLayout;names->setSpacing(2);
+    auto *detail=lineLabel({},catalog);detail->setObjectName("studioHint");
+    selectedName->setStyleSheet("font-weight:600;font-size:15px");names->addWidget(selectedName);names->addWidget(detail);
+    selectionBar->addWidget(favorite);selectionBar->addLayout(names,1);selectionBar->addWidget(erase);selectionBar->addWidget(customize);
+    customize->setObjectName("studioCustomize");customize->setIcon(ThemedIcon("sliders-horizontal"));customize->setMinimumHeight(40);
+    favorite->setStyleSheet("border:none;background:transparent;font-size:23px;color:palette(link);");
+    column->addWidget(catalogFoot);
+    auto *editorColumn=new QVBoxLayout(editor);editorColumn->setContentsMargins(0,0,0,0);editorColumn->setSpacing(0);
+    auto *editorBar=new QHBoxLayout;editorBar->setContentsMargins(24,15,30,15);editorBar->setSpacing(10);
+    auto *catalogBack=new QPushButton(tx("All themes"));flat(catalogBack);catalogBack->setObjectName("catalogBack");catalogBack->setIcon(studioSymbol(ArrowIcon,ink));
+    auto *saveCopy=new QPushButton("Сохранить копию");saveCopy->setObjectName("studioCopy");saveCopy->setMinimumHeight(40);
+    auto *previewLabel = lineLabel({},this);previewLabel->setStyleSheet("font-size:20px;font-weight:600;");
+    previewLabel->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+    editorBar->addWidget(catalogBack);editorBar->addSpacing(14);editorBar->addWidget(previewLabel,1);
+    for(auto *b:{undo,redo,restore,saveCopy})editorBar->addWidget(b);
+    editorColumn->addLayout(editorBar);
+    auto *divider=new QFrame;divider->setFixedHeight(1);divider->setStyleSheet("background:palette(midlight)");editorColumn->addWidget(divider);
+    auto *content = new QHBoxLayout;content->setSpacing(0);editorColumn->addLayout(content,1);
+    class ToolPane final : public QFrame {
+    public:
+        QFormLayout *styleForm=nullptr;
+        void resizeEvent(QResizeEvent *) override {
+            const bool low=height()<630;
+            if(styleForm)styleForm->setVerticalSpacing(low?8:15);
+            layout()->setContentsMargins(24,low?15:24,20,low?15:22);
+            layout()->setSpacing(low?10:15);
+        }
+    };
+    auto *tools=new ToolPane;tools->setObjectName("toolPane");tools->setMaximumWidth(440);content->addWidget(tools,29);
+    auto *controls=new QVBoxLayout(tools);controls->setContentsMargins(24,24,20,22);controls->setSpacing(15);
+    auto *segments=new QFrame;segments->setObjectName("studioSegments");controls->addWidget(segments);
+    auto *segmentsRow=new QHBoxLayout(segments);segmentsRow->setContentsMargins(4,4,4,4);segmentsRow->setSpacing(3);
+    auto *tabs = new QTabWidget(this);tabs->setObjectName("studioTabs");tabs->setMinimumWidth(279);tabs->tabBar()->hide();tabs->setDocumentMode(true);
+    controls->addWidget(tabs,1);
+    auto *arrange=new QPushButton("Макет окна");arrange->setObjectName("studioArrange");arrange->setIcon(studioSymbol(PanelIcon,ink));
+    arrange->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));arrange->setMinimumHeight(40);controls->addWidget(arrange);
     arrange->setToolTip(tx("Move and resize the main screen without connecting")+"  Ctrl+Shift+E");
-    arrange->setStyleSheet(QStringLiteral("QPushButton { color:%1; border:1px solid %1; font-weight:bold; padding: 6px 12px; } QPushButton:hover { background:%2; }").arg(accent.name(),palette().highlight().color().name()));
-    demoHead->addWidget(arrange);
-    previewColumn->addLayout(demoHead);
+    auto *previewColumn = new QVBoxLayout;previewColumn->setSpacing(0);content->addLayout(previewColumn,71);
+    auto *demoHead = new QHBoxLayout;demoHead->setContentsMargins(28,16,24,8);
+    auto *sampleLabel=new QLabel("Предпросмотр");sampleLabel->setObjectName("studioHint");demoHead->addWidget(sampleLabel,1);
+    auto *expand=new QPushButton;expand->setObjectName("studioExpand");expand->setCheckable(true);flat(expand);expand->setIcon(studioSymbol(ExpandIcon,ink));
+    expand->setToolTip("Развернуть предпросмотр");demoHead->addWidget(expand);
+    connect(expand,&QPushButton::toggled,&connections,[=](bool on){
+        PageTurn::from(editor,{});tools->setVisible(!on);expand->setToolTip(on?"Вернуть инструменты":"Развернуть предпросмотр");
+    });
+    auto *demoState=new PreviewSwitch(tx("Connected"));demoState->setObjectName("studioConnected");
     auto *preview = new QFrame(this);
     preview->setObjectName("studioPreview");
     preview->setMinimumWidth(280);
     previewColumn->addWidget(preview,1);
     auto *demo = new QVBoxLayout(preview);
-    auto *brand = new QHBoxLayout;
-    auto *heading = lineLabel({},preview);
-    auto *tag = lineLabel({},preview);
-    brand->addWidget(heading,1);
-    brand->addWidget(tag,1);
-    tag->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
-    demo->addLayout(brand);
+    demo->addLayout(demoHead);
+
     auto *snapshot=new LayoutPreview(preview);
     demo->addWidget(snapshot,1);
     auto *screenSize=new QComboBox(preview);
@@ -440,27 +643,30 @@ int ThemeStudio::edit(bool layoutFirst) {
     auto *demoButton = new StartStopButton(preview);
     demoButton->setState(StartStopButton::State::Idle);
     auto *canvas = new DragPreview(preview,demoButton);
+
     canvas->setObjectName("studioCanvas");
     connection->addWidget(canvas,1);
     const auto dragTip = tx("Drag to move. Resize with a corner or the mouse wheel. Drop an image or .nwtheme here.");
-    auto *hint = new QLabel(dragTip,this);
-    hint->setWordWrap(true);
-    hint->setObjectName("studioHint");
-    hint->setMinimumHeight(hint->fontMetrics().lineSpacing()*2);
-    previewColumn->addWidget(hint);
-    auto *bottom = new QHBoxLayout;
+    canvas->setToolTip(dragTip);
+    auto *foot=new QHBoxLayout;foot->setContentsMargins(28,4,30,20);
+    auto *pause=new QPushButton("  Анимация");pause->setObjectName("studioPause");pause->setCheckable(true);flat(pause);pause->setIcon(studioSymbol(PauseIcon,ink));
+    foot->addWidget(pause);foot->addStretch();foot->addWidget(demoState);demo->addLayout(foot);
+    connect(pause,&QPushButton::toggled,&connections,[=](bool paused){
+        canvas->setPreviewPaused(paused);pause->setText(paused?"  На паузе":"  Анимация");
+        pause->setIcon(studioSymbol(paused?PlayIcon:PauseIcon,preview->palette().text().color()));
+    });
 
     auto *note = lineLabel({},this);
     note->setObjectName("studioNote");
 
-    bottom->addWidget(note,1);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel,this);
-    buttons->button(QDialogButtonBox::Save)->setText(tx("Save and apply"));
-    auto *apply = buttons->button(QDialogButtonBox::Save);
-    apply->setStyleSheet(QStringLiteral("QPushButton { background: %1; color: %2; padding: 8px 18px; font-weight: bold; } QPushButton:hover { background: %3; }")
-        .arg(accent.name(),qGray(accent.rgb())>144 ? QStringLiteral("#091210") : QStringLiteral("#ffffff"),accent.darker(110).name()));
-    bottom->addWidget(buttons);
-    root->addLayout(bottom);
+    root->addWidget(note);
+    note->setContentsMargins(26,3,26,7);note->hide();
+    auto *apply=new QPushButton("Применить");apply->setMinimumSize(117,40);apply->setObjectName("studioApply");
+    selectionBar->addWidget(apply);
+    auto *escape=new QShortcut(QKeySequence(Qt::Key_Escape),this);
+    connect(escape,&QShortcut::activated,&connections,[=,this]{
+        if(expand->isChecked())expand->click();else if(pages->currentWidget()==editor)catalogBack->click();else reject();
+    });
 
     QList<Look> history{draft};
     int cursor = 0;
@@ -470,18 +676,18 @@ int ThemeStudio::edit(bool layoutFirst) {
         const auto pal = NoctwadePalette(draft);
         undo->setEnabled(cursor>0);
         redo->setEnabled(cursor+1<history.size());
-        for (auto *button : tiles) button->setChecked(button->text()==draft.base);
+        selectedName->setText(draft.name);
         previewLabel->setText(draft.name);
         preview->setPalette(pal);
         const auto font = QFont(NoctwadeFontFamily(draft.font));
         demoButton->setFont(font);
         demoButton->setPalette(pal);
-        auto titleFont = font; titleFont.setPixelSize(18); titleFont.setBold(true);
-        heading->setFont(titleFont);
-        heading->setText(draft.title);
-        tag->setText(draft.caption);
-        tag->setVisible(!tag->text().isEmpty());
-        tag->setFont(font);
+        const QColor active=pages->currentWidget()==editor ? draft.accent : accent;
+        apply->setStyleSheet(QString("QPushButton{background:%1;color:%2;padding:7px 18px;font-size:15px;font-weight:600;border-radius:8px;border:none;} QPushButton:hover{background:%3;}").arg(active.name(),active.lightness()>144?"#101411":"#ffffff",active.darker(108).name()));
+        demoState->setPalette(pal);
+        pause->setIcon(studioSymbol(pause->isChecked()?PlayIcon:PauseIcon,pal.text().color()));
+        expand->setIcon(studioSymbol(ExpandIcon,pal.text().color()));
+
         const auto bg = pal.base().color().name();
         const bool layoutMode = tabs->currentIndex()==2;
         snapshot->setVisible(layoutMode);
@@ -494,16 +700,16 @@ int ThemeStudio::edit(bool layoutFirst) {
         canvas->setVisible(!layoutMode);
         if (layoutMode) {
             if (!capture.isActive()) capture.start();
-            hint->setText(tx("Choose a window size to check the layout. Click the preview to edit it."));
-        } else hint->setText(dragTip);
-        const auto css=QStringLiteral("#studioPreview {background:%1; border:1px solid %3; border-radius:8px;} QLabel {color:%2;}")
+            snapshot->setToolTip(tx("Choose a window size to check the layout. Click the preview to edit it."));
+        }
+        const auto css=QStringLiteral("#studioPreview {background:%1;border:none;} #studioPreview QLabel, #studioPreview QPushButton {color:%2;} #studioPreview QPushButton:hover {background:%3;}")
                 .arg(bg,pal.text().color().name(),pal.mid().color().name());
         if (preview->styleSheet()!=css) preview->setStyleSheet(css);
-        demo->setContentsMargins(draft.padding,draft.padding/2,draft.padding,draft.padding/2);
+        demo->setContentsMargins(0,0,0,0);
         if (connection->indexOf(canvas)!=(draft.statusBelow ? 0 : 2)) {
             connection->removeWidget(canvas);connection->insertWidget(draft.statusBelow ? 0 : 2,canvas,1);
         }
-        demoStatus->setText(demoState->isChecked() ? QStringLiteral("●  ")+tx("CONNECTED") : QStringLiteral("○  ")+tx("DISCONNECTED"));
+        demoStatus->setText(demoState->isChecked() ? QStringLiteral("●  Подключено") : QStringLiteral("○  Отключено"));
         const auto statusStyle = QStringLiteral("color: %1; font-weight: bold;").arg(pal.link().color().name());
         if (demoStatus->styleSheet()!=statusStyle) demoStatus->setStyleSheet(statusStyle);
         demoStatus->setFont(font);
@@ -514,8 +720,8 @@ int ThemeStudio::edit(bool layoutFirst) {
         canvas->showSelection(canvas->underMouse() ? canvas->selection : -2);
     };
     // Coalesce a slider drag or a typing burst. QImage and QByteArray stay shared between snapshots.
-    const auto changed = [&](const QObject *field=nullptr) {
-        note->clear();
+    const auto rememberEdit = [&](const QObject *field) {
+        note->clear();note->hide();
         while (history.size()>cursor+1) history.removeLast();
         if (field && field==lastField && lastChange.isValid() && lastChange.elapsed()<700 && cursor>0) history[cursor]=draft;
         else {
@@ -525,12 +731,16 @@ int ThemeStudio::edit(bool layoutFirst) {
         }
         lastField = field;
         lastChange.start();
+    };
+    const auto changed = [&](const QObject *field=nullptr) {
+        rememberEdit(field);
         refresh();
     };
     std::vector<std::function<void()>> fields;
     const auto page = [&](const QString &title) {
         auto *area = new QScrollArea(tabs);
         area->setFrameShape(QFrame::NoFrame);
+        area->verticalScrollBar()->setSingleStep(30);new SmoothWheel(area);
         area->setWidgetResizable(true);
         auto *inner = new QWidget(area);
         auto *form = new QFormLayout(inner);
@@ -614,15 +824,20 @@ int ThemeStudio::edit(bool layoutFirst) {
         });
     };
     auto *style = page(tx("Style"));
-    edit(style,tx("Theme name"),&Look::name,48);
+    const auto sectionTitle=[style](const QString &text,bool divider=true){
+        if(divider){auto *line=new QFrame;line->setFixedHeight(1);line->setStyleSheet("background:palette(midlight);margin:0");style->addRow(line);}
+        auto *l=new QLabel(text);l->setStyleSheet("font-size:17px;font-weight:600;padding:7px 0px;");style->addRow(l);
+    };
+    sectionTitle("Оформление",false);
+    auto *basis=new QComboBox;basis->setObjectName("studioStyle");basis->addItems(presets());basis->setMinimumHeight(40);style->addRow(basis);
+    fields.push_back([this,basis]{const QSignalBlocker block(basis);basis->setCurrentText(draft.base);});
+    sectionTitle("Цвет акцента");
     auto *swatches = new QHBoxLayout;
-    for (const auto *hex : {"#c4f979","#6af3b8","#77e4ff","#899eff","#cfa8ff","#ff86ae","#ff976c","#ffd075","#a73b28"}) {
+    for (const auto *hex : {"#90e9d8","#d8ed98","#a1c9ff","#d2beff","#f0b4a4","#f6c68c","#e1e4eb"}) {
         auto *button = new QPushButton;
-        button->setFixedSize(22,22);
-        button->setToolTip(hex);
-        button->setAccessibleName(hex);
-        button->setCursor(Qt::PointingHandCursor);
-        button->setStyleSheet(QStringLiteral("background: %1; border: 0; border-radius:11px; padding: 0;").arg(QLatin1String(hex)));
+        button->setFixedSize(29,29);button->setToolTip(hex);button->setAccessibleName(hex);
+        button->setStyleSheet(QStringLiteral("QPushButton{background:%1;border:2px solid transparent;border-radius:14px;padding:0;}QPushButton:hover{border-color:palette(text);}").arg(QLatin1String(hex)));
+        fields.push_back([this,button,hex]{button->setIcon(draft.accent==QColor(hex)?studioSymbol(CheckIcon,QColor("#151919")):QIcon());});
         connect(button,&QPushButton::clicked,&connections,[&,hex] {
             draft.accent=QColor(hex);
             for (const auto &field : fields) field();
@@ -630,18 +845,24 @@ int ThemeStudio::edit(bool layoutFirst) {
         });
         swatches->addWidget(button);
     }
-    swatches->setSpacing(5);swatches->addStretch(1);
-    style->addRow(tx("Quick accent"),swatches);
-    color(style,tx("Window"),&Look::window);
-    color(style,tx("Panels"),&Look::surface);
-    color(style,tx("Accent"),&Look::accent);
-    color(style,tx("Text"),&Look::text);
-    color(style,tx("Secondary text"),&Look::muted);
-    choice(style,tx("Typeface"),&Look::font,{tx("Sans serif"),tx("Monospace"),tx("Serif")});
-    number(style,tx("Corner radius"),&Look::radius,0,16," px");
-
+    swatches->setSpacing(9);swatches->addStretch(1);
+    style->addRow(swatches);
+    sectionTitle("Эффекты");
+    auto *motion=new PreviewSwitch("Волны Signal");motion->setObjectName("studioEffect");style->addRow(motion);
+    auto range=[&](QString text,int low,int high,QString id){
+        auto *line=new QHBoxLayout;
+        auto *caption=new QLabel(text);auto *value=new QLabel;
+        line->addWidget(caption);line->addStretch();line->addWidget(value);style->addRow(line);
+        auto *slider=new QSlider(Qt::Horizontal);slider->setAccessibleName(text);slider->setObjectName(id);
+        slider->setRange(low,high);slider->setMinimumHeight(22);style->addRow(slider);
+        connect(slider,&QSlider::valueChanged,value,[value](int next){value->setText(QString::number(next)+" %");});
+        value->setText(QString::number(slider->value())+" %");return slider;
+    };
+    const int speedLabelRow=style->rowCount();
+    auto *speed=range("Скорость",10,200,"studioSpeed");auto *strength=range("Интенсивность",0,100,"studioIntensity");
+    tools->styleForm=style;style->setVerticalSpacing(15);
     auto *bg = page(tx("Background"));
-    auto *sceneChoice = choice(bg,tx("Scene"),&Look::scene,{tx("Moonlit mountains"),tx("Solid color"),tx("Grid"),tx("Dot-matrix world map"),tx("CRT scanlines"),tx("Custom image"),tx("Violet orbit"),tx("Ink mountains"),tx("Sunset city"),tx("Northern lights")});
+    auto *sceneChoice = choice(bg,tx("Scene"),&Look::scene,{tx("Moonlit mountains"),tx("Solid color"),tx("Grid"),tx("Dot-matrix world map"),tx("CRT scanlines"),tx("Custom image"),tx("Violet orbit"),tx("Ink mountains"),tx("Sunset city"),tx("Northern lights"),tx("Moonlit lake")});
     toggle(bg,tx("Darken edges"),&Look::vignette);
     toggle(bg,tx("Decorative frame"),&Look::frameArt);
     auto *bgActions = new QHBoxLayout;
@@ -660,7 +881,8 @@ int ThemeStudio::edit(bool layoutFirst) {
     });
     connect(fx,&QSpinBox::valueChanged,&connections,[&](int v) {draft.focus.setX(v); changed(fx);});
     connect(fy,&QSpinBox::valueChanged,&connections,[&](int v) {draft.focus.setY(v); changed(fy);});
-    auto *effect = choice(bg,tx("Effect"),&Look::effect,{tx("No effect"),tx("Stardust"),tx("Snow"),tx("Rain"),tx("Scanlines"),tx("Shooting stars")});
+    auto *effect = choice(bg,tx("Effect"),&Look::effect,{tx("No effect"),tx("Stardust"),tx("Snow"),tx("Rain"),tx("Scanlines"),tx("Shooting stars"),tx("Signal waves")});
+    auto *waveSpeed = number(bg,tx("Wave speed"),&Look::waveSpeed,10,200,"%");
     auto *intensity = number(bg,tx("Intensity"),&Look::intensity,0,100,"%");
     const auto chooseArt = [this](Art &art, QString *name = nullptr) {
         const auto path = NativeFileDialog::getOpenFileName(this, tx("Choose an image"), QDir::homePath(), imageFilter());
@@ -680,6 +902,7 @@ int ThemeStudio::edit(bool layoutFirst) {
     auto *floating=toggle(layout,tx("Clock on the scene"),&Look::clockOverArt);
     toggle(layout,tx("Switches above the scene"),&Look::modesAbove);
     toggle(layout,tx("Swap switches"),&Look::flipModes);
+    auto *simpleSwitches=toggle(layout,tx("Minimal switches"),&Look::simpleSwitches);
 
     number(layout,tx("Switch height"),&Look::modeHeight,MinModes,MaxModes," px");
     auto *navWidth=number(layout,tx("Menu width"),&Look::navWidth,MinNav,MaxNav," px");
@@ -695,7 +918,9 @@ int ThemeStudio::edit(bool layoutFirst) {
         const bool picture = draft.scene==Image || draft.scene>=Orbit;
         fit->setEnabled(picture);
         for (auto *w : {zoom,fx,fy}) { w->setEnabled(picture); syncSlider(w); }
+        bg->setRowVisible(waveSpeed->property("formRow").toInt(),draft.effect==Waves);
         intensity->setEnabled(draft.effect!=NoEffect); syncSlider(intensity);
+        layout->setRowVisible(simpleSwitches,!draft.sidebar);
         layout->setRowVisible(swap,!draft.sidebar);
         layout->setRowVisible(floating,!draft.sidebar);
         below->setEnabled(draft.sidebar || !draft.clockOverArt);
@@ -708,7 +933,7 @@ int ThemeStudio::edit(bool layoutFirst) {
     connect(terminal,&QCheckBox::toggled,&connections,availableOptions);
     for (auto *box : {sceneChoice,effect}) connect(box,&QComboBox::currentIndexChanged,&connections,availableOptions);
     auto *power = page(tx("Button"));
-    choice(power,tx("Shape"),&Look::shape,{tx("Square"),tx("Soft square"),tx("Circle"),tx("Terminal command"),tx("Moon"),tx("Capsule"),tx("Hexagon"),tx("Sun")});
+    choice(power,tx("Shape"),&Look::shape,{tx("Square"),tx("Soft square"),tx("Circle"),tx("Terminal command"),tx("Moon"),tx("Capsule"),tx("Hexagon"),tx("Sun"),tx("Machined dial"),tx("Eclipse")});
     const auto picker=[&](QFormLayout *form,int Look::*member,const QStringList &names,int columns,bool clocks) {
         auto *grid=new QGridLayout;grid->setSpacing(6);form->addRow(grid);
         for(int i=0;i<names.size();++i) {
@@ -765,6 +990,58 @@ int ThemeStudio::edit(bool layoutFirst) {
     auto *clockPage=page(tx("Clock"));
     picker(clockPage,&Look::dial,{tx("Classic"),tx("Digital"),tx("Orbit"),tx("Flip"),tx("Serif"),tx("Matrix")},2,true);
     number(clockPage,tx("Clock size"),&Look::clockSize,MinClock,MaxClock," px");
+    auto *colors=page("Цвета и шрифт");
+    edit(colors,tx("Theme name"),&Look::name,48);
+    color(colors,tx("Window"),&Look::window);
+    color(colors,tx("Panels"),&Look::surface);
+    color(colors,tx("Accent"),&Look::accent);
+    color(colors,tx("Text"),&Look::text);
+    color(colors,tx("Secondary text"),&Look::muted);
+    choice(colors,tx("Typeface"),&Look::font,{tx("Sans serif"),tx("Monospace"),tx("Serif")});
+    number(colors,tx("Corner radius"),&Look::radius,0,16," px");
+
+    // Keep the advanced panels addressable for drag-and-drop and keyboard use.
+    auto *toolGroup=new QButtonGroup(segments);
+    for(int id:{0,3,5}){
+        auto *b=new QPushButton(tabs->tabText(id));b->setCheckable(true);b->setObjectName("tool"+QString::number(id));
+        toolGroup->addButton(b,id);segmentsRow->addWidget(b,1);
+    }
+    auto *more=new QPushButton("•••");more->setToolTip("Ещё");more->setAccessibleName("Другие параметры");more->setFixedWidth(40);
+    more->setObjectName("studioMore");more->setCheckable(true);toolGroup->addButton(more,7);segmentsRow->addWidget(more);
+    auto *options=new QMenu(more);more->setMenu(options);more->setStyleSheet("QPushButton::menu-indicator{width:0px;}");
+    auto goTool=[tabs](int i){
+        if(tabs->currentIndex()==i)return;
+        PageTurn::from(tabs,{0,i>tabs->currentIndex()?-5:5});tabs->setCurrentIndex(i);
+    };
+    for(int i:{1,2,4,6})options->addAction(tabs->tabText(i),tabs,[goTool,i]{goTool(i);});
+    connect(toolGroup,&QButtonGroup::idClicked,tabs,[goTool](int id){if(id!=7)goTool(id);});
+    auto markTool=[=](int id){
+        auto *b=toolGroup->button(id);(b?b:more)->setChecked(true);
+        more->setToolTip(b?QString("Ещё"):tabs->tabText(id));
+    };
+    connect(tabs,&QTabWidget::currentChanged,tabs,markTool);markTool(0);
+    int lastEffect=Stardust;
+    const auto syncEffects=[&]{
+        if(draft.effect!=NoEffect)lastEffect=draft.effect;
+        const QSignalBlocker guard(motion);
+        motion->setPalette(NoctwadePalette(draft));motion->setChecked(draft.effect!=NoEffect);
+        motion->setText(draft.base=="Signal"?"Волны Signal":draft.effect==NoEffect?"Добавить эффект":effect->currentText());
+        strength->setEnabled(draft.effect!=NoEffect);
+        style->setRowVisible(speedLabelRow,draft.effect==Waves);
+        style->setRowVisible(speedLabelRow+1,draft.effect==Waves);
+        const auto css=QString("QSlider::sub-page:horizontal{background:%1;border-radius:2px;} QSlider::handle:horizontal{background:%2;}").arg(draft.accent.name(),ink.name());
+        for(auto *bar:{speed,strength})if(bar->styleSheet()!=css)bar->setStyleSheet(css);
+        speed->setValue(draft.waveSpeed);strength->setValue(draft.intensity);
+    };
+    fields.push_back(syncEffects);
+    connect(motion,&QCheckBox::toggled,&connections,[&](bool on){
+        effect->setCurrentIndex(!on?int(NoEffect):draft.base=="Signal"?int(Waves):lastEffect);syncEffects();
+    });
+    connect(effect,&QComboBox::currentIndexChanged,&connections,syncEffects);
+    connect(speed,&QSlider::valueChanged,waveSpeed,&QSpinBox::setValue);
+    connect(strength,&QSlider::valueChanged,intensity,&QSpinBox::setValue);
+    connect(waveSpeed,&QSpinBox::valueChanged,speed,&QSlider::setValue);
+    connect(intensity,&QSpinBox::valueChanged,strength,&QSlider::setValue);
     auto *stickers = new QHBoxLayout;
     characters->addRow(stickers);
     auto *layerAdd = new QHBoxLayout;
@@ -997,6 +1274,10 @@ int ThemeStudio::edit(bool layoutFirst) {
         tabSelection();
         refresh();
     };
+    const auto replaceDraft = [&] {
+        rememberEdit(nullptr);
+        reload();
+    };
     connect(undo,&QPushButton::clicked,&connections,[&] {
         if (cursor<=0) return;
         draft=history.at(--cursor); note->clear(); reload();
@@ -1005,31 +1286,131 @@ int ThemeStudio::edit(bool layoutFirst) {
         if (cursor+1>=history.size()) return;
         draft=history.at(++cursor); note->clear(); reload();
     });
-    for (auto *tile : tiles) connect(tile,&QAbstractButton::clicked,&connections,[&,tile] {
-        if (tile->text()==draft.base) { tile->setChecked(true); return; }
-        draft=preset(tile->text()); changed(); reload();
-    });
-    connect(restore,&QPushButton::clicked,&connections,[&] { draft=preset(draft.base); changed(); reload(); });
+    connect(restore,&QPushButton::clicked,&connections,[&] { draft=preset(draft.base); replaceDraft(); });
     connect(bgFile,&QPushButton::clicked,&connections,[&] {
         if (!chooseArt(draft.background)) return;
         draft.scene=Image; draft.focus={50,50}; draft.zoom=100;
-        changed(); reload();
+        replaceDraft();
     });
     connect(bgClear,&QPushButton::clicked,&connections,[&] {
         draft.background={};
         if (draft.scene==Image) draft.scene=Solid;
-        changed(); reload();
+        replaceDraft();
     });
     QTimer tick; tick.setInterval(1000);
     QElapsedTimer demoClock;
     const auto showTime=[&] {
-        const auto t=88+demoClock.elapsed()/1000;
+        const auto t=1249+demoClock.elapsed()/1000;
         dialView->setText(QStringLiteral("%1:%2:%3").arg(t/3600,2,10,QChar('0')).arg(t/60%60,2,10,QChar('0')).arg(t%60,2,10,QChar('0')));
     };
     connect(&tick,&QTimer::timeout,&connections,showTime);
     connect(demoState,&QCheckBox::toggled,&connections,[&](bool on){
-        if(on){demoClock.start();showTime();tick.start();} else tick.stop();
+        if(on){demoClock.start();showTime();tick.start();demoButton->setProperty("sessionOrigin",demoClock.msecsSinceReference()-1249000);}
+        else {tick.stop();demoButton->setProperty("sessionOrigin",QVariant());}
         refresh();
+    });
+    const QDir shelf(QFileInfo(activeLookPath()).absoluteDir().filePath("themes"));
+    const QDir imports(shelf.filePath("imported"));
+    QSettings catalogIndex(shelf.filePath("catalog.ini"),QSettings::IniFormat);
+    auto favorites=catalogIndex.value("favorites").toStringList();
+    auto recent=catalogIndex.value("recent").toStringList();
+    for (auto *ids : {&favorites, &recent}) {
+        for (auto &id : *ids) id=canonicalTheme(id);
+        ids->removeDuplicates();
+    }
+    QString selected=draft.name==draft.base ? draft.base : QString();
+    connect(basis,&QComboBox::activated,&connections,[&](int){
+        const auto id=basis->currentText();if(id==draft.base)return;
+        auto next=preset(id);
+        if(QDir::isAbsolutePath(selected))next.name=draft.name;else selected=id;
+        PageTurn::from(preview,{});draft=std::move(next);replaceDraft();
+    });
+    const auto remember=[&] {
+        recent.removeAll(selected);recent.prepend(selected);recent=recent.mid(0,12);
+        catalogIndex.setValue("recent",recent);
+    };
+    const auto switchPage=[&](QWidget *page) {
+        if (pages->currentWidget()==page) return;
+        PageTurn::from(pages,{page==catalog?7:-7,0}); pages->setCurrentWidget(page);
+        if(page==catalog) {
+            expand->setChecked(false);
+            if (draft.name==draft.base && isPreset(draft.base)) selected=draft.base;
+            selectionBar->addWidget(apply);
+        }
+        else editorBar->addWidget(apply);
+        apply->show();refresh();
+    };
+    const auto files=[](const QDir &dir) {return dir.entryList({"nw-*.nwtheme"},QDir::Files|QDir::NoSymLinks,QDir::Time);};
+    const auto syncSelection=[&] {
+        selectedName->setText(draft.name);
+        detail->setText(sameLook(draft,original)?"Текущая тема":!QDir::isAbsolutePath(selected)?"Встроенная тема":
+            QFileInfo(selected).absolutePath()==imports.absolutePath()?"Импортированная тема":"Моя тема");
+        erase->setVisible(QDir::isAbsolutePath(selected));
+        favorite->setEnabled(!selected.isEmpty());
+        favorite->setChecked(favorites.contains(selected));
+        favorite->setText(favorite->isChecked()?QStringLiteral("★"):QStringLiteral("☆"));
+    };
+    const auto rebuild=[&](bool reveal) {
+        while(auto *entry=grid->takeAt(0)) {
+            if (auto *w=entry->widget()) {w->hide();w->deleteLater();}
+            delete entry;
+        }
+        auto all=presets(); QStringList mine,external;
+        for (const auto &file:files(shelf)) mine<<shelf.filePath(file);
+        for (const auto &file:files(imports)) external<<imports.filePath(file);
+        all+=mine;all+=external;
+        folders->button(ImportedThemes)->setVisible(!external.isEmpty());
+        if (external.isEmpty() && folders->checkedId()==ImportedThemes) folders->button(AllThemes)->setChecked(true);
+        const auto active=folders->checkedId();
+        headingLabel->setText(titles.at(active));
+        for (auto *list:{&recent,&favorites}) list->removeIf([&](const QString &id){return !all.contains(id);});
+        const QList<QStringList> groups{all,recent,favorites,mine,external};
+        for(int i=0;i<groups.size();++i)
+            folders->button(i)->findChild<QLabel*>("folderCount")->setText(QString::number(groups.at(i).size()));
+        int count=0;
+        const auto query=search->text().trimmed();
+        auto *choices=new QButtonGroup(gridHost);
+        for (const auto &id:groups.at(active)) {
+            const bool local=QDir::isAbsolutePath(id);
+            const auto name=local ? themeName(id) : id;
+            if (!name.contains(query,Qt::CaseInsensitive)) continue;
+            auto *tile=new PresetTile(name,local ? Look{} : preset(id),gridHost,local ? id : QString());
+            if (!count) choices->setParent(tile);
+            choices->addButton(tile);tile->setChecked(id==selected);
+            tile->setFixedHeight(scroll->tileHeight());
+            grid->addWidget(tile,count/3,count%3);++count;
+            if (reveal && id==selected) QTimer::singleShot(0,tile,[scroll,tile]{scroll->ensureWidgetVisible(tile,0,12);});
+            connect(tile,&QAbstractButton::clicked,&connections,[&,id,local,tile,choices]{
+                Look next;
+                if (local && !readLook(id,next)) {
+                    choices->setExclusive(false);tile->setChecked(false);choices->setExclusive(true);
+                    QMessageBox::warning(this,tx("Theme not loaded"),tx("The file is invalid, too large, or uses an unsupported theme version."));return;
+                }
+                if (!local) next=preset(id);
+                selected=id;remember();draft=std::move(next);replaceDraft();syncSelection();
+                folders->button(RecentThemes)->findChild<QLabel*>("folderCount")->setText(QString::number(recent.size()));
+            });
+        }
+        if (!count) {
+            delete choices;
+            auto *empty=new QLabel(tx("No themes here")); empty->setAlignment(Qt::AlignCenter);empty->setMinimumHeight(140);
+            grid->addWidget(empty,0,0,1,3);
+        }
+        syncSelection();scroll->verticalScrollBar()->setValue(0);
+    };
+    const auto openFolder=[&](int folder) {
+        const QSignalBlocker block(search);search->clear();folders->button(folder)->setChecked(true);
+        switchPage(catalog);rebuild(true);
+    };
+    connect(folders,&QButtonGroup::idClicked,&connections,[&](int folder){openFolder(folder);});
+    connect(search,&QLineEdit::textChanged,&connections,[&]{rebuild(false);});
+    connect(customize,&QPushButton::clicked,&connections,[&]{tabs->setCurrentIndex(0);demoState->setChecked(true);switchPage(editor);});
+    connect(catalogBack,&QPushButton::clicked,&connections,[&]{switchPage(catalog);rebuild(true);});
+    connect(favorite,&QPushButton::clicked,&connections,[&](bool on){
+        favorites.removeAll(selected); if(on)favorites.prepend(selected);
+        catalogIndex.setValue("favorites",favorites);
+        if(folders->checkedId()==FavoriteThemes) rebuild(false);
+        else {syncSelection(); folders->button(FavoriteThemes)->findChild<QLabel*>("folderCount")->setText(QString::number(favorites.size()));}
     });
     const auto load = [&](const QString &path) {
         Look imported;
@@ -1037,9 +1418,10 @@ int ThemeStudio::edit(bool layoutFirst) {
             QMessageBox::warning(this,tx("Theme not loaded"),tx("The file is invalid, too large, or uses an unsupported theme version."));
             return;
         }
-        draft=std::move(imported);
-        changed(); reload();
-        note->setText(tx("Loaded into preview"));
+        const auto saved=addImport(imports,imported);
+        if (saved.isEmpty()) {QMessageBox::warning(this,tx("Theme not saved"),tx("Could not write the theme file."));return;}
+        selected=saved;remember();draft=std::move(imported);replaceDraft();openFolder(ImportedThemes);
+        note->show();note->setText(tx("Added to Imported"));
     };
     canvas->dropFile = [&](const QString &path) {
         if (path.endsWith(".nwtheme",Qt::CaseInsensitive)) { load(path); return; }
@@ -1049,14 +1431,14 @@ int ThemeStudio::edit(bool layoutFirst) {
             return;
         }
         if (tabs->currentIndex()==4) {
-            if (draft.layers.size()>=MaxLayers) { note->setText(tx("Six layers already in use")); return; }
+            if (draft.layers.size()>=MaxLayers) { note->show();note->setText(tx("Six layers already in use")); return; }
             Layer layer;
             layer.art=art; layer.name=QFileInfo(path).completeBaseName().left(48);
             addLayer(std::move(layer));
         } else {
             draft.background=art; draft.scene=Image; draft.zoom=100; draft.focus={50,50};
             tabs->setCurrentIndex(1);
-            changed(); reload();
+            replaceDraft();
         }
     };
     const auto save = [&](const QString &path, const Look &look) {
@@ -1079,15 +1461,8 @@ int ThemeStudio::edit(bool layoutFirst) {
         // A previously loaded wallpaper may be private. Only share the visible wallpaper.
         if (shared.scene!=Image) shared.background={};
         shared.layers.removeIf([](const Layer &layer) { return layer.hidden; });
-        if (save(path,shared)) note->setText(tx("Exported: %1").arg(QFileInfo(path).fileName()));
+        if (save(path,shared)) {note->show();note->setText(tx("Exported: %1").arg(QFileInfo(path).fileName()));}
     });
-    // Names from imported themes are never used as paths. Library filenames are encoded,
-    // so sorting and rendering the menu doesn't decode every embedded image.
-    const QDir shelf(QFileInfo(activeLookPath()).absoluteDir().filePath("themes"));
-    const auto listCopies = [&] { return shelf.entryList({"nw-*.nwtheme"},QDir::Files|QDir::NoSymLinks,QDir::Time); };
-    const auto displayName = [](const QString &file) {
-        return QString::fromUtf8(QByteArray::fromHex(QFileInfo(file).completeBaseName().mid(3).toLatin1()));
-    };
     const auto storeCopy = [&](QWidget *owner,const Look &source) {
         bool ok=false;
         const auto name=QInputDialog::getText(owner,tx("Save to My themes"),tx("Theme name"),QLineEdit::Normal,source.name,&ok).trimmed();
@@ -1095,94 +1470,66 @@ int ThemeStudio::edit(bool layoutFirst) {
         if (name.size()>48 || name.toUtf8().size()>116) {
             QMessageBox::warning(owner,tx("Theme not saved"),tx("Choose a shorter name.")); return false;
         }
-        const auto file=QStringLiteral("nw-")+QString::fromLatin1(name.toUtf8().toHex())+".nwtheme";
+        const auto file=themeFile(name);
         if (shelf.exists(file) && QMessageBox::question(owner,tx("My themes"),tx("Replace existing theme?"))!=QMessageBox::Yes) return false;
         auto copy=source; copy.name=name;
         if (!QDir().mkpath(shelf.absolutePath()) || !writeLook(shelf.filePath(file),copy)) {
             QMessageBox::warning(owner,tx("Theme not saved"),tx("Could not write the theme file.")); return false;
         }
-        if (owner==this && draft.name!=name) { draft=copy; changed(); reload(); }
-        note->setText(tx("Saved to My themes"));
+        if (owner==this && draft.name!=name) { draft=copy; replaceDraft(); }
+        note->show();note->setText(tx("Saved to My themes"));
         return true;
     };
 
-    // Decode at most five previews per page and retain only their scaled pixmaps.
-    const auto showShelf=[&](bool personalPage) {
-        builtIns->setChecked(!personalPage);library->setChecked(personalPage);
-        shelves->setCurrentIndex(personalPage?1:0);erase->setVisible(personalPage);
-        if(!personalPage)return;
-        userTiles.clear();
-        while(cards->count()) {
-            auto *entry=cards->takeAt(0);
-            if(auto *w=entry->widget()){w->hide();w->deleteLater();}
-            delete entry;
-        }
-        const auto files=listCopies();
-        shelfPage=qBound(0,shelfPage,qMax(0,(int(files.size())-1)/5));
-        prevPage->setVisible(files.size()>5);nextPage->setVisible(files.size()>5);
-        prevPage->setEnabled(shelfPage>0);nextPage->setEnabled((shelfPage+1)*5<files.size());
-        erase->setEnabled(false);
-        if(files.isEmpty()) {
-            auto *empty=new QPushButton(tx("+  Save this design as your first theme"));
-            empty->setMinimumHeight(74);empty->setCursor(Qt::PointingHandCursor);empty->setAutoDefault(false);
-            cards->addWidget(empty);connect(empty,&QPushButton::clicked,saveCopy,&QPushButton::click);
-        }
-        for(const auto &file:files.mid(shelfPage*5,5)) {
-            Look item;
-            const bool valid=readLook(shelf.filePath(file),item);
-            auto *tile=new PresetTile(displayName(file),valid ? item : preset("Noctwade"),personal);
-            tile->setToolTip(valid?item.name:tx("Theme not loaded"));
-            tile->setChecked(file==selectedFile);
-            if(tile->isChecked())erase->setEnabled(true);
-            cards->addWidget(tile,1);userTiles<<tile;
-            connect(tile,&QAbstractButton::clicked,&connections,[&,file,tile] {
-                selectedFile=file;erase->setEnabled(true);
-                for(auto *other:userTiles)other->setChecked(tile==other);
-                load(shelf.filePath(file));
-            });
-        }
-        if(!files.isEmpty() && userTiles.size()<5)cards->addStretch(5-userTiles.size());
-    };
-    connect(prevPage,&QPushButton::clicked,&connections,[&]{--shelfPage;showShelf(true);});
-    connect(nextPage,&QPushButton::clicked,&connections,[&]{++shelfPage;showShelf(true);});
-    connect(library,&QPushButton::clicked,&connections,[&]{showShelf(true);});
-    connect(builtIns,&QPushButton::clicked,&connections,[&]{showShelf(false);});
     connect(saveCopy,&QPushButton::clicked,&connections,[&] {
         if(!storeCopy(this,draft))return;
-        selectedFile="nw-"+QString::fromLatin1(draft.name.toUtf8().toHex())+".nwtheme";
-        shelfPage=qMax(0,int(listCopies().indexOf(selectedFile))/5);showShelf(true);
+        selected=shelf.filePath(themeFile(draft.name));remember();openFolder(MyThemes);
     });
     connect(create,&QPushButton::clicked,&connections,[&]{
         auto copy=draft;copy.name=tx("New theme");
         if(!storeCopy(this,copy))return;
-        selectedFile="nw-"+QString::fromLatin1(draft.name.toUtf8().toHex())+".nwtheme";
-        shelfPage=0;showShelf(true);tabs->setCurrentIndex(0);
+        selected=shelf.filePath(themeFile(draft.name));remember();folders->button(MyThemes)->setChecked(true);
+        switchPage(editor);tabs->setCurrentIndex(0);
     });
     create->setToolTip(tx("Start a new theme from the current design"));
     connect(erase,&QPushButton::clicked,&connections,[&]{
-        const auto file=selectedFile;
-        if(file.isEmpty() || QMessageBox::question(this,tx("My themes"),tx("Delete this saved theme?")+"  "+displayName(file))!=QMessageBox::Yes)return;
-        if(!QFile::remove(shelf.filePath(file))) QMessageBox::warning(this,tx("My themes"),tx("Could not delete the theme."));
-        selectedFile.clear();showShelf(true);
+        if(!QDir::isAbsolutePath(selected) || QMessageBox::question(this,tx("Delete"),tx("Delete this saved theme?")+"  "+themeName(selected))!=QMessageBox::Yes)return;
+        if(!QFile::remove(selected)) {QMessageBox::warning(this,tx("Delete"),tx("Could not delete the theme."));return;}
+        favorites.removeAll(selected);recent.removeAll(selected);catalogIndex.setValue("favorites",favorites);catalogIndex.setValue("recent",recent);
+        selected.clear();rebuild(false);
     });
-    connect(buttons,&QDialogButtonBox::accepted,&connections,[&] {
+    connect(apply,&QPushButton::clicked,&connections,[&] {
         if (!save(activeLookPath(),draft)) return;
         setCustomLook(draft);
         accept();
     });
-    connect(buttons,&QDialogButtonBox::rejected,this,&QDialog::reject);
+
     connect(arrange,&QPushButton::clicked,&connections,[&] {
         auto next=draft;
         const auto result=arrangeWindow(this,next,demoState->isChecked(),targetSize(),storeCopy);
-        if (library->isChecked())showShelf(true);
+
         if (result==ArrangeResult::Cancel) return;
-        draft=std::move(next); changed(); reload();
+        draft=std::move(next); replaceDraft();
         if (result==ArrangeResult::Apply) apply->click();
     });
+    rebuild(false);
+    if(layoutFirst) switchPage(editor);
     if (layoutFirst) QTimer::singleShot(0,arrange,&QPushButton::click);
     for (auto *button : findChildren<QPushButton *>()) {button->setAutoDefault(false);button->setCursor(Qt::PointingHandCursor);}
     reload();
-    const int result = exec();
+    int result;
+    auto *backHome=new QPushButton("  Главное окно");backHome->setObjectName("studioBack");backHome->setIcon(studioSymbol(ArrowIcon,ink));
+    rail->insertWidget(0,backHome);connect(backHome,&QPushButton::clicked,this,&QDialog::reject);
+    if (isWindow()) result=exec();
+    else {
+        // edit() owns the draft and its bindings until the embedded page closes.
+        QEventLoop loop;
+        connect(this,&QDialog::finished,&loop,&QEventLoop::quit);
+        connect(qApp,&QCoreApplication::aboutToQuit,&loop,&QEventLoop::quit);
+        show();
+        Noctwade::PageTurn::raiseOver(parentWidget());
+        loop.exec();result=this->result();
+    }
     canvas->select = {};
     canvas->moveItem = {};
     canvas->scaleItem = {};

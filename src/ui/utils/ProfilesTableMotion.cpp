@@ -455,7 +455,7 @@ QRect ProfilesTableMotion::spanRect(qreal from, qreal to) const {
 QRect ProfilesTableMotion::latencyArea(const QRect &r, bool compact) {
     if (!compact) return r;
     const int w=r.width()<244 ? 58 : r.width()<319 ? 79 : 92;
-    return QRect(r.right()-w-9, r.center().y()-18, w, 37);
+    return QRect(r.right()-w-41, r.center().y()-18, w, 37);
 }
 
 qreal ProfilesTableMotion::hoverLevel(int row) const {

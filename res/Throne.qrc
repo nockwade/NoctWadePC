@@ -1,6 +1,10 @@
 <RCC>
     <qresource prefix="/">
         <file>noctwade/night.png</file>
+        <file>noctwade/lake.jpg</file>
+        <file>noctwade/lunar.jpg</file>
+        <file>noctwade/Onest.ttf</file>
+        <file>noctwade/onest-OFL.txt</file>
         <file>noctwade/orbit.jpg</file>
         <file>noctwade/ink.jpg</file>
         <file>noctwade/dusk.jpg</file>

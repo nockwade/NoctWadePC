@@ -6,8 +6,10 @@
 #include <QPalette>
 
 namespace Noctwade {
+QString nodeFlag(const QString &title, const QString &tested);
 // Regional indicator pair -> grid position. The compiled atlas is shared, no per-row SVG or network access.
-inline void paintFlagTile(QPainter &p, QRectF tile, const QString &flag, const QPalette &pal, qreal radius) {
+inline void paintFlagTile(QPainter &p, QRectF tile, const QString &flag, const QPalette &pal) {
+    const qreal radius = tile.width() * .21;
     static const QImage atlas(QStringLiteral(":/noctwade/flags.png"));
     const int size=atlas.width()/26;
     QRect source;

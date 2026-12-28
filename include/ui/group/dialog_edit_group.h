@@ -3,6 +3,7 @@
 #include <QDialog>
 #include <QHash>
 #include <optional>
+#include <functional>
 #include "ui_dialog_edit_group.h"
 #include "include/database/entities/Group.h"
 #include "include/engine/EditLocks.h"
@@ -23,11 +24,14 @@ class DialogEditGroup : public QDialog {
     Q_OBJECT
 
 public:
-    explicit DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWidget *parent = nullptr);
+    enum class Presentation { Dialog, SubscriptionPage };
+    explicit DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWidget *parent = nullptr,
+                             Presentation mode = Presentation::Dialog);
 
     ~DialogEditGroup() override;
 
-    void StartAsSubscription();
+    void focusSubscription(const QString &url = {});
+    std::function<QString()> saveSubscription;
 
     // The accepted edit changed the routing profile the running profile of this group is built with.
     [[nodiscard]] bool RestartNeeded() const { return restartNeeded; }

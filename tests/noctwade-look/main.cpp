@@ -22,11 +22,45 @@ int main(int argc, char **argv) {
         CHECK(out.open(QIODevice::WriteOnly | QIODevice::Truncate));
         CHECK(out.write(data) == data.size());
     };
-    CHECK(presets().size() == 6);
+    // A previous studio could save an untouched preset as the active Custom file.
+    // Run each fixture in a separate process: forTheme caches the active document.
+    if (argc==2) {
+        const auto before=QDir::currentPath();
+        CHECK(QDir::setCurrent(tmp.path()));
+        const auto example=QString::fromUtf8(argv[1]);
+        Look old;
+        old.name=old.base=example=="legacy" ? "Noctwade" : "Luna";
+        old.text=QColor("#eff4ee");
+        if (example=="legacy") {
+            old.title="NoctWadePC";
+            old.window=QColor("#101519"); old.surface=QColor("#090e12");
+            old.accent=QColor("#c4f979"); old.muted=QColor("#9aabb8");
+        } else {
+            old.title="NoctWade PC"; old.simpleSwitches=true;
+            old.split=42; old.radius=12; old.padding=14; old.clockSize=46;
+            old.shape=Circle; old.buttonSize=176;
+            old.window=QColor("#111718"); old.surface=QColor("#0b1011");
+            old.accent=QColor("#cbf799"); old.muted=QColor("#98a7a5");
+            if (example=="edited") old.padding=15;
+        }
+        CHECK(writeLook(activeLookPath(),old));
+        const auto active=forTheme("Custom");
+        if (example=="edited") CHECK(active.scene==Night && active.padding==15);
+        else CHECK(active.scene==Lake && active.name=="Original");
+        Look saved;
+        CHECK(readLook(activeLookPath(),saved) && saved.name==old.name && saved.scene==Night);
+        CHECK(QDir::setCurrent(before));
+        return 0;
+    }
+    CHECK(presets().size() == 10 && presets().first() == "Original");
     CHECK(preset("CRT Terminal").sidebar && preset("CRT Terminal").scene == Map);
-    CHECK(preset("Terminal").radius == 0 && preset("Terminal").name == "Noctwade");
+    CHECK(preset("Terminal").name == "Original");
 
-    CHECK(preset("Noctwade").shape == Moon);
+    for (const auto &alias : {"Luna", "Noctwade", "Nockwade"}) {
+        CHECK(!presets().contains(alias) && isPreset(alias));
+        CHECK(preset(alias).scene == Lake && preset(alias).name == "Original");
+    }
+    CHECK(preset("CRT Terminal").dial == Matrix && preset("CRT Terminal").symbol == Prompt);
     CHECK(preset("CRT Terminal").title == "noctwade.exe");
     CHECK(buttonSize(Command,182).height()<60 && buttonSize(Moon,120)==QSize(120,120));
     CHECK(preset("Paper").shape==Sun && preset("Violet").effect==Meteors);
@@ -42,11 +76,16 @@ int main(int argc, char **argv) {
         Look copy;
         CHECK(readLook(path,copy));
         CHECK(copy.clockOverArt==builtIn.clockOverArt && copy.vignette==builtIn.vignette && copy.frameArt==builtIn.frameArt);
-        CHECK(copy.dial==builtIn.dial);
+        CHECK(copy.dial==builtIn.dial && copy.simpleSwitches==builtIn.simpleSwitches);
         CHECK(copy.scene==builtIn.scene && copy.base==id && copy.shape==builtIn.shape && copy.symbol==builtIn.symbol);
         CHECK(copy.focus==builtIn.focus && copy.effect==builtIn.effect && copy.buttonPosition==builtIn.buttonPosition);
     }
-    CHECK(scenes.size()==6 && shapes.size()==6);
+    CHECK(scenes.size()==7 && shapes.size()==6);
+    CHECK(preset("Signal").effect==Waves && preset("Midnight").scene==Orbit);
+    CHECK(preset("Graphite").shape==Machined && preset("Eclipse").shape==Eclipse);
+    auto waves=preset("Signal"); waves.waveSpeed=175; waves.simpleSwitches=false;
+    Look restored;
+    CHECK(writeLook(path,waves) && readLook(path,restored) && restored.waveSpeed==175 && !restored.simpleSwitches);
     put(path,R"({"format":"noctwade-theme","version":1,"base":"Noctwade","shape":0,"scene":5})");
     Look legacy;
     CHECK(readLook(path,legacy) && legacy.shape==Square && legacy.scene==Image);

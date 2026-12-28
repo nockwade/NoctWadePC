@@ -1,6 +1,7 @@
 #include "include/ui/group/dialog_edit_group.h"
 
 #include <QClipboard>
+#include "include/ui/widget/SubscriptionPages.hpp"
 #include <QMessageBox>
 #include <QHash>
 #include <QStringListModel>
@@ -21,7 +22,9 @@
 
 #define ADJUST_SIZE runOnThread([=,this] { adjustSize(); adjustPosition(mainwindow); }, this);
 
-DialogEditGroup::DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWidget *parent) : QDialog(parent), ui(new Ui::DialogEditGroup) {
+DialogEditGroup::DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWidget *parent, Presentation mode) : QDialog(parent), ui(new Ui::DialogEditGroup) {
+    const bool embedded = mode==Presentation::SubscriptionPage;
+    if (embedded) setWindowFlags(Qt::Widget);
     ui->setupUi(this);
     connect(ui->revealUrl, &QPushButton::toggled, this, [this](bool show) {
         ui->url->setEchoMode(show ? QLineEdit::Normal : QLineEdit::Password);
@@ -31,12 +34,12 @@ DialogEditGroup::DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWi
     this->ent = ent;
     if (ent->id >= 0) editLock.emplace(Engine::EditTarget::Group, ent->id);
     form = new Validation::Form(this);
-    form->attachStatus(ui->buttonBox);
+    if (!embedded) form->attachStatus(ui->buttonBox);
 
     connect(ui->type, &QComboBox::currentIndexChanged, this, [=,this](int index) {
         ui->cat_sub->setHidden(index == 0);
         ui->advanced->setHidden(index == 0);
-        ADJUST_SIZE
+        if (!embedded) { ADJUST_SIZE }
     });
     form->bind(ui->url, [](const QString &text) {
         // The fetcher's QNetworkAccessManager reads file:// URLs too, and those carry no host.
@@ -235,6 +238,11 @@ DialogEditGroup::DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWi
         MessageBoxInfo(software_name, tr("Copied"));
     });
 
+    if (embedded) {
+        ui->type->setCurrentIndex(1);
+        Noctwade::Onboarding::buildEditor(this,ui);
+        return;
+    }
     ui->name->setFocus();
     form->markAll();
 
@@ -245,11 +253,8 @@ DialogEditGroup::~DialogEditGroup() {
     delete ui;
 }
 
-void DialogEditGroup::StartAsSubscription() {
-    ui->type->setCurrentIndex(1);
-    ui->verticalLayout->removeWidget(ui->cat_sub);
-    ui->verticalLayout->insertWidget(0, ui->cat_sub);
-    ui->name->setPlaceholderText(tr("Optional · defaults to the host name"));
+void DialogEditGroup::focusSubscription(const QString &url) {
+    if (!url.isEmpty()) ui->url->setText(url);
     ui->url->setFocus();
 }
 
@@ -273,7 +278,27 @@ int DialogEditGroup::resolve_proxy_selection(QComboBox *combo, int fallback) con
 }
 
 void DialogEditGroup::accept() {
-    if (!form->validateAll()) return;
+    auto showError=[this](const QString &message) {
+        auto *error=findChild<QLabel*>("subError");
+        error->setText(message);error->show();
+        QTimer::singleShot(0,error,[error,this]{findChild<QScrollArea*>("subscriptionScroll")->ensureWidgetVisible(error);});
+    };
+    if (saveSubscription) {
+        // Validate collapsed proxy fields too. Show failures inline rather than opening another dialog.
+        auto *expand=findChild<QPushButton*>("expand");
+        const bool expanded=expand->isChecked();
+        auto *extra=ui->front_proxy->parentWidget();
+        extra->show();
+        const auto issues=form->issues();
+        extra->setVisible(expanded);
+        for (const auto &issue:issues) {
+            if (issue.severity!=Validation::Severity::Error) continue;
+            if (issue.widget && extra->isAncestorOf(issue.widget)) expand->setChecked(true);
+            if (issue.widget) issue.widget->setFocus();
+            showError(issue.message);
+            return;
+        }
+    } else if (!form->validateAll()) return;
     // A basic group keeps no URL, even one typed before switching the type back.
     const QString newUrl = ui->type->currentIndex() == 1 ? ui->url->text().trimmed() : QString();
     if (newUrl != ent->url && QUrl(newUrl).scheme() == QStringLiteral("http")) {
@@ -307,6 +332,10 @@ void DialogEditGroup::accept() {
     if (const int front = resolve_proxy_selection(ui->front_proxy, CACHE.front_proxy); front != loadedFrontProxy) ent->front_proxy_id = front;
     if (const int landing = resolve_proxy_selection(ui->landing_proxy, LANDING.landing_proxy); landing != loadedLandingProxy) {
         ent->landing_proxy_id = landing;
+    }
+    if (saveSubscription) {
+        const QString message=saveSubscription();
+        if (!message.isEmpty()) {showError(message);return;}
     }
     QDialog::accept();
 }

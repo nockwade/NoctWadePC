@@ -30,7 +30,8 @@ void SessionDial::draw(QPainter &p,QRect area,const QString &value,int face,int 
     if (em<1) { p.restore(); return; }
     p.translate(area.left()+(left ? 2 : (area.width()-units*em)/2.),area.top()+(area.height()-em)/2.);
     p.scale(em/100,em/100);
-    QFont f(NoctwadeFontFamily(face==SerifDial ? Serif : Mono));
+    QFont f(NoctwadeFontFamily(face==SerifDial ? Serif : face==Classic ? Sans : Mono));
+    if (face==Classic) f.setWeight(QFont::Light);
     f.setPixelSize(face==SplitFlap ? 79 : 96);
     f.setBold(face==SerifDial);
     p.setFont(f);
@@ -221,6 +222,11 @@ Workspace::Workspace(QWidget *parent, StartStopButton *button, ConnectionSwitch 
     }
 }
 
+void Workspace::setEmpty(bool empty) {
+    if (emptySession == empty) return;
+    emptySession = empty;
+    layoutPanels();
+}
 void Workspace::setPage(bool servers) { serverPage=servers; layoutPanels(); }
 void Workspace::setJournal(bool visible) { logOpen=visible; layoutPanels(); }
 void Workspace::resizeEvent(QResizeEvent *) { layoutPanels(); }
@@ -233,10 +239,11 @@ void Workspace::setLook(const Look &look) {
     controls->setProperty("nwTerminal",crt);
     for (auto *w : {tun,proxy}) {
         w->setCompact(crt);
+        w->setMinimal(look.simpleSwitches);
         w->setCornerRadius(look.radius);
     }
     power->setLook(look,preview ? NoctwadePalette(look) : palette());
-    scene->setEmbedded(crt);
+    scene->setEmbedded(crt || !preview);
     scene->setLook(look);
     layoutPanels();
 }
@@ -247,7 +254,8 @@ void Workspace::updateClock(bool floating, int size) {
     for (auto *label : {state,time}) label->setAlignment(align|Qt::AlignVCenter);
     QString css=QStringLiteral("#nwTime {font-family: '%1'; font-size: %2px; font-weight: normal; letter-spacing: 0px;} "
                                "#nwState {font-size: %3px; letter-spacing: %4px;}")
-                  .arg(NoctwadeFontFamily(Mono)).arg(size).arg(s.sidebar ? 14 : 12).arg(s.sidebar ? 1 : 2);
+                  .arg(NoctwadeFontFamily(Mono)).arg(size).arg(s.sidebar ? 14 : 15).arg(s.sidebar ? 1 : 0);
+    if (!s.sidebar) css+=QStringLiteral("#nwState {font-weight:500;}");
     if (floating) {
         auto bg=s.surface;
         css+=QStringLiteral("#nwStatusCard {border-radius:%1px; background:rgba(%2,%3,%4,205); border:1px solid rgba(%5,%6,%7,65);}")
@@ -266,14 +274,14 @@ void Workspace::layoutPanels() {
     const auto &s=current;
     if (!s.surface.isValid()) return;
     const bool crt=s.sidebar, serversOnly=crt && serverPage, logs=crt && logOpen;
-    constexpr int gap=10;
+    const int gap=crt ? 10 : 0;
     const int widthAvailable=width()-gap;
     const int left=crt ? qMin(s.navWidth,widthAvailable-470)
                        : qBound(256,qRound(s.split*widthAvailable*.01),widthAvailable-284);
     const QRect a(0,0,left,height()), b(left+gap,0,widthAvailable-left,height());
     const bool flip=!crt && s.swap;
     const int seam=flip ? b.width() : left;
-    columns->setGeometry(seam,0,gap,height());
+    columns->setGeometry(seam-(crt ? 0 : 5),0,10,height());
     sideNav->setVisible(crt);
     sideNav->setGeometry(a);
     journal->setVisible(logs); footerHost->setVisible(logs);
@@ -290,6 +298,16 @@ void Workspace::layoutPanels() {
     if (serverWidthChanged) serverWidthChanged(browser->width());
     wordmark->setVisible(crt); pickServer->setVisible(crt); details->setVisible(crt && !serversOnly);
     if (serversOnly) return;
+    const bool bare = emptySession && !crt && s.scene==Lake && s.shape==Circle;
+    statusCard->setVisible(!bare);
+    readout->setVisible(!bare);
+    modeStrip->setVisible(!bare);
+    power->setProperty("landscapeOnly",bare);
+    if (bare) {
+        scene->setGeometry(controls->rect());
+        power->update();
+        return;
+    }
     const int edge=qMin(s.padding+1,qMax(10,(b.width()-260)/2));
     const int v=qMin(bodyH<430 ? 9 : 18, qMax(7,edge*2/3));
     QRect content=controls->rect().adjusted(edge,v,-edge,-v);
@@ -301,7 +319,7 @@ void Workspace::layoutPanels() {
     }
     const int modeH=crt ? qBound(34,s.modeHeight*2/3,bodyH<430 ? 42 : 62) : qMin(s.modeHeight,bodyH/6);
     const int bottom=content.bottom()+1;
-    const int infoH=qBound(54,readout->sizeHint().height(),crt ? 98 : 100);
+    const int infoH=qBound(54,readout->sizeHint().height(),crt ? 109 : 111);
     if (!crt) {
         readout->setGeometry(content.left(),bottom-infoH,content.width(),infoH);
         content.setBottom(bottom-infoH-spacing-1);
@@ -309,9 +327,16 @@ void Workspace::layoutPanels() {
     modeStrip->setGeometry(content.left(),s.modesAbove ? content.top() : content.bottom()+1-modeH, content.width(),modeH);
     if (s.modesAbove) content.setTop(content.top()+modeH+spacing);
     else content.setBottom(content.bottom()-modeH-spacing);
-    const int half=(content.width()-gap)/2;
-    (s.flipModes ? proxy : tun)->setGeometry(0,0,half,modeH);
-    (s.flipModes ? tun : proxy)->setGeometry(half+gap,0,content.width()-half-gap,modeH);
+    const int modeGap=10;
+    const int half=(content.width()-modeGap)/2;
+    int tunWidth=half, proxyWidth=content.width()-half-modeGap;
+    if (s.simpleSwitches && !crt) {
+        tunWidth=qMin(112,half);
+        proxyWidth=qMin(content.width()-tunWidth-modeGap, qMax(226,proxy->fontMetrics().horizontalAdvance(proxy->text())+90));
+    }
+    const int modeX=(content.width()-modeGap-tunWidth-proxyWidth)/2;
+    tun->setGeometry(modeX+(s.flipModes ? proxyWidth+modeGap : 0),0,tunWidth,modeH);
+    proxy->setGeometry(modeX+(s.flipModes ? 0 : tunWidth+modeGap),0,proxyWidth,modeH);
     const int statWidth=crt ? qBound(167,content.width()*s.infoWidth/100,content.width()-206) : content.width();
     // Fit a full eight-digit time even when only a sliver of the dashboard is available.
     int fontSize=qBound(22,qMin(s.clockSize,(statWidth-8)*100/455),qMax(25,content.height()/4));
@@ -350,10 +375,12 @@ void Workspace::layoutPanels() {
             if (floating) statusCard->setGeometry(plate.translated(scene->pos()));
         }
         if (!floating) {
+            if (!s.statusBelow && !s.modesAbove)
+                content.adjust(0,qBound(0,(bodyH-510)/6,40),0,0);
             statusCard->setGeometry(content.left(),s.statusBelow ? content.bottom()-clockH+1 : content.top(),content.width(),clockH);
             if (s.statusBelow) content.setBottom(content.bottom()-clockH-spacing);
             else content.setTop(content.top()+clockH+spacing);
-            scene->setGeometry(content);
+            scene->setGeometry(content.adjusted(-edge,0,edge,0));
         }
     }
     updateClock(floating,fontSize);
@@ -375,7 +402,7 @@ QRect Workspace::box(int part) const {
 
 void Workspace::resizePart(Look &s,int part,QPoint delta) const {
     if (part==Columns && s.sidebar) s.navWidth=qBound(MinNav,s.navWidth+delta.x(),MaxNav);
-    else if (part==Columns) s.split=qBound(MinSplit,s.split+qRound(delta.x()*(s.swap ? -100. : 100.)/(width()-10)),MaxSplit);
+    else if (part==Columns) s.split=qBound(MinSplit,s.split+qRound(delta.x()*(s.swap ? -100. : 100.)/(width()-(s.sidebar?10:0))),MaxSplit);
     else if (part==Journal) s.logHeight=qBound(MinLog,s.logHeight-delta.y(),MaxLog);
     else if (part==Details) s.infoWidth=qBound(MinInfo,s.infoWidth+qRound(delta.x()*100./qMax(1,modeStrip->width())),MaxInfo);
 }

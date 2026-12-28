@@ -11,6 +11,7 @@
 class SessionPanel : public QWidget {
 public:
     explicit SessionPanel(QWidget *parent, QWidget *button);
+    void setPreviewPaused(bool pause);
     void setLook(const Noctwade::Look &look);
     QRect buttonRect() const;
     QRect layerRect(int index) const;
@@ -39,6 +40,7 @@ private:
     QPixmap m_night, m_art, m_backdrop;
     int m_selection = -2;
     bool m_embedded = false;
+    qint64 m_pausedAt = -1, m_pausedDuration = 0;
     QTimer m_tick;
     QElapsedTimer m_clock;
 };

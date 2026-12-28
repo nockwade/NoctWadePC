@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"crypto/sha256"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,21 @@ import (
 )
 
 const limit = 256 << 20
+const officialRepo = "nockwade/NoctWadePC"
+
+// Previously shipped local builds had an empty channel file. Resolve them to
+// the official project; do not allow a stray file to redirect executable updates.
+func channel(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	value := strings.TrimSpace(strings.TrimPrefix(string(data), "\ufeff"))
+	if value != "" && !strings.EqualFold(value, officialRepo) {
+		return "", fmt.Errorf("Неизвестный канал обновлений. Ожидается %s в updates.txt", officialRepo)
+	}
+	return officialRepo, nil
+}
 
 var versionRE = regexp.MustCompile(`^v?([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})(?:-beta\.([0-9]{1,6}))?$`)
 
@@ -80,6 +96,59 @@ func selectOffer(repo, current string, r release) (offer, error) {
 	}
 	return o, fmt.Errorf("Нет подходящего архива %s с SHA-256", name)
 }
+
+type quotaError struct{ message string }
+
+func (e *quotaError) Error() string { return e.message }
+
+// The public Atom feed can identify a version but never authorizes a download.
+func feedVersion(body io.Reader, current string) (offer, error) {
+	var feed struct {
+		XMLName xml.Name `xml:"http://www.w3.org/2005/Atom feed"`
+		Entries []struct {
+			Links []struct {
+				Href string `xml:"href,attr"`
+			} `xml:"link"`
+		} `xml:"entry"`
+	}
+	if err := xml.NewDecoder(io.LimitReader(body, 4<<20)).Decode(&feed); err != nil {
+		return offer{}, err
+	}
+	if version(current) == nil {
+		return offer{}, errors.New("Неизвестная версия клиента")
+	}
+	var list []release
+	for _, entry := range feed.Entries {
+		for _, link := range entry.Links {
+			tag, ok := strings.CutPrefix(link.Href, "https://github.com/"+officialRepo+"/releases/tag/")
+			if ok && version(tag) != nil {
+				list = append(list, release{Tag: tag, Prerelease: strings.Contains(tag, "-beta.")})
+			}
+		}
+	}
+	best, err := newest(current, list)
+	if err != nil {
+		return offer{}, err
+	}
+	return offer{Repo: officialRepo, Tag: best.Tag, Newer: slices.Compare(version(best.Tag), version(current)) > 0}, nil
+}
+
+func checkFeed(current string, quota error) error {
+	body, err := get("https://github.com/"+officialRepo+"/releases.atom", 12*time.Second)
+	if err != nil {
+		return quota
+	}
+	defer body.Close()
+	o, err := feedVersion(body, current)
+	if err != nil {
+		return quota
+	}
+	if o.Newer {
+		return fmt.Errorf("Доступна версия %s. Для проверки архива и установки нужен доступ к GitHub API. %w", o.Tag, quota)
+	}
+	emit(o)
+	return nil
+}
 func get(url string, timeout time.Duration) (io.ReadCloser, error) {
 	c := http.Client{Timeout: timeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) > 5 || req.URL.Scheme != "https" || !slices.Contains([]string{"release-assets.githubusercontent.com", "objects.githubusercontent.com"}, req.URL.Host) {
@@ -87,12 +156,29 @@ func get(url string, timeout time.Duration) (io.ReadCloser, error) {
 		}
 		return nil
 	}}
-	res, err := c.Get(url)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "NoctWadePC-Updater")
+	if req.URL.Host == "api.github.com" {
+		req.Header.Set("Accept", "application/vnd.github+json")
+	}
+	res, err := c.Do(req)
 	if err != nil {
 		return nil, errors.New("Не удалось подключиться к GitHub. Проверьте сеть и адрес репозитория.")
 	}
 	if res.StatusCode != 200 {
 		res.Body.Close()
+		if res.StatusCode == http.StatusTooManyRequests || (res.StatusCode == http.StatusForbidden && res.Header.Get("X-RateLimit-Remaining") == "0") {
+			if reset, err := strconv.ParseInt(res.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil && reset > time.Now().Unix() {
+				return nil, &quotaError{fmt.Sprintf("Общий лимит GitHub API для внешнего IP исчерпан. Повторите после %s (местное время).", time.Unix(reset, 0).Format("15:04:05"))}
+			}
+			return nil, &quotaError{"Общий лимит GitHub API исчерпан. Повторите проверку позже."}
+		}
+		if res.StatusCode == http.StatusNotFound {
+			return nil, errors.New("Репозиторий или файл релиза недоступен. Повторите проверку позже.")
+		}
 		return nil, fmt.Errorf("GitHub: %s. Проверьте доступ и наличие опубликованного релиза.", res.Status)
 	}
 	return res.Body, nil
@@ -115,16 +201,16 @@ func newest(current string, all []release) (release, error) {
 	return best, nil
 }
 func query(args []string) error {
-	data, err := os.ReadFile("updates.txt")
+	repo, err := channel("updates.txt")
 	if err != nil {
 		return err
 	}
-	repo := strings.TrimSpace(string(data))
-	if !regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,99}$`).MatchString(repo) {
-		return errors.New("Формат updates.txt: OWNER/REPO")
-	}
 	body, err := get("https://api.github.com/repos/"+repo+"/releases?per_page=30", 25*time.Second)
 	if err != nil {
+		var quota *quotaError
+		if args[0] == "check" && errors.As(err, &quota) {
+			return checkFeed(args[1], quota)
+		}
 		return err
 	}
 	defer body.Close()
@@ -168,12 +254,16 @@ func query(args []string) error {
 			emit(map[string]int64{"progress": i})
 		}
 	}
+	if _, err = io.CopyN(io.Discard, stream, 1); err != io.EOF {
+		return errors.New("Размер архива не совпадает с данными релиза.")
+	}
 	if fmt.Sprintf("sha256:%x", h.Sum(nil)) != o.Digest {
 		return errors.New("SHA-256 не совпадает. Установка отменена.")
 	}
 	if err = f.Close(); err != nil {
 		return err
 	}
+	// Verify that the checked archive is installable before asking the app to exit.
 	if err = unpack(args[4], o.Digest); err != nil {
 		return err
 	}
@@ -273,6 +363,17 @@ func replace(root, dir string, start func() error) (err error) {
 	}
 	return start()
 }
+
+// Verify the archive again and extract a fresh set for the actual swap. Never
+// install files left in the staging area after the client exits.
+func prepareInstall(dir, digest string) error {
+	for _, name := range managed {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return unpack(dir, digest)
+}
 func install(args []string) error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -300,7 +401,10 @@ func install(args []string) error {
 
 	cmd := exec.Command(filepath.Join(root, "NoctWadePC.exe"), args[3:]...)
 	cmd.Dir = root
-	if err = replace(root, dir, cmd.Start); err != nil {
+	if err = prepareInstall(dir, args[2]); err == nil {
+		err = replace(root, dir, cmd.Start)
+	}
+	if err != nil {
 		previous := exec.Command(filepath.Join(root, "NoctWadePC.exe"), args[3:]...)
 		previous.Dir = root
 		return errors.Join(err, previous.Start())

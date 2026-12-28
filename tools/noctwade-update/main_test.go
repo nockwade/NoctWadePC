@@ -58,6 +58,16 @@ func TestInstall(t *testing.T) {
 	if e := unpack(dir, d); e != nil {
 		t.Fatal(e)
 	}
+	if err := os.WriteFile(filepath.Join(dir, managed[0]), []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareInstall(dir, d); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, managed[0])); err != nil || string(got) != "new" {
+		t.Fatal("unexpected staged executable")
+	}
+
 	for _, fail := range []bool{true, false} {
 		err := replace(root, dir, func() error {
 			if fail {
@@ -88,5 +98,41 @@ func TestChannels(t *testing.T) {
 	r, e := newest("1.4.7-beta.11", append(all, release{Tag: "1.4.7"}))
 	if e != nil || r.Tag != "1.4.7" {
 		t.Fatal(r, e)
+	}
+}
+
+func TestOfficialChannel(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "updates.txt")
+	for _, v := range []string{"missing", "", "\ufeffnockwade/NoctWadePC\r\n", "nockwade/noctwadepc", "other/repo"} {
+		if v != "missing" {
+			if err := os.WriteFile(path, []byte(v), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		repo, err := channel(path)
+		if v == "other/repo" {
+			if err == nil {
+				t.Fatal("wrong repo accepted")
+			}
+			continue
+		}
+		if err != nil || repo != "nockwade/NoctWadePC" {
+			t.Fatal(v, repo, err)
+		}
+	}
+}
+
+func TestReleaseFeed(t *testing.T) {
+	feed := `<feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="https://github.com/nockwade/NoctWadePC/releases/tag/1.4.7-beta.1"/></entry><entry><link href="https://github.com/other/example/releases/tag/9.9.9"/></entry><entry><link href="https://github.com/nockwade/NoctWadePC/releases/tag/v1.4.6"/></entry></feed>`
+	for _, current := range []string{"1.4.7-beta.1", "1.4.7-beta.0", "1.4.6"} {
+		o, e := feedVersion(strings.NewReader(feed), current)
+		if e != nil || o.Newer != (current == "1.4.7-beta.0") || o.url != "" || o.Digest != "" {
+			t.Fatal(o, e)
+		}
+	}
+	for _, bad := range []string{"<html/>", "<feed>", `<feed xmlns="http://www.w3.org/2005/Atom"/>`} {
+		if _, e := feedVersion(strings.NewReader(bad), "1.4.6"); e == nil {
+			t.Fatal("bad feed accepted")
+		}
 	}
 }

@@ -7,4 +7,9 @@ set "OPENSSL_ROOT_DIR=%CD%\qtsdk\openssl"
 set /p NW_VERSION=<script\noctwade-version.txt
 cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release -DINPUT_VERSION=%NW_VERSION% "-DCMAKE_PREFIX_PATH=%CD%\qtsdk\Qt\lib\cmake" || exit /b 1
 if not defined NOCTWADE_BUILD_JOBS set "NOCTWADE_BUILD_JOBS=6"
-cmake --build build --parallel %NOCTWADE_BUILD_JOBS%
+cmake --build build --parallel %NOCTWADE_BUILD_JOBS% || exit /b 1
+set "NW_GO=go"
+if exist "%CD%\qtsdk\go\bin\go.exe" set "NW_GO=%CD%\qtsdk\go\bin\go.exe"
+pushd tools\noctwade-update
+"%NW_GO%" build -trimpath -ldflags "-s -w -H windowsgui" -o ..\..\build\NoctWadePCUpdate.exe . || (popd & exit /b 1)
+popd

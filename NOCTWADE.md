@@ -1,13 +1,13 @@
 # NoctWadePC · сборка Windows x64
 
-Изменения от 24 декабря 2026 г. относительно [Throne 1.4.7](https://github.com/throneproj/Throne/tree/1.4.7): оболочка, темы, таблица профилей, избранное, обновления, интеграция с Windows и имена процессов, включая проверку родительского процесса ядра. Разработка с помощью ИИ. История Throne — в CHANGELOG.md. Лицензия GPLv3, см. LICENSE и NOTICE.txt.
+Изменения от 28 декабря 2026 г. относительно [Throne 1.4.7](https://github.com/throneproj/Throne/tree/1.4.7): оболочка, темы, таблица профилей, избранное, обновления, интеграция с Windows и имена процессов, включая проверку родительского процесса ядра. Разработка с помощью ИИ. История Throne — в CHANGELOG.md. Лицензия GPLv3, см. LICENSE и NOTICE.txt.
 
-## Из чистой копии тега 1.4.7-beta.1
+## Из рабочей ветки (локальная сборка, не релиз)
 
 Windows x64, MSVC 14.44 x64 (VS Build Tools 18 или x64 Native Tools), Windows SDK, CMake, Ninja, Git Bash, 7-Zip, curl.exe, Go 1.27.5, protoc 36.2 в PATH. Необходим доступ к сети для скачивания зависимостей.
 
 ```powershell
-git clone --branch 1.4.7-beta.1 https://github.com/nockwade/NoctWadePC.git
+git clone --branch noctwadepc https://github.com/nockwade/NoctWadePC.git
 cd NoctWadePC
 .\script\noctwade-deps.ps1
 .\script\noctwade-build.cmd
@@ -15,7 +15,7 @@ cd NoctWadePC
 bash script/noctwade-core.sh
 # Затем в PowerShell:
 .\script\noctwade-pack.ps1
-$env:NOCTWADE_TEST_ZIP = (Resolve-Path dist/NoctWadePC-1.4.7-beta.1-win64.zip).Path
+$env:NOCTWADE_TEST_ZIP = (Resolve-Path dist/NoctWadePC-1.4.7-beta.2-win64.zip).Path
 Push-Location tools/noctwade-update
 go test -count=1 -v .
 Pop-Location

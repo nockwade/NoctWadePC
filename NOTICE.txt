@@ -4,7 +4,7 @@ Copyright remains with the respective Throne, Nekoray and other contributors.
 Changes: interface, themes, favorites, Windows packaging, updater and Schannel.
 GNU GPL version 3 (see LICENSE); no warranty. No trademark rights granted.
 Corresponding source, dependency pins, build scripts and modifications:
-https://github.com/nockwade/NoctWadePC/tree/noctwadepc
+https://github.com/nockwade/NoctWadePC/tree/1.4.7-beta.2
 https://github.com/throneproj/Throne/tree/1.4.7
 Qt 6.12.1 under GPLv3; Schannel backend from qtbase v6.12.1 (standalone build).
 https://download.qt.io/archive/qt/6.12/6.12.1/submodules/

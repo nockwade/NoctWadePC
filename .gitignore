@@ -108,3 +108,5 @@ srslist.h
 /dist/NoctWadePC-*.zip*
 /dist/ui-*/
 /dist/local-*/
+/dist/local/
+/dist/releases/

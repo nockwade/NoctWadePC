@@ -19,7 +19,7 @@ NoctWadePC — независимый форк [Throne](https://github.com/thron
 
 **NoctWadePC 1.4.7 · Windows x64** · Снимки интерфейса сделаны в предварительной версии beta.3.
 
-![Главное окно NoctWadePC в теме Paper](docs/noctwade/home-beta3.png)
+![Главное окно NoctWadePC в теме Original](docs/noctwade/home-beta3.png)
 
 [Настройки маршрутизации](docs/noctwade/routes-beta3.png) · [Готовые шаблоны](docs/noctwade/templates-beta3.png) · [Правила для приложений, сетей и сайтов](docs/noctwade/rules-beta3.png)
 
@@ -57,7 +57,7 @@ NoctWadePC — независимый форк [Throne](https://github.com/thron
 
 Откройте **«Студию тем»** в верхней панели или нажмите `Ctrl+Shift+T`. Выберите тему, посмотрите результат и нажмите **«Применить»**. Своё оформление можно экспортировать в файл `.nwtheme`.
 
-![Тема Violet в настройках маршрутизации: выбор шаблона в beta.3](docs/noctwade/templates-beta3.png)
+![Выбор шаблона маршрутизации в теме Original, beta.3](docs/noctwade/templates-beta3.png)
 
 ## Версии и поддержка
 

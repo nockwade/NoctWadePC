@@ -47,7 +47,11 @@ private:
 
     RouteItem* routeChainWidget;
 
+    void setupSummary();
+    void setupGallery();
+    Configs::RouteProfile *editableRoute();
     void reloadProfileItems();
+    Q_SIGNAL void profilesReloaded();
 
     void syncRouteChecks(QListWidgetItem *changed);
 

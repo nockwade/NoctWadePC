@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"ThroneCore/gen"
-	"ThroneCore/internal/boxmain"
-	"ThroneCore/internal/probe"
-	"ThroneCore/internal/process"
-	"ThroneCore/internal/sysdns"
-	"ThroneCore/internal/xray"
+	"NoctWadePCCore/gen"
+	"NoctWadePCCore/internal/boxmain"
+	"NoctWadePCCore/internal/probe"
+	"NoctWadePCCore/internal/process"
+	"NoctWadePCCore/internal/sysdns"
+	"NoctWadePCCore/internal/xray"
 
 	"github.com/google/shlex"
 	"github.com/sagernet/sing-box/option"

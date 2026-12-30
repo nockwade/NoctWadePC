@@ -39,7 +39,7 @@ namespace RemoteApi::RouterFeedsImpl {
         {Engine::ChangeTopic::Settings, "settings"},
     };
 
-    // New with every process, so a client sees that Throne restarted.
+    // New with every process, so a client sees that NoctWadePC restarted.
     const QString &instanceId() {
         static const QString id = QString::number(QRandomGenerator::system()->generate64(), 16).rightJustified(16, QLatin1Char('0'));
         return id;
@@ -275,7 +275,7 @@ namespace RemoteApi {
 
     bool Router::releaseFeedsOnExit() {
         if (!Configs::dataManager->settingsRepo->prepare_exit) return false;
-        const auto exiting = Response::Error(503, QStringLiteral("exiting"), QStringLiteral("Throne is shutting down"));
+        const auto exiting = Response::Error(503, QStringLiteral("exiting"), QStringLiteral("NoctWadePC is shutting down"));
         for (const auto &pending : std::exchange(eventWaiters_, {})) answer(pending.waiter, exiting);
         for (const auto &pending : std::exchange(logWaiters_, {})) answer(pending.waiter, exiting);
         eventSettle_->stop();

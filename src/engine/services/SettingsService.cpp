@@ -17,7 +17,7 @@ namespace Engine::SettingsService {
         if (result != nullptr) *result = {};
         auto &settings = *Configs::dataManager->settingsRepo;
         if (settings.prepare_exit || settings.noSave) {
-            return ServiceError{503, QStringLiteral("exiting"), QStringLiteral("Throne is shutting down")};
+            return ServiceError{503, QStringLiteral("exiting"), QStringLiteral("NoctWadePC is shutting down")};
         }
         const Configs::SettingsValues &current = settings;
         auto next = current;

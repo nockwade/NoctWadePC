@@ -23,7 +23,7 @@ namespace Configs {
         constexpr qint64 kWireguardIntMax = std::numeric_limits<int>::max();
         constexpr qint64 kWireguardUint32Max = std::numeric_limits<quint32>::max();
 
-        // Cloudflare's WARP peer, the same for every account, and the endpoint Throne's registration falls back to.
+        // Cloudflare's WARP peer, the same for every account, and the endpoint NoctWadePC's registration falls back to.
         constexpr auto kWireguardWarpPeerKey = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=";
         constexpr auto kWireguardWarpEndpoint = "engage.cloudflareclient.com";
         constexpr int kWireguardWarpPort = 2408;
@@ -128,7 +128,7 @@ namespace Configs {
 
         void wireguardSplitTunnelWarn(const QString& field, const QStringList& allowedIps) {
             if (allowedIps.isEmpty() || wireguardFullTunnel(allowedIps)) return;
-            ParseDiag::Warn(field, QCoreApplication::translate("Validation", "Ignored; Throne sends all traffic of this profile through the tunnel."), allowedIps.join(", "));
+            ParseDiag::Warn(field, QCoreApplication::translate("Validation", "Ignored; NoctWadePC sends all traffic of this profile through the tunnel."), allowedIps.join(", "));
         }
 
         // A number, "n" or "lo-hi", or sing-box-extended's {"from": lo, "to": hi}.
@@ -210,7 +210,7 @@ namespace Configs {
                 bean.enable_amnezia = true;
             }
             if (overflow) {
-                ParseDiag::Warn(packetsField, QCoreApplication::translate("Validation", "Throne sends at most five special packets, as I1 to I5; the rest were ignored."));
+                ParseDiag::Warn(packetsField, QCoreApplication::translate("Validation", "NoctWadePC sends at most five special packets, as I1 to I5; the rest were ignored."));
             }
 
             // Without both a count and a size, Hiddify sends no junk either.
@@ -283,7 +283,7 @@ namespace Configs {
             // Hiddify scans for a working endpoint on these.
             static const QStringList scans = {"auto", "auto4", "auto6", "random"};
             if (scans.contains(peer.address.toLower())) {
-                ParseDiag::Warn("server", QCoreApplication::translate("Validation", "The link lets the app pick a WARP endpoint; Throne uses %1:%2. If it does not connect, use Find WARP endpoint in the editor.")
+                ParseDiag::Warn("server", QCoreApplication::translate("Validation", "The link lets the app pick a WARP endpoint; NoctWadePC uses %1:%2. If it does not connect, use Find WARP endpoint in the editor.")
                                               .arg(QString::fromLatin1(kWireguardWarpEndpoint))
                                               .arg(kWireguardWarpPort),
                                 peer.address);
@@ -608,7 +608,7 @@ namespace Configs {
                 else if (key == "randomtrailers" || key == "random_trailers") random_trailers = ParseAmneziaBool(value), enable_amnezia = true;
                 else if (key == "disablecookies" || key == "disable_cookies") disable_cookies = ParseAmneziaBool(value), enable_amnezia = true;
                 else if (key == "allowedips") current().allowedIps << value.remove(' ').split(',', Qt::SkipEmptyParts);
-                // wg-quick's host-side settings: Throne owns DNS and routing.
+                // wg-quick's host-side settings: NoctWadePC owns DNS and routing.
                 else if (key != "dns" && key != "listenport" && key != "table" && key != "fwmark" && key != "saveconfig" &&
                          key != "preup" && key != "postup" && key != "predown" && key != "postdown") {
                     ParseDiag::Warn(rawKey, QCoreApplication::translate("Validation", "Unknown setting, ignored."));
@@ -790,7 +790,7 @@ namespace Configs {
             if (wireguardKeep("udp_timeout", value, Validation::Rules::Duration())) udp_timeout = value;
         }
 
-        // Throne's amnezia_wg, Hiddify's awg, sing-box-extended's amnezia, or sing-box-lx's keys at the top level.
+        // NoctWadePC's amnezia_wg, Hiddify's awg, sing-box-extended's amnezia, or sing-box-lx's keys at the top level.
         QString block;
         for (const auto* name : {"amnezia_wg", "awg", "amnezia"}) {
             if (!object.value(QLatin1String(name)).isObject()) continue;
@@ -806,7 +806,7 @@ namespace Configs {
         const QString prefix = block.isEmpty() ? QString() : block + u'.';
         // Hiddify and sing-box-lx build I1 as a decoy of this protocol before every handshake.
         if (const auto masquerade = source.value("ip").toString().trimmed(); !masquerade.isEmpty()) {
-            ParseDiag::Warn(prefix + "ip", QCoreApplication::translate("Validation", "Throne cannot build this masquerade packet, so none is sent; the server does not need it."), masquerade);
+            ParseDiag::Warn(prefix + "ip", QCoreApplication::translate("Validation", "NoctWadePC cannot build this masquerade packet, so none is sent; the server does not need it."), masquerade);
         }
         if (const auto fake = object.value("noise").toObject().value("fake_packet").toObject(); fake.value("enabled").toBool()) {
             wireguardHiddifyNoise(*this, "noise.fake_packet.mode", "noise.fake_packet.packets", wireguardJsonRange(fake.value("count")),

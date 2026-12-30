@@ -31,11 +31,11 @@ type request struct {
 	Env    map[string]string `json:"env"`
 }
 
-// The child's environment is the user's own from Task Scheduler; only these keys come from Throne.
+// The child's environment is the user's own from Task Scheduler; only these keys come from NoctWadePC.
 func envAllowed(key string) bool {
 	key = strings.ToUpper(key)
 	switch key {
-	case "THRONE_CORE_SOCKET", "THRONE_CORE_DEBUG", "THRONE_GUARD", "GOTRACEBACK", "XRAY_LOCATION_ASSET":
+	case "NOCTWADE_CORE_SOCKET", "NOCTWADE_CORE_DEBUG", "NOCTWADE_GUARD", "GOTRACEBACK", "XRAY_LOCATION_ASSET":
 		return true
 	}
 	return strings.HasPrefix(key, "XRAY_") || strings.HasPrefix(key, "ENABLE_DEPRECATED_")

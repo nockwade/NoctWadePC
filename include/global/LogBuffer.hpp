@@ -3,7 +3,7 @@
 #include <QList>
 #include <QString>
 
-// The lines of the user log (MW_show_log) kept in memory for the Throne API's GET /v1/logs. Any thread, also before main().
+// The lines of the user log (MW_show_log) kept in memory for the NoctWadePC API's GET /v1/logs. Any thread, also before main().
 namespace Logging {
     struct BufferedLine {
         quint64 seq = 0;

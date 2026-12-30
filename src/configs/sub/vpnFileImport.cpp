@@ -613,7 +613,7 @@ namespace Configs {
                 else out.redirect_private = true;
                 for (int i = 1; i < args.size(); i++) {
                     const auto flag = args[i].toLower();
-                    // Host-route exceptions for the DHCP and DNS servers; Throne routes per connection, so they never apply.
+                    // Host-route exceptions for the DHCP and DNS servers; NoctWadePC routes per connection, so they never apply.
                     if (flag == "bypass-dhcp" || flag == "bypass-dns") continue;
                     if (flag == "block-local") {
                         notes << QObject::tr("redirect-gateway flag has no sing-box equivalent: %1").arg(flag);
@@ -1052,7 +1052,7 @@ namespace Configs {
                 return;
             }
             if (name == "proxy" || name == "proxy-auth" || name == "http-auth") {
-                notes << QObject::tr("Configure a proxy through Throne's chain instead, ignored: %1").arg(name);
+                notes << QObject::tr("Configure a proxy through NoctWadePC's chain instead, ignored: %1").arg(name);
                 return;
             }
             if (vpnfiOcIgnored.contains(name)) return;

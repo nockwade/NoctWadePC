@@ -10,7 +10,7 @@ generate_product_version(
         NAME "NoctWadePC"
         BUNDLE "NoctWadePC"
         COMPANY_NAME "NoctWadePC"
-        COMPANY_COPYRIGHT "Throne and NoctWadePC contributors"
+        COMPANY_COPYRIGHT "NoctWadePC and original contributors (see NOTICE.txt)"
         FILE_DESCRIPTION "NoctWadePC"
         ORIGINAL_FILENAME "NoctWadePC.exe"
         VERSION_MAJOR ${NKR_VERSION_MAJOR}

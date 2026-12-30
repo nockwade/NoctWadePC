@@ -210,7 +210,7 @@ namespace Configs {
         if (query.hasQueryItem("user")) user = query.queryItemValue("user", QUrl::FullyDecoded);
         if (query.hasQueryItem("password")) password = query.queryItemValue("password", QUrl::FullyDecoded);
         
-        // Throne's own links carry base64 of the key in private_key, Hiddify's the PEM text in private_key and pk.
+        // NoctWadePC's own links carry base64 of the key in private_key, Hiddify's the PEM text in private_key and pk.
         const auto filled = [&query](const QString& key) { return !query.queryItemValue(key, QUrl::FullyDecoded).trimmed().isEmpty(); };
         if (const auto keyField = filled("private_key") ? QStringLiteral("private_key") : QStringLiteral("pk"); filled(keyField)) {
             private_key = sshLinkPrivateKey(query, keyField);

@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include "include/api/remote/Protocol.hpp"
 
 #include <QList>
@@ -37,8 +38,8 @@ namespace RemoteApi {
     SessionKeys DeriveKeys(const QByteArray &key, const QByteArray &serverRandom, const QByteArray &clientRandom) {
         const auto randoms = serverRandom + clientRandom;
         return {
-            QMessageAuthenticationCode::hash(QByteArrayLiteral("throne-api/1 c2s") + randoms, key, QCryptographicHash::Sha256),
-            QMessageAuthenticationCode::hash(QByteArrayLiteral("throne-api/1 s2c") + randoms, key, QCryptographicHash::Sha256),
+            QMessageAuthenticationCode::hash(QByteArray(Origin::apiV1) + QByteArrayLiteral(" c2s") + randoms, key, QCryptographicHash::Sha256),
+            QMessageAuthenticationCode::hash(QByteArray(Origin::apiV1) + QByteArrayLiteral(" s2c") + randoms, key, QCryptographicHash::Sha256),
         };
     }
 

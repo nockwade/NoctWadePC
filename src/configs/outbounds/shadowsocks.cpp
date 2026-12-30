@@ -30,7 +30,7 @@ namespace Configs {
         }
 
         QString shadowsocksShadowTlsSteps() {
-            return QCoreApplication::translate("Validation", "Throne runs Shadowsocks over ShadowTLS as a chain: add a ShadowTLS profile for this server, then a chain with that profile first and a Shadowsocks profile with this method and password second.");
+            return QCoreApplication::translate("Validation", "NoctWadePC runs Shadowsocks over ShadowTLS as a chain: add a ShadowTLS profile for this server, then a chain with that profile first and a Shadowsocks profile with this method and password second.");
         }
 
         // 3x-ui writes Xray's stream settings into ss:// links; the core's Shadowsocks has only SIP003 plugins.

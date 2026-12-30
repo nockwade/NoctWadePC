@@ -24,32 +24,68 @@ void SessionDial::draw(QPainter &p,QRect area,const QString &value,int face,int 
     if (area.isEmpty() || value.isEmpty()) return;
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::TextAntialiasing);
+    if ((face==SerifDial || face==OrbitDial) && value.count(':')==2) {
+        // Stable digit slots, including sessions longer than 99 hours.
+        const bool paper=face==SerifDial;
+        const auto hours=value.section(':',0,0);
+        const double width=(hours.size()+2)*61.+34+(paper ? 125 : 132);
+        const double scale=std::min({pixels/100.,area.height()/110.,(area.width()-4)/width});
+        if (scale<=0) {p.restore();return;}
+        p.translate(area.x()+(left ? 2 : (area.width()-width*scale)/2),area.y()+area.height()/2.);
+        p.scale(scale,scale);
+        QFont font(paper ? QStringLiteral("Cambria") : NoctwadeFontFamily(Sans));
+        font.setWeight(paper ? QFont::Normal : QFont::Medium);
+        auto number=[&](const QString &text,int size,double step,double centerY,QColor color) {
+            font.setPixelSize(size);
+            p.setFont(font);p.setPen(color);
+            const QFontMetricsF metrics(font);
+            const double baseline=centerY-metrics.tightBoundingRect("0").center().y();
+            for (auto digit:text) {
+                p.drawText(QPointF((step-metrics.horizontalAdvance(digit))/2,baseline),QString(digit));
+                p.translate(step,0);
+            }
+        };
+        number(hours,98,61,0,ink);
+        p.setPen(Qt::NoPen);p.setBrush(accent);
+        for (int y:{-16,16}) {
+            if (paper) p.drawPolygon(QPolygonF{{17.,y-7.},{23.,double(y)},{17.,y+7.},{11.,double(y)}});
+            else p.drawEllipse(QPointF(17,y),5.,5.);
+        }
+        p.translate(34,0);
+        number(value.section(':',1,1),98,61,0,ink);
+        const auto seconds=value.right(2);
+        if (paper) {
+            // A small vermilion seconds register with a moving rule.
+            p.translate(27,0);
+            auto faint=accent;faint.setAlpha(63);
+            p.fillRect(QRectF(0,34,94,4),faint);
+            p.fillRect(QRectF(0,34,94.*seconds.toInt()/60,4),accent);
+            number(seconds,76,47,-8,accent);
+        } else {
+            p.translate(75,0);
+            auto haze=accent;haze.setAlpha(28);
+            auto track=accent;track.setAlpha(62);
+            p.setPen(QPen(track,4));p.setBrush(haze);p.drawEllipse(QPointF(),48,48);
+            const int tick=seconds.toInt();
+            p.setBrush(Qt::NoBrush);p.setPen(QPen(accent,5,Qt::SolidLine,Qt::RoundCap));
+            p.drawArc(QRectF(-48,-48,96,96),90*16,-tick*96);
+            p.save();p.rotate(tick*6);p.setPen(Qt::NoPen);p.setBrush(ink);
+            p.drawEllipse(QPointF(0,-48),6,6);p.restore();
+            p.translate(-32,0);number(seconds,49,32,0,accent);
+        }
+        p.restore();return;
+    }
     const int digits=int(value.size())-value.count(':');
-    const double units=digits*.62+value.count(':')*.37+(face==OrbitDial ? 1.17 : 0);
+    const double units=digits*.62+value.count(':')*.37;
     const double em=qMin(double(pixels),qMin(area.height()*.91,(area.width()-4)/units));
     if (em<1) { p.restore(); return; }
     p.translate(area.left()+(left ? 2 : (area.width()-units*em)/2.),area.top()+(area.height()-em)/2.);
     p.scale(em/100,em/100);
-    QFont f(NoctwadeFontFamily(face==SerifDial ? Serif : face==Classic ? Sans : Mono));
+    QFont f(NoctwadeFontFamily(face==Classic ? Sans : Mono));
     if (face==Classic) f.setWeight(QFont::Light);
     f.setPixelSize(face==SplitFlap ? 79 : 96);
-    f.setBold(face==SerifDial);
     p.setFont(f);
-    if (face==OrbitDial) {
-        // A small orbital seconds track, not two hands stacked at twelve.
-        p.save(); p.translate(48,50);
-        auto track=accent; track.setAlpha(72);
-        p.setPen(QPen(track,5)); p.drawEllipse(QPointF(),35,35);
-        p.setPen(Qt::NoPen); p.setBrush(ink); p.drawEllipse(QPointF(),6,6);
-        for (int i=0;i<12;++i) {
-            p.setBrush(i%3==0 ? ink : track);p.drawEllipse(QPointF(0,-24),2.3,2.3);p.rotate(30);
-        }
-        const int seconds=value.right(2).toInt();
-        p.setBrush(Qt::NoBrush);p.setPen(QPen(accent,5,Qt::SolidLine,Qt::RoundCap));
-        p.drawArc(QRectF(-35,-35,70,70),90*16,-seconds*96);
-        p.rotate(seconds*6);p.setPen(Qt::NoPen);p.setBrush(accent);p.drawEllipse(QPointF(0,-35),8,8);
-        p.restore(); p.translate(117,0);
-    }
     const auto lit=face==Classic || face==SerifDial ? ink : accent;
     for (QChar c : value) {
         if (c==':') {

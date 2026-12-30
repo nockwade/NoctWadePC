@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include "include/engine/tests/ServiceChecks.h"
 
 #include "include/api/RPC.h"
@@ -21,7 +22,7 @@
 
 namespace Engine::ServiceChecks {
     namespace {
-        const QString kServiceChecksUrl = QStringLiteral("https://raw.githubusercontent.com/throneproj/routeprofiles/servicecheck/checks-v1.json");
+        const QString kServiceChecksUrl = QString::fromLatin1(Origin::checksUrl);
         constexpr qint64 kServiceChecksAttemptIntervalSecs = 24 * 60 * 60;
         constexpr qint64 kServiceChecksMaxBytes = 256 * 1024;
         constexpr int kServiceChecksVersion = 1;
@@ -154,7 +155,7 @@ namespace Engine::ServiceChecks {
                 parsed = API::defaultClient->ParseServiceChecks(&cacheOK, cached);
                 usable = serviceChecksUsable(cacheOK, parsed);
             }
-            if (refresh) serviceChecksRefresh(&cached, &parsed, &usable);
+            if (refresh && !kServiceChecksUrl.isEmpty()) serviceChecksRefresh(&cached, &parsed, &usable);
 
             const bool useCache = usable && parsed.revision.value() > embedded.revision.value();
             if (useCache) defs.text = cached;

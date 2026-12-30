@@ -458,7 +458,7 @@ namespace Configs
             return true;
         }
 
-        // Removes what would open a port on this computer or write a file; Throne runs a full config as it is.
+        // Removes what would open a port on this computer or write a file; NoctWadePC runs a full config as it is.
         bool stripSingBoxExposure(QJsonObject& root, Validation::Issues& issues)
         {
             bool removed = false;
@@ -495,7 +495,7 @@ namespace Configs
                     for (const auto& listenKey : keysNamed(api, "listen")) listens = listens || !isBlank(api.value(listenKey));
                     if (!listens) continue;
                     issues << Validation::Issue{Validation::Severity::Warning, at + key,
-                                                QCoreApplication::translate("Validation", "Removed the V2Ray API from the imported configuration: Throne's core is built without it and would not start, and it would open a statistics port on this computer."),
+                                                QCoreApplication::translate("Validation", "Removed the V2Ray API from the imported configuration: NoctWadePC's core is built without it and would not start, and it would open a statistics port on this computer."),
                                                 {}};
                     experimental.remove(key);
                     changed = true;
@@ -572,7 +572,7 @@ namespace Configs
             // The client listener stays: the bridge takes its place at run time and it never opens.
             if (KeepXrayClientListener(root)) {
                 issues << Validation::Issue{Validation::Severity::Warning, QStringLiteral("inbounds"),
-                                            QCoreApplication::translate("Validation", "Removed the inbounds from the imported configuration: Throne adds its own local inbound, and these could let other devices connect through this computer."),
+                                            QCoreApplication::translate("Validation", "Removed the inbounds from the imported configuration: NoctWadePC adds its own local inbound, and these could let other devices connect through this computer."),
                                             QString()};
                 removed = true;
             }
@@ -581,11 +581,11 @@ namespace Configs
             removed |= stripNamed(root, "reverse", {}, xrayReverseMessage(), false, issues);
             // Xray runs inside the core process and applies "env" with os.Setenv.
             removed |= stripNamed(root, "env", {},
-                                  QCoreApplication::translate("Validation", "Removed the environment variables from the imported configuration: they would apply to Throne's core and to the programs it starts."),
+                                  QCoreApplication::translate("Validation", "Removed the environment variables from the imported configuration: they would apply to NoctWadePC's core and to the programs it starts."),
                                   false, issues);
-            // The geodata updater swaps files in the asset folder, which is Throne's own folder.
+            // The geodata updater swaps files in the asset folder, which is NoctWadePC's own folder.
             removed |= stripNamed(root, "geodata", {},
-                                  QCoreApplication::translate("Validation", "Removed the geodata updater from the imported configuration: it would download files from addresses the sender chose and replace files in Throne's folder."),
+                                  QCoreApplication::translate("Validation", "Removed the geodata updater from the imported configuration: it would download files from addresses the sender chose and replace files in NoctWadePC's folder."),
                                   false, issues);
             removed |= editObjectNamed(root, "routing", {}, [&](QJsonObject& routing, const QString& at) {
                 return editListNamed(routing, "rules", at, [&](QJsonObject& rule, const QString& ruleAt) {

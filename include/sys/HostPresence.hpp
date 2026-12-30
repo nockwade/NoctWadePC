@@ -4,8 +4,8 @@
 
 #include <QString>
 
-// A host-wide marker that a headless Throne runs, whatever its data dir: the GUI warns, refuses Tun and refuses a self-update
-// from the same install while one lives. Windows: a named file mapping Global\ThroneHeadless (Local\ThroneHeadless
+// A host-wide marker that a headless NoctWadePC runs, whatever its data dir: the GUI warns, refuses Tun and refuses a self-update
+// from the same install while one lives. Windows: a named file mapping Global\NoctWadePCHeadless (Local\NoctWadePCHeadless
 // without SeCreateGlobalPrivilege) holding the same JSON; it dies with its last handle, so it never goes stale.
 namespace Sys::HostPresence {
     struct Holder {
@@ -17,8 +17,8 @@ namespace Sys::HostPresence {
         qint64 started = 0;
     };
 
-    // Headless, right after the data-dir lock. euid 0: /run/throne/headless.lock (Linux) or /var/run/throne/headless.lock
-    // (macOS); otherwise $XDG_RUNTIME_DIR/throne/headless.lock; otherwise none (logged). flock LOCK_EX|LOCK_NB on a CLOEXEC fd
+    // Headless, right after the data-dir lock. euid 0: /run/noctwade/headless.lock (Linux) or /var/run/noctwade/headless.lock
+    // (macOS); otherwise $XDG_RUNTIME_DIR/noctwade/headless.lock; otherwise none (logged). flock LOCK_EX|LOCK_NB on a CLOEXEC fd
     // held for the process lifetime (released by exit and by an exec restart), then the JSON written over the file. The file
     // is never unlinked. Windows: the mapping, created once and held for the process lifetime. False (logged, never fatal) when
     // another headless holds it or no location works. Main thread.

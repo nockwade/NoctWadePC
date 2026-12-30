@@ -204,8 +204,8 @@ Outbound: %4</source>
         <translation>日志包含访问过的域名和服务器地址。</translation>
     </message>
     <message>
-        <source>Include Throne logs</source>
-        <translation>包含 Throne 日志</translation>
+        <source>Include NoctWadePC logs</source>
+        <translation>包含 NoctWadePC 日志</translation>
     </message>
     <message>
         <source>Start</source>
@@ -228,8 +228,8 @@ Outbound: %4</source>
         <translation>日志</translation>
     </message>
     <message>
-        <source>Saves the Throne log of this session as one file, including the core output shown in the Logs tab.</source>
-        <translation>保存本次会话的 Throne 日志为一个文件，包括在“日志”选项卡中显示的核心输出。</translation>
+        <source>Saves the NoctWadePC log of this session as one file, including the core output shown in the Logs tab.</source>
+        <translation>保存本次会话的 NoctWadePC 日志为一个文件，包括在“日志”选项卡中显示的核心输出。</translation>
     </message>
     <message>
         <source>Saved %1 (%2)</source>
@@ -267,8 +267,8 @@ Outbound: %4</source>
 <context>
     <name>DialogAbout</name>
     <message>
-        <source>About Throne</source>
-        <translation>关于 Throne</translation>
+        <source>About NoctWadePC</source>
+        <translation>关于 NoctWadePC</translation>
     </message>
     <message>
         <source>Version:</source>
@@ -279,8 +279,8 @@ Outbound: %4</source>
         <translation>作为 Nekoray 后继者开发的开源且跨平台的桌面代理管理实用工具。</translation>
     </message>
     <message>
-        <source>Support Throne</source>
-        <translation>支持 Throne</translation>
+        <source>Support NoctWadePC</source>
+        <translation>支持 NoctWadePC</translation>
     </message>
     <message>
         <source>Unknown</source>
@@ -567,8 +567,8 @@ Outbound: %4</source>
         <translation>URL 测试超时（毫秒）；多路复用配置档需要更多时间。</translation>
     </message>
     <message>
-        <source>Register throne:// links at startup</source>
-        <translation>启动时注册 throne:// 链接</translation>
+        <source>Register noctwade:// links at startup</source>
+        <translation>启动时注册 noctwade:// 链接</translation>
     </message>
     <message>
         <source>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;Registers the handler now, without waiting for the next start.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</source>
@@ -583,20 +583,20 @@ Outbound: %4</source>
         <translation>链接和文件</translation>
     </message>
     <message>
-        <source>Make Throne the throne:// link handler at every start.</source>
-        <translation>每次启动时使 Throne 作为 throne:// 链接处理程序。</translation>
+        <source>Make NoctWadePC the noctwade:// link handler at every start.</source>
+        <translation>每次启动时使 NoctWadePC 作为 noctwade:// 链接处理程序。</translation>
     </message>
     <message>
-        <source>Remove the throne:// handler Throne registered.</source>
-        <translation>移除 Throne 已注册的 throne:// 处理器。</translation>
+        <source>Remove the noctwade:// handler NoctWadePC registered.</source>
+        <translation>移除 NoctWadePC 已注册的 noctwade:// 处理器。</translation>
     </message>
     <message>
         <source>Uninstall</source>
         <translation>卸载</translation>
     </message>
     <message>
-        <source>Add Throne to Open with for JSON and YAML config files at every start.</source>
-        <translation>每次启动时，添加 Throne 到 JSON 和 YAML 配置文件的“打开方式”。</translation>
+        <source>Add NoctWadePC to Open with for JSON and YAML config files at every start.</source>
+        <translation>每次启动时，添加 NoctWadePC 到 JSON 和 YAML 配置文件的“打开方式”。</translation>
     </message>
     <message>
         <source>Register config files at startup</source>
@@ -607,8 +607,8 @@ Outbound: %4</source>
         <translation>&lt;html&gt;&lt;head/&gt;&lt;body&gt;&lt;p&gt;立即注册该关联而无需等待下次启动。&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;</translation>
     </message>
     <message>
-        <source>Remove the config file associations Throne added.</source>
-        <translation>删除 Throne 添加的配置文件关联。</translation>
+        <source>Remove the config file associations NoctWadePC added.</source>
+        <translation>删除 NoctWadePC 添加的配置文件关联。</translation>
     </message>
     <message>
         <source>Max log lines</source>
@@ -992,8 +992,8 @@ Outbound: %4</source>
         <translation>安全</translation>
     </message>
     <message>
-        <source>Block all traffic outside Throne while it runs, even with no profile on.</source>
-        <translation>在 Throne 运行时阻止所有外部流量，即使没有配置档开启也如此。</translation>
+        <source>Block all traffic outside NoctWadePC while it runs, even with no profile on.</source>
+        <translation>在 NoctWadePC 运行时阻止所有外部流量，即使没有配置档开启也如此。</translation>
     </message>
     <message>
         <source>Kill switch</source>
@@ -1028,8 +1028,8 @@ Outbound: %4</source>
         <translation>始终以标准用户身份启动</translation>
     </message>
     <message>
-        <source>Could not register the handler for throne:// links.</source>
-        <translation>无法为 throne:// 链接注册处理工具。</translation>
+        <source>Could not register the handler for noctwade:// links.</source>
+        <translation>无法为 noctwade:// 链接注册处理工具。</translation>
     </message>
     <message>
         <source>Could not register the config file associations.</source>
@@ -1076,8 +1076,8 @@ Outbound: %4</source>
         <translation>至少选择一个部分以包含在备份中。</translation>
     </message>
     <message>
-        <source>Throne Backup (*.thrbackup)</source>
-        <translation>Throne 备份 (*.thrbackup)</translation>
+        <source>NoctWadePC Backup (*.thrbackup)</source>
+        <translation>NoctWadePC 备份 (*.thrbackup)</translation>
     </message>
     <message>
         <source>Backup failed</source>
@@ -1128,8 +1128,8 @@ Outbound: %4</source>
         <translation>未知或格式错误的参数 &quot;%1&quot;。 使用以逗号间隔的 hwid=…, os=…, osVersion=…, model=… 。</translation>
     </message>
     <message>
-        <source>Not a valid Throne backup file.</source>
-        <translation>不是有效的 Throne 备份文件。</translation>
+        <source>Not a valid NoctWadePC backup file.</source>
+        <translation>不是有效的 NoctWadePC 备份文件。</translation>
     </message>
     <message>
         <source>Unsupported backup format version: %1.
@@ -1213,8 +1213,8 @@ Select which parts to restore:</source>
     </message>
     <message>
         <source>Each selected part replaces the current data. This cannot be undone.
-Throne will restart to complete the restore.</source>
-        <translation>每个选中部分会替换当前的数据。 这个操作无法撤销。 Throne 将会重启以完成恢复。</translation>
+NoctWadePC will restart to complete the restore.</source>
+        <translation>每个选中部分会替换当前的数据。 这个操作无法撤销。 NoctWadePC 将会重启以完成恢复。</translation>
     </message>
     <message>
         <source>Restore</source>
@@ -1397,9 +1397,9 @@ Throne will restart to complete the restore.</source>
         <translation>恢复数据库失败: %1</translation>
     </message>
     <message numerus="yes">
-        <source>Skipped %n routing rule(s) that use conditions this version of Throne does not support.</source>
+        <source>Skipped %n routing rule(s) that use conditions this version of NoctWadePC does not support.</source>
         <translation>
-            <numerusform>跳过了 %n 条路由规则，这些规则使用了这一版本的 Throne 不支持的条件。</numerusform>
+            <numerusform>跳过了 %n 条路由规则，这些规则使用了这一版本的 NoctWadePC 不支持的条件。</numerusform>
         </translation>
     </message>
     <message>
@@ -1407,8 +1407,8 @@ Throne will restart to complete the restore.</source>
         <translation>恢复完成</translation>
     </message>
     <message>
-        <source>Backup restored successfully. Throne will now restart for the changes to take effect.</source>
-        <translation>备份成功恢复。 Throne 现在将要重启以使得更改生效。</translation>
+        <source>Backup restored successfully. NoctWadePC will now restart for the changes to take effect.</source>
+        <translation>备份成功恢复。 NoctWadePC 现在将要重启以使得更改生效。</translation>
     </message>
     <message>
         <source>Appearance</source>
@@ -1447,8 +1447,8 @@ Throne will restart to complete the restore.</source>
         <translation>常规</translation>
     </message>
     <message>
-        <source>Ignore TLS errors in Throne&apos;s own requests</source>
-        <translation>在 Throne 自身的请求中忽略 TLS 错误</translation>
+        <source>Ignore TLS errors in NoctWadePC&apos;s own requests</source>
+        <translation>在 NoctWadePC 自身的请求中忽略 TLS 错误</translation>
     </message>
     <message>
         <source>Latency</source>
@@ -1495,8 +1495,8 @@ Throne will restart to complete the restore.</source>
         <translation>当系统代理被关闭时重启代理</translation>
     </message>
     <message>
-        <source>Send Throne&apos;s own requests through the proxy</source>
-        <translation>通过代理发送 Throne 自己的请求</translation>
+        <source>Send NoctWadePC&apos;s own requests through the proxy</source>
+        <translation>通过代理发送 NoctWadePC 自己的请求</translation>
     </message>
     <message>
         <source>Speed Test</source>
@@ -1511,8 +1511,8 @@ Throne will restart to complete the restore.</source>
         <translation>订阅</translation>
     </message>
     <message>
-        <source>Throne API</source>
-        <translation>Throne API</translation>
+        <source>NoctWadePC API</source>
+        <translation>NoctWadePC API</translation>
     </message>
     <message>
         <source>Updates and Downloads</source>
@@ -3056,12 +3056,12 @@ Included: %2</source>
         <translation>快捷键</translation>
     </message>
     <message>
-        <source>Throne API</source>
-        <translation>Throne API</translation>
+        <source>NoctWadePC API</source>
+        <translation>NoctWadePC API</translation>
     </message>
     <message>
-        <source>Enable the Throne API</source>
-        <translation>启用 Throne API</translation>
+        <source>Enable the NoctWadePC API</source>
+        <translation>启用 NoctWadePC API</translation>
     </message>
     <message>
         <source>Listen on</source>
@@ -3120,8 +3120,8 @@ Included: %2</source>
         <translation>状态</translation>
     </message>
     <message>
-        <source>Devices on your network can control Throne with this key. Your firewall may ask to allow Throne.</source>
-        <translation>你的网络上的设备可以用这个钥匙控制 Throne。 你的防火墙可能要求允许 Throne。</translation>
+        <source>Devices on your network can control NoctWadePC with this key. Your firewall may ask to allow NoctWadePC.</source>
+        <translation>你的网络上的设备可以用这个钥匙控制 NoctWadePC。 你的防火墙可能要求允许 NoctWadePC。</translation>
     </message>
     <message>
         <source>Global hotkeys can only be a single key combination.</source>
@@ -3140,8 +3140,8 @@ Included: %2</source>
         <translation>&quot;%1&quot; 也被分配给 &quot;%2&quot;。</translation>
     </message>
     <message>
-        <source>Scripts connect with thronectl or the Throne API library.</source>
-        <translation>脚本用 thronectl 或 Throne API 库进行连接。</translation>
+        <source>Scripts connect with noctwadectl or the NoctWadePC API library.</source>
+        <translation>脚本用 noctwadectl 或 NoctWadePC API 库进行连接。</translation>
     </message>
     <message>
         <source>Hide</source>
@@ -3889,8 +3889,8 @@ Included: %2</source>
         <translation>导入路由配置档</translation>
     </message>
     <message>
-        <source>Paste a Throne route link, a remoteRoute link, a base64 blob, or a JSON rule array</source>
-        <translation>粘贴一个 Throne 路由链接，一个 remoteRoute 链接，一个 base64 blob 或者一个 JSON 规则数组</translation>
+        <source>Paste a NoctWadePC route link, a remoteRoute link, a base64 blob, or a JSON rule array</source>
+        <translation>粘贴一个 NoctWadePC 路由链接，一个 remoteRoute 链接，一个 base64 blob 或者一个 JSON 规则数组</translation>
     </message>
     <message>
         <source>Could not import this routing profile:
@@ -4750,8 +4750,8 @@ Close without saving?</source>
         <translation>更新</translation>
     </message>
     <message>
-        <source>Throne %1 is available, you are using %2.</source>
-        <translation>Throne %1 可供使用，你正在使用 %2。</translation>
+        <source>NoctWadePC %1 is available, you are using %2.</source>
+        <translation>NoctWadePC %1 可供使用，你正在使用 %2。</translation>
     </message>
     <message>
         <source>Release notes are unavailable.</source>
@@ -4885,8 +4885,8 @@ Close without saving?</source>
         <translation>浏览器中打开</translation>
     </message>
     <message>
-        <source>This server requires single sign-on in a browser, which Throne does not support yet. Cancel here and use a profile with direct credentials, or supply an authentication cookie in the profile&apos;s advanced settings.</source>
-        <translation>这个服务器想要在浏览器中进行单点登录，而 Throne 还未支持。可以在这里取消，然后使用带直接凭证的配置档，或者在配置档的高级设置中提高认证的 cookie。</translation>
+        <source>This server requires single sign-on in a browser, which NoctWadePC does not support yet. Cancel here and use a profile with direct credentials, or supply an authentication cookie in the profile&apos;s advanced settings.</source>
+        <translation>这个服务器想要在浏览器中进行单点登录，而 NoctWadePC 还未支持。可以在这里取消，然后使用带直接凭证的配置档，或者在配置档的高级设置中提高认证的 cookie。</translation>
     </message>
     <message>
         <source>Unsupported authentication request: %1</source>
@@ -5918,8 +5918,8 @@ Close without saving?</source>
         <translation>Xray Outbound JSON，详情请阅读 Xray 文档。</translation>
     </message>
     <message>
-        <source>Xray full config (Throne adds a socks inbound and uses sing-box for tun/routing).</source>
-        <translation>Xray 完整配置 (Throne 添加一个 socks inbound (套接字入站)并把 sing-box 用于 tun / 路由)。</translation>
+        <source>Xray full config (NoctWadePC adds a socks inbound and uses sing-box for tun/routing).</source>
+        <translation>Xray 完整配置 (NoctWadePC 添加一个 socks inbound (套接字入站)并把 sing-box 用于 tun / 路由)。</translation>
     </message>
     <message>
         <source>Please fill the complete config.</source>
@@ -7199,8 +7199,8 @@ Close without saving?</source>
         <translation>本地主机名</translation>
     </message>
     <message>
-        <source>Token the core generates itself; bind Throne OTP entries in the main editor.</source>
-        <translation>由核心自身生成的令牌；在主编辑器中绑定 Throne OTP 条目。</translation>
+        <source>Token the core generates itself; bind NoctWadePC OTP entries in the main editor.</source>
+        <translation>由核心自身生成的令牌；在主编辑器中绑定 NoctWadePC OTP 条目。</translation>
     </message>
     <message>
         <source>Software Token</source>
@@ -8581,12 +8581,12 @@ Close without saving?</source>
 <context>
     <name>GuiStartup</name>
     <message>
-        <source>A background Throne (PID %1) is running on this computer (data directory: %2). Tun mode is unavailable here while it runs; stop it or use thronectl.</source>
-        <translation>这台电脑上正在运行后台 Throne (PID %1) (数据目录: %2)。它运行期间此处无法使用 Tun 模式；请停止它或使用 thronectl。</translation>
+        <source>A background NoctWadePC (PID %1) is running on this computer (data directory: %2). Tun mode is unavailable here while it runs; stop it or use noctwadectl.</source>
+        <translation>这台电脑上正在运行后台 NoctWadePC (PID %1) (数据目录: %2)。它运行期间此处无法使用 Tun 模式；请停止它或使用 noctwadectl。</translation>
     </message>
     <message>
-        <source>Throne is running in the background</source>
-        <translation>Throne 正在后台运行</translation>
+        <source>NoctWadePC is running in the background</source>
+        <translation>NoctWadePC 正在后台运行</translation>
     </message>
 </context>
 <context>
@@ -9845,8 +9845,8 @@ Close without saving?</source>
         <translation>请赋予核心 root 权限</translation>
     </message>
     <message>
-        <source>Please run Throne as admin</source>
-        <translation>请以管理员身份运行 Throne</translation>
+        <source>Please run NoctWadePC as admin</source>
+        <translation>请以管理员身份运行 NoctWadePC</translation>
     </message>
     <message>
         <source>Requesting permission</source>
@@ -9857,16 +9857,16 @@ Close without saving?</source>
         <translation>请在打开的终端中输入您的密码，然后重试</translation>
     </message>
     <message>
-        <source>Restart as administrator was cancelled, Throne keeps running</source>
-        <translation>取消了以管理员身份重启，Throne 仍在运行中</translation>
+        <source>Restart as administrator was cancelled, NoctWadePC keeps running</source>
+        <translation>取消了以管理员身份重启，NoctWadePC 仍在运行中</translation>
     </message>
     <message>
         <source>Disable kill switch</source>
         <translation>禁用急停开关</translation>
     </message>
     <message>
-        <source>Turn off the kill switch? Traffic that does not go through Throne will no longer be blocked.</source>
-        <translation>关闭该急停开关吗？不经过 Throne 的流量将不再被阻止。</translation>
+        <source>Turn off the kill switch? Traffic that does not go through NoctWadePC will no longer be blocked.</source>
+        <translation>关闭该急停开关吗？不经过 NoctWadePC 的流量将不再被阻止。</translation>
     </message>
     <message>
         <source>The sing-box API is disabled. Set a listen port in Settings &gt; Integration Settings &gt; Core APIs.</source>
@@ -9901,8 +9901,8 @@ Close without saving?</source>
         <translation>安装仪表盘失败</translation>
     </message>
     <message>
-        <source>Update is unavailable while a background Throne (PID %1) runs from this installation; stop it first.</source>
-        <translation>从这个安装中运行的后台 Throne (PID %1) 会导致更新不可用；请先停止它。</translation>
+        <source>Update is unavailable while a background NoctWadePC (PID %1) runs from this installation; stop it first.</source>
+        <translation>从这个安装中运行的后台 NoctWadePC (PID %1) 会导致更新不可用；请先停止它。</translation>
     </message>
     <message>
         <source>Last download request has not finished yet</source>
@@ -10087,14 +10087,14 @@ Close without saving?</source>
     <message>
         <source>Tun mode and the kill switch need the core to run with administrator rights.
 
-Grant them once with a Windows confirmation; Throne itself keeps running as a standard user.</source>
+Grant them once with a Windows confirmation; NoctWadePC itself keeps running as a standard user.</source>
         <translation>Tun 模式和急停开关需要核心以管理员权限运行。
 
-只需用一次 Windows 确认授予它们权限一次；Throne 本身仍以标准用户身份运行。</translation>
+只需用一次 Windows 确认授予它们权限一次；NoctWadePC 本身仍以标准用户身份运行。</translation>
     </message>
     <message>
-        <source>The update was cancelled, Throne keeps running</source>
-        <translation>更新已被取消，Throne 继续运行</translation>
+        <source>The update was cancelled, NoctWadePC keeps running</source>
+        <translation>更新已被取消，NoctWadePC 继续运行</translation>
     </message>
     <message>
         <source>Service check</source>
@@ -10123,14 +10123,14 @@ Grant them once with a Windows confirmation; Throne itself keeps running as a st
     <message>
         <source>The core did not get administrator rights, although they were granted. The log shows why.
 
-Restart Throne as administrator to use Tun mode and the kill switch.</source>
+Restart NoctWadePC as administrator to use Tun mode and the kill switch.</source>
         <translation>核心没有获得管理员权限，尽管它们被授予了。日志显示了原因。
 
-以管理员身份重启 Throne 以使用 Tun 模式和急停开关。</translation>
+以管理员身份重启 NoctWadePC 以使用 Tun 模式和急停开关。</translation>
     </message>
     <message>
-        <source>Throne can restart as administrator instead.</source>
-        <translation>可以改为以管理员身份重启 Throne。</translation>
+        <source>NoctWadePC can restart as administrator instead.</source>
+        <translation>可以改为以管理员身份重启 NoctWadePC。</translation>
     </message>
     <message>
         <source>Pin to top</source>
@@ -11378,8 +11378,8 @@ Deleted %5 Profiles:
         <translation>预期 --form-entry=FORM:OPTION=VALUE，已忽略： %1</translation>
     </message>
     <message>
-        <source>Configure a proxy through Throne&apos;s chain instead, ignored: %1</source>
-        <translation>改为通过 Throne 的链来配置代理，已忽略： %1</translation>
+        <source>Configure a proxy through NoctWadePC&apos;s chain instead, ignored: %1</source>
+        <translation>改为通过 NoctWadePC 的链来配置代理，已忽略： %1</translation>
     </message>
     <message>
         <source>Unknown OpenConnect option, ignored: %1</source>
@@ -11542,20 +11542,20 @@ Deleted %5 Profiles:
         <translation>自动更新： 正在运行 %1</translation>
     </message>
     <message>
-        <source>Throne is running in the background (PID %1). Stop the service or use thronectl.</source>
-        <translation>Throne 正在后台运行 (PID %1)。请停止该服务或使用 thronectl。</translation>
+        <source>NoctWadePC is running in the background (PID %1). Stop the service or use noctwadectl.</source>
+        <translation>NoctWadePC 正在后台运行 (PID %1)。请停止该服务或使用 noctwadectl。</translation>
     </message>
     <message>
-        <source>Throne is running in the background. Stop the service or use thronectl.</source>
-        <translation>Throne 正在后台运行。请停止该服务或使用 thronectl。</translation>
+        <source>NoctWadePC is running in the background. Stop the service or use noctwadectl.</source>
+        <translation>NoctWadePC 正在后台运行。请停止该服务或使用 noctwadectl。</translation>
     </message>
     <message>
-        <source>Another Throne instance (PID %1)</source>
-        <translation>另一个 Throne 实例 (PID %1)</translation>
+        <source>Another NoctWadePC instance (PID %1)</source>
+        <translation>另一个 NoctWadePC 实例 (PID %1)</translation>
     </message>
     <message>
-        <source>Another Throne instance</source>
-        <translation>另一个 Throne 实例</translation>
+        <source>Another NoctWadePC instance</source>
+        <translation>另一个 NoctWadePC 实例</translation>
     </message>
     <message>
         <source>%1 is using this data directory:
@@ -11564,8 +11564,8 @@ Deleted %5 Profiles:
 %2</translation>
     </message>
     <message>
-        <source>[Warn] Throne did not shut down cleanly last time. Diagnostics were saved to: %1</source>
-        <translation>[警告] 上次 Throne 没有正常干净的关闭。诊断信息已被保存到： %1</translation>
+        <source>[Warn] NoctWadePC did not shut down cleanly last time. Diagnostics were saved to: %1</source>
+        <translation>[警告] 上次 NoctWadePC 没有正常干净的关闭。诊断信息已被保存到： %1</translation>
     </message>
     <message>
         <source>never</source>
@@ -12018,12 +12018,12 @@ How to update?</source>
         <translation>流量统计已暂停</translation>
     </message>
     <message>
-        <source>The statistics database is unusable (%1). Statistics are paused for this session and the file will be rebuilt when Throne restarts.</source>
-        <translation>统计数据库不可用 (%1)。 本次会话将暂停统计功能，将在 Throne 重启时重建该文件。</translation>
+        <source>The statistics database is unusable (%1). Statistics are paused for this session and the file will be rebuilt when NoctWadePC restarts.</source>
+        <translation>统计数据库不可用 (%1)。 本次会话将暂停统计功能，将在 NoctWadePC 重启时重建该文件。</translation>
     </message>
     <message>
-        <source>Writing statistics keeps failing (%1). Statistics are paused until Throne restarts.</source>
-        <translation>写入统计信息持续失败（%1）。统计功能将暂停，直至 Throne 重启。</translation>
+        <source>Writing statistics keeps failing (%1). Statistics are paused until NoctWadePC restarts.</source>
+        <translation>写入统计信息持续失败（%1）。统计功能将暂停，直至 NoctWadePC 重启。</translation>
     </message>
     <message>
         <source>Local</source>
@@ -12126,8 +12126,8 @@ How to update?</source>
         <translation>已更改: %1</translation>
     </message>
     <message>
-        <source>Throne needs at least one group.</source>
-        <translation>Throne 至少需要一个分组。</translation>
+        <source>NoctWadePC needs at least one group.</source>
+        <translation>NoctWadePC 至少需要一个分组。</translation>
     </message>
     <message>
         <source>This group&apos;s subscription is being updated. Try again when it finishes.</source>
@@ -12386,12 +12386,12 @@ How to update?</source>
         <translation>列为 %1</translation>
     </message>
     <message>
-        <source>The custom Xray config uses the tag &quot;%1&quot;, which Throne also generates for another Xray profile; rename it in the custom config</source>
-        <translation>自定义 Xray 配置使用了标记 &quot;%1&quot;，Throne 也为另一个 Xray 配置档生成了该标记；在自定义配置中重命名它</translation>
+        <source>The custom Xray config uses the tag &quot;%1&quot;, which NoctWadePC also generates for another Xray profile; rename it in the custom config</source>
+        <translation>自定义 Xray 配置使用了标记 &quot;%1&quot;，NoctWadePC 也为另一个 Xray 配置档生成了该标记；在自定义配置中重命名它</translation>
     </message>
     <message>
-        <source>The custom Xray config&apos;s selector &quot;%1&quot; also matches &quot;%2&quot;, which Throne generates for another Xray profile; make the selector more specific in the custom config</source>
-        <translation>自定义 Xray 配置的选择器 &quot;%1&quot; 也匹配 &quot;%2&quot;，后者是 Throne 为另一个 Xray 配置档生成的；在自定义配置中使选择器更具体</translation>
+        <source>The custom Xray config&apos;s selector &quot;%1&quot; also matches &quot;%2&quot;, which NoctWadePC generates for another Xray profile; make the selector more specific in the custom config</source>
+        <translation>自定义 Xray 配置的选择器 &quot;%1&quot; 也匹配 &quot;%2&quot;，后者是 NoctWadePC 为另一个 Xray 配置档生成的；在自定义配置中使选择器更具体</translation>
     </message>
     <message>
         <source>These groups use a profile being deleted as their front or landing proxy. It will be removed from them, so they will connect without it:</source>
@@ -12418,8 +12418,8 @@ How to update?</source>
         <translation>这两个设置将使用相同的端口。选择一个不同的端口，然后再次尝试。</translation>
     </message>
     <message>
-        <source>Throne is shutting down, so the settings were not saved.</source>
-        <translation>Throne 正在关闭，因此设置未被保存。</translation>
+        <source>NoctWadePC is shutting down, so the settings were not saved.</source>
+        <translation>NoctWadePC 正在关闭，因此设置未被保存。</translation>
     </message>
     <message>
         <source>the routing profiles are open for editing</source>
@@ -12440,26 +12440,26 @@ How to update?</source>
     <message>
         <source>IPv4 forwarding is on for the network adapter &quot;%1&quot;, usually because Mobile Hotspot or Internet Connection Sharing is sharing it.
 
-Windows then ignores the adapter binding that keeps Throne&apos;s own connections out of the Tun, so they loop back into it and fail.
+Windows then ignores the adapter binding that keeps NoctWadePC&apos;s own connections out of the Tun, so they loop back into it and fail.
 
-To fix this, share the hotspot from the throne-tun adapter instead of &quot;%1&quot; (Settings &gt; Mobile hotspot &gt; Share my internet connection from), or turn the hotspot off while using Tun mode.</source>
+To fix this, share the hotspot from the noctwade-tun adapter instead of &quot;%1&quot; (Settings &gt; Mobile hotspot &gt; Share my internet connection from), or turn the hotspot off while using Tun mode.</source>
         <translation>IPv4 转发在网络适配器 "%1" 上开启，这通常是因为“移动热点”或“Internet 连接共享”功能共享它。
 
-然后，导致 Windows 忽略旨在阻止 Throne 自身的连接进入 Tun 模式的适配器绑定，从而使流量回环到其本身而导致连接失败。
+然后，导致 Windows 忽略旨在阻止 NoctWadePC 自身的连接进入 Tun 模式的适配器绑定，从而使流量回环到其本身而导致连接失败。
 
-要修复这个问题，从 throne-tun 适配器而不是 "%1" 中共享热点 (设置&gt; 移动热点 &gt; 共享我的互联网连接来自)，或者在运行 Tun 模式时关闭热点。</translation>
+要修复这个问题，从 noctwade-tun 适配器而不是 "%1" 中共享热点 (设置&gt; 移动热点 &gt; 共享我的互联网连接来自)，或者在运行 Tun 模式时关闭热点。</translation>
     </message>
     <message>
         <source>System DNS not restored</source>
         <translation>系统 DNS 未恢复</translation>
     </message>
     <message>
-        <source>After Tun stopped, Throne could not put back the DNS servers of these network services: %1. Websites may not load until they are restored.
+        <source>After Tun stopped, NoctWadePC could not put back the DNS servers of these network services: %1. Websites may not load until they are restored.
 
-Throne keeps retrying in the background, and restarting Throne retries as well.</source>
-        <translation>TUN 停止后，Throne 无法恢复以下这些网络服务的 DNS 服务器设置: %1。在它们恢复前，网站可能无法加载。
+NoctWadePC keeps retrying in the background, and restarting NoctWadePC retries as well.</source>
+        <translation>TUN 停止后，NoctWadePC 无法恢复以下这些网络服务的 DNS 服务器设置: %1。在它们恢复前，网站可能无法加载。
 
-Throne 会在后台持续重试；重启 Throne 也会触发重试。</translation>
+NoctWadePC 会在后台持续重试；重启 NoctWadePC 也会触发重试。</translation>
     </message>
     <message>
         <source>No profile can be used to build the routing configuration: add a proxy profile first.</source>
@@ -12659,8 +12659,8 @@ Throne 会在后台持续重试；重启 Throne 也会触发重试。</translati
         <translation>防止修改</translation>
     </message>
     <message>
-        <source>Use the route object as written, without Throne&apos;s DNS and Xray additions.</source>
-        <translation>按原样使用路由对象，不带 Throne 的 DNS 和 Xray 附加项。</translation>
+        <source>Use the route object as written, without NoctWadePC&apos;s DNS and Xray additions.</source>
+        <translation>按原样使用路由对象，不带 NoctWadePC 的 DNS 和 Xray 附加项。</translation>
     </message>
     <message>
         <source>Format JSON</source>
@@ -12861,8 +12861,8 @@ Throne 会在后台持续重试；重启 Throne 也会触发重试。</translati
         <translation>URL</translation>
     </message>
     <message>
-        <source>https://... (throne://route link, base64, or JSON)</source>
-        <translation>https://... (throne://路由链接, base64 或 JSON)</translation>
+        <source>https://... (noctwade://route link, base64, or JSON)</source>
+        <translation>https://... (noctwade://路由链接, base64 或 JSON)</translation>
     </message>
     <message>
         <source>Auto update</source>
@@ -13943,8 +13943,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>急停开关需要核心以管理员身份运行。</translation>
     </message>
     <message>
-        <source>Throne was updated: grant the core administrator rights again to turn the kill switch back on.</source>
-        <translation>Throne 已更新：请重新授予核心管理员权限，以重新启用急停开关。</translation>
+        <source>NoctWadePC was updated: grant the core administrator rights again to turn the kill switch back on.</source>
+        <translation>NoctWadePC 已更新：请重新授予核心管理员权限，以重新启用急停开关。</translation>
     </message>
     <message>
         <source>The kill switch needs the core to have root privileges.</source>
@@ -13983,8 +13983,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>[急停开关] 警告: %1</translation>
     </message>
     <message>
-        <source>[Kill switch] On: only traffic through Throne can leave this device.</source>
-        <translation>[急停开关] 开启: 只有通过 Throne 的流量才能离开这个设备。</translation>
+        <source>[Kill switch] On: only traffic through NoctWadePC can leave this device.</source>
+        <translation>[急停开关] 开启: 只有通过 NoctWadePC 的流量才能离开这个设备。</translation>
     </message>
     <message>
         <source>[Kill switch] New settings applied.</source>
@@ -14422,8 +14422,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>该解析器 IP 列表属于另一个安装，因此它未被导入。</translation>
     </message>
     <message>
-        <source>Throne does not support the Xray transport &quot;%1&quot;. Use raw, xhttp, ws, httpupgrade, grpc, kcp or xdrive.</source>
-        <translation>Throne 不支持 Xray 传输 &quot;%1&quot;。使用 raw, xhttp, ws, httpupgrade, grpc, kcp 或 xdrive 。</translation>
+        <source>NoctWadePC does not support the Xray transport &quot;%1&quot;. Use raw, xhttp, ws, httpupgrade, grpc, kcp or xdrive.</source>
+        <translation>NoctWadePC 不支持 Xray 传输 &quot;%1&quot;。使用 raw, xhttp, ws, httpupgrade, grpc, kcp 或 xdrive 。</translation>
     </message>
     <message>
         <source>Xray does not support the security &quot;%1&quot;. Use none, tls or reality.</source>
@@ -14690,20 +14690,20 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>已从导入的配置中移除 Clash API：这台计算机上的网页和程序可能会使用它来控制核心，以及其 external_ui 设置下载文件。</translation>
     </message>
     <message>
-        <source>Removed the V2Ray API from the imported configuration: Throne&apos;s core is built without it and would not start, and it would open a statistics port on this computer.</source>
-        <translation>已从导入的配置中移除 V2Ray API：Throne 的核心在没有它的情况下构建，无法启动，并且它会在这台计算机上打开一个统计端口。</translation>
+        <source>Removed the V2Ray API from the imported configuration: NoctWadePC&apos;s core is built without it and would not start, and it would open a statistics port on this computer.</source>
+        <translation>已从导入的配置中移除 V2Ray API：NoctWadePC 的核心在没有它的情况下构建，无法启动，并且它会在这台计算机上打开一个统计端口。</translation>
     </message>
     <message>
-        <source>Removed the inbounds from the imported configuration: Throne adds its own local inbound, and these could let other devices connect through this computer.</source>
-        <translation>已从导入的配置中删除入站：Throne 会添加它自己的本地入站，而这些入站可能会让其他设备通过这台计算机进行连接。</translation>
+        <source>Removed the inbounds from the imported configuration: NoctWadePC adds its own local inbound, and these could let other devices connect through this computer.</source>
+        <translation>已从导入的配置中删除入站：NoctWadePC 会添加它自己的本地入站，而这些入站可能会让其他设备通过这台计算机进行连接。</translation>
     </message>
     <message>
-        <source>Removed the environment variables from the imported configuration: they would apply to Throne&apos;s core and to the programs it starts.</source>
-        <translation>已从导入的配置中移除环境变量：它们会应用到 Throne 的核心以及它启动的程序。</translation>
+        <source>Removed the environment variables from the imported configuration: they would apply to NoctWadePC&apos;s core and to the programs it starts.</source>
+        <translation>已从导入的配置中移除环境变量：它们会应用到 NoctWadePC 的核心以及它启动的程序。</translation>
     </message>
     <message>
-        <source>Removed the geodata updater from the imported configuration: it would download files from addresses the sender chose and replace files in Throne&apos;s folder.</source>
-        <translation>已从导入的配置中移除地理数据更新器：它会从发送者选择的地址下载文件并替换 Throne 的文件夹中的文件。</translation>
+        <source>Removed the geodata updater from the imported configuration: it would download files from addresses the sender chose and replace files in NoctWadePC&apos;s folder.</source>
+        <translation>已从导入的配置中移除地理数据更新器：它会从发送者选择的地址下载文件并替换 NoctWadePC 的文件夹中的文件。</translation>
     </message>
     <message>
         <source>Removed the webhook from this routing rule: it would send the details of every matching connection to an address the sender chose.</source>
@@ -15316,8 +15316,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>在 %1 个 [Peer] 节中只使用一个。</translation>
     </message>
     <message>
-        <source>Ignored; Throne sends all traffic of this profile through the tunnel.</source>
-        <translation>已忽略；Throne 通过隧道发送这个配置档的所有流量。</translation>
+        <source>Ignored; NoctWadePC sends all traffic of this profile through the tunnel.</source>
+        <translation>已忽略；NoctWadePC 通过隧道发送这个配置档的所有流量。</translation>
     </message>
     <message>
         <source>The [Peer] section has no Endpoint such as vpn.example.com:51820.</source>
@@ -15524,12 +15524,12 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>VLESS 配置档无法存储这个设置，因此已被忽略。只有当其中没有其他需修复的内容时，这样的 outbound (出站连接)才会按书写原样保留。</translation>
     </message>
     <message>
-        <source>Rename this key to &quot;%1&quot;: Throne reads only that spelling, and dropping its value would weaken the connection&apos;s security.</source>
-        <translation>重命名这个键为 &quot;%1&quot;: Throne 只读取该拼写，而丢弃其值会削弱连接的安全性。</translation>
+        <source>Rename this key to &quot;%1&quot;: NoctWadePC reads only that spelling, and dropping its value would weaken the connection&apos;s security.</source>
+        <translation>重命名这个键为 &quot;%1&quot;: NoctWadePC 只读取该拼写，而丢弃其值会削弱连接的安全性。</translation>
     </message>
     <message>
-        <source>Rename this key to &quot;%1&quot;: Throne reads only that spelling, so its value was ignored.</source>
-        <translation>重命名这个键为 &quot;%1&quot;: Throne 只读取该拼写，因此其值已被忽略。</translation>
+        <source>Rename this key to &quot;%1&quot;: NoctWadePC reads only that spelling, so its value was ignored.</source>
+        <translation>重命名这个键为 &quot;%1&quot;: NoctWadePC 只读取该拼写，因此其值已被忽略。</translation>
     </message>
     <message>
         <source>Could not be parsed.</source>
@@ -16460,8 +16460,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>Xray 在 extra 旁只读取 host、path 和 mode，因此这些键已被忽略。</translation>
     </message>
     <message>
-        <source>sing-box cannot send the raw TCP HTTP header over TLS, and Throne runs %1 only on sing-box.</source>
-        <translation>sing-box 无法通过 TLS 发送原始 TCP HTTP 头部，而 Throne 只在 sing-box 上运行 %1。</translation>
+        <source>sing-box cannot send the raw TCP HTTP header over TLS, and NoctWadePC runs %1 only on sing-box.</source>
+        <translation>sing-box 无法通过 TLS 发送原始 TCP HTTP 头部，而 NoctWadePC 只在 sing-box 上运行 %1。</translation>
     </message>
     <message>
         <source>sing-box&apos;s SOCKS outbound cannot run over TLS.</source>
@@ -16480,8 +16480,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>%1 拒绝了本设备，因为该订阅的设备数已达上限，因此该分组保持不变。请在提供商的面板或机器人中移除一台设备，然后更新该分组。</translation>
     </message>
     <message>
-        <source>%1 serves its profiles only to apps that send this device&apos;s ID (HWID), so the group was left unchanged. Throne sends it only for the subscriptions you allow.</source>
-        <translation>%1 只向发送本设备 ID (HWID) 的应用提供配置档，因此该分组保持不变。Throne 只会为你允许的订阅发送它。</translation>
+        <source>%1 serves its profiles only to apps that send this device&apos;s ID (HWID), so the group was left unchanged. NoctWadePC sends it only for the subscriptions you allow.</source>
+        <translation>%1 只向发送本设备 ID (HWID) 的应用提供配置档，因此该分组保持不变。NoctWadePC 只会为你允许的订阅发送它。</translation>
     </message>
     <message>
         <source>A realm link carries the Hysteria password in its auth parameter, and it is missing.</source>
@@ -16510,8 +16510,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>每个查询将携带 %1 字节，少于隧道所需的 %2 字节：请使用更短的域名。</translation>
     </message>
     <message>
-        <source>Ignored; Throne opens a WARP tunnel with Cloudflare&apos;s own request, without custom headers, host or path.</source>
-        <translation>已忽略；Throne 使用 Cloudflare 自己的请求打开 WARP 隧道，不带自定义标头、主机或路径。</translation>
+        <source>Ignored; NoctWadePC opens a WARP tunnel with Cloudflare&apos;s own request, without custom headers, host or path.</source>
+        <translation>已忽略；NoctWadePC 使用 Cloudflare 自己的请求打开 WARP 隧道，不带自定义标头、主机或路径。</translation>
     </message>
     <message>
         <source>Its packetSize turns the link&apos;s salamander obfuscation into gecko, as Xray runs it.</source>
@@ -16580,16 +16580,16 @@ Remove that endpoint from this routing profile as well?</source>
         </translation>
     </message>
     <message>
-        <source>The configuration holds only a hashed password; Throne needs the password itself.</source>
-        <translation>该配置只包含哈希后的密码；Throne 需要原始密码。</translation>
+        <source>The configuration holds only a hashed password; NoctWadePC needs the password itself.</source>
+        <translation>该配置只包含哈希后的密码；NoctWadePC 需要原始密码。</translation>
     </message>
     <message>
         <source>The link has no WARP device key. Create a MASQUE profile and use Generate WARP identity instead.</source>
         <translation>该链接没有 WARP 设备密钥。请改为创建一个 MASQUE 配置档，并使用“生成 WARP 身份标识”。</translation>
     </message>
     <message>
-        <source>The link lets the app pick a WARP endpoint; Throne uses %1:%2. If it does not connect, use Find WARP endpoint in the editor.</source>
-        <translation>该链接让应用自行选择 WARP 端点；Throne 使用 %1:%2。如果无法连接，请在编辑器中使用“查找 WARP 端点”。</translation>
+        <source>The link lets the app pick a WARP endpoint; NoctWadePC uses %1:%2. If it does not connect, use Find WARP endpoint in the editor.</source>
+        <translation>该链接让应用自行选择 WARP 端点；NoctWadePC 使用 %1:%2。如果无法连接，请在编辑器中使用“查找 WARP 端点”。</translation>
     </message>
     <message>
         <source>The mode is used only by Snell v6; set the version to 6 or remove the mode.</source>
@@ -16646,8 +16646,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>这个 %1:// 链接不包含 http 或 https 订阅 URL。</translation>
     </message>
     <message>
-        <source>This %1:// link is encrypted for that app, so Throne cannot read it. Ask your provider for the plain subscription URL.</source>
-        <translation>这个 %1:// 链接是为该应用加密的，因此 Throne 无法读取它。请向你的提供商索取未加密的订阅 URL。</translation>
+        <source>This %1:// link is encrypted for that app, so NoctWadePC cannot read it. Ask your provider for the plain subscription URL.</source>
+        <translation>这个 %1:// 链接是为该应用加密的，因此 NoctWadePC 无法读取它。请向你的提供商索取未加密的订阅 URL。</translation>
     </message>
     <message>
         <source>This finalmask entry has no mask type, so it was ignored.</source>
@@ -16682,36 +16682,36 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>这个配置档会直接连接服务器，而不是通过“%1”。要保留这一点，请建立一个链式配置档，“%1”在最前，这个配置档在最后。</translation>
     </message>
     <message>
-        <source>Throne always opens the tunnel at https://cloudflareaccess.com, so a server that needs this address refuses it.</source>
-        <translation>Throne 总是在 https://cloudflareaccess.com 打开隧道，因此需要这个地址的服务器会拒绝连接。</translation>
+        <source>NoctWadePC always opens the tunnel at https://cloudflareaccess.com, so a server that needs this address refuses it.</source>
+        <translation>NoctWadePC 总是在 https://cloudflareaccess.com 打开隧道，因此需要这个地址的服务器会拒绝连接。</translation>
     </message>
     <message>
-        <source>Throne cannot build this masquerade packet, so none is sent; the server does not need it.</source>
-        <translation>Throne 无法构建这个伪装数据包，因此不会发送；服务器并不需要它。</translation>
+        <source>NoctWadePC cannot build this masquerade packet, so none is sent; the server does not need it.</source>
+        <translation>NoctWadePC 无法构建这个伪装数据包，因此不会发送；服务器并不需要它。</translation>
     </message>
     <message>
-        <source>Throne cannot store these settings, so they were ignored: %1.</source>
-        <translation>Throne 无法存储这些设置，因此它们已被忽略：%1。</translation>
+        <source>NoctWadePC cannot store these settings, so they were ignored: %1.</source>
+        <translation>NoctWadePC 无法存储这些设置，因此它们已被忽略：%1。</translation>
     </message>
     <message>
-        <source>Throne has no OpenSSL fingerprint, so the default one is used.</source>
-        <translation>Throne 没有 OpenSSL 指纹，因此使用默认指纹。</translation>
+        <source>NoctWadePC has no OpenSSL fingerprint, so the default one is used.</source>
+        <translation>NoctWadePC 没有 OpenSSL 指纹，因此使用默认指纹。</translation>
     </message>
     <message>
-        <source>Throne has no TCP-only proxy mode, so this runs as a full MASQUE tunnel, UDP included.</source>
-        <translation>Throne 没有仅 TCP 的代理模式，因此它会作为完整的 MASQUE 隧道运行，包括 UDP。</translation>
+        <source>NoctWadePC has no TCP-only proxy mode, so this runs as a full MASQUE tunnel, UDP included.</source>
+        <translation>NoctWadePC 没有仅 TCP 的代理模式，因此它会作为完整的 MASQUE 隧道运行，包括 UDP。</translation>
     </message>
     <message>
-        <source>Throne runs Shadowsocks over ShadowTLS as a chain: add a ShadowTLS profile for this server, then a chain with that profile first and a Shadowsocks profile with this method and password second.</source>
-        <translation>Throne 以代理链的方式运行基于 ShadowTLS 的 Shadowsocks：请为这个服务器添加一个 ShadowTLS 配置档，再添加一条代理链，第一个是该配置档，第二个是使用此加密方法和密码的 Shadowsocks 配置档。</translation>
+        <source>NoctWadePC runs Shadowsocks over ShadowTLS as a chain: add a ShadowTLS profile for this server, then a chain with that profile first and a Shadowsocks profile with this method and password second.</source>
+        <translation>NoctWadePC 以代理链的方式运行基于 ShadowTLS 的 Shadowsocks：请为这个服务器添加一个 ShadowTLS 配置档，再添加一条代理链，第一个是该配置档，第二个是使用此加密方法和密码的 Shadowsocks 配置档。</translation>
     </message>
     <message>
-        <source>Throne sends at most five special packets, as I1 to I5; the rest were ignored.</source>
-        <translation>Throne 最多发送五个特殊数据包，即 I1 到 I5；其余的已被忽略。</translation>
+        <source>NoctWadePC sends at most five special packets, as I1 to I5; the rest were ignored.</source>
+        <translation>NoctWadePC 最多发送五个特殊数据包，即 I1 到 I5；其余的已被忽略。</translation>
     </message>
     <message>
-        <source>Throne&apos;s TrustTunnel has no cwnd or bbr-profile option, so the core&apos;s defaults are used.</source>
-        <translation>Throne 的 TrustTunnel 没有 cwnd 或 bbr-profile 选项，因此使用核心的默认值。</translation>
+        <source>NoctWadePC&apos;s TrustTunnel has no cwnd or bbr-profile option, so the core&apos;s defaults are used.</source>
+        <translation>NoctWadePC 的 TrustTunnel 没有 cwnd 或 bbr-profile 选项，因此使用核心的默认值。</translation>
     </message>
     <message>
         <source>TrustTunnel subscription</source>
@@ -16782,8 +16782,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>sing-box 无法运行这个 Xray 掩码，而服务器需要它。请改为导入服务器的 Xray 配置。</translation>
     </message>
     <message>
-        <source>sing-box cannot verify the REALITY ML-DSA-65 key, and ignoring it would weaken the server check. Throne runs %1 only on sing-box.</source>
-        <translation>sing-box 无法验证 REALITY ML-DSA-65 钥匙，而且忽略它会削弱服务器检查。Throne 只在 sing-box 上运行 %1。</translation>
+        <source>sing-box cannot verify the REALITY ML-DSA-65 key, and ignoring it would weaken the server check. NoctWadePC runs %1 only on sing-box.</source>
+        <translation>sing-box 无法验证 REALITY ML-DSA-65 钥匙，而且忽略它会削弱服务器检查。NoctWadePC 只在 sing-box 上运行 %1。</translation>
     </message>
     <message>
         <source>sing-box does not read Xray&apos;s QUIC settings, so they were dropped.</source>
@@ -16850,8 +16850,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>unsafe-raw 不加密流量；路径上的任何人都能读取或篡改它。</translation>
     </message>
     <message>
-        <source>Throne runs %1 over ShadowTLS as a chain: add a ShadowTLS profile for this server, then a chain with that profile first and a %1 profile with TLS off second.</source>
-        <translation>Throne 以代理链的方式运行基于 ShadowTLS 的 %1：请为这个服务器添加一个 ShadowTLS 配置档，再添加一条代理链，第一个是该配置档，第二个是关闭 TLS 的 %1 配置档。</translation>
+        <source>NoctWadePC runs %1 over ShadowTLS as a chain: add a ShadowTLS profile for this server, then a chain with that profile first and a %1 profile with TLS off second.</source>
+        <translation>NoctWadePC 以代理链的方式运行基于 ShadowTLS 的 %1：请为这个服务器添加一个 ShadowTLS 配置档，再添加一条代理链，第一个是该配置档，第二个是关闭 TLS 的 %1 配置档。</translation>
     </message>
     <message>
         <source>%1 inside %2 is not supported.</source>
@@ -16982,8 +16982,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>headers 值必须是 JSON 对象，因此已被忽略。</translation>
     </message>
     <message>
-        <source>Throne connects to MASQUE servers only over TLS, so TLS was turned on.</source>
-        <translation>Throne 仅通过 TLS 连接 MASQUE 服务器，因此已开启 TLS。</translation>
+        <source>NoctWadePC connects to MASQUE servers only over TLS, so TLS was turned on.</source>
+        <translation>NoctWadePC 仅通过 TLS 连接 MASQUE 服务器，因此已开启 TLS。</translation>
     </message>
     <message>
         <source>Unknown ALPN, so HTTP/3 with fallback to HTTP/2 is used.</source>
@@ -17080,16 +17080,16 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>该辅助程序是用无效参数启动的。</translation>
     </message>
     <message>
-        <source>Could not copy ThroneCore into its protected folder.</source>
-        <translation>无法复制 ThroneCore 到其保护的文件夹中。</translation>
+        <source>Could not copy NoctWadePCCore into its protected folder.</source>
+        <translation>无法复制 NoctWadePCCore 到其保护的文件夹中。</translation>
     </message>
     <message>
-        <source>Could not register the scheduled task that starts ThroneCore as administrator.</source>
-        <translation>无法注册以管理员权限启动 ThroneCore 的计划任务。</translation>
+        <source>Could not register the scheduled task that starts NoctWadePCCore as administrator.</source>
+        <translation>无法注册以管理员权限启动 NoctWadePCCore 的计划任务。</translation>
     </message>
     <message>
-        <source>Could not remove the scheduled task or the protected copy of ThroneCore.</source>
-        <translation>无法删除计划任务或 ThroneCore 的受保护副本。</translation>
+        <source>Could not remove the scheduled task or the protected copy of NoctWadePCCore.</source>
+        <translation>无法删除计划任务或 NoctWadePCCore 的受保护副本。</translation>
     </message>
     <message>
         <source>Could not prepare or start the updater.</source>
@@ -17303,8 +17303,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>阻止</translation>
     </message>
     <message>
-        <source>Block the rest (Throne)</source>
-        <translation>拦截其余流量 (Throne)</translation>
+        <source>Block the rest (NoctWadePC)</source>
+        <translation>拦截其余流量 (NoctWadePC)</translation>
     </message>
     <message>
         <source>Built with %1</source>
@@ -17327,12 +17327,12 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>无法构建配置: %1</translation>
     </message>
     <message>
-        <source>DNS hijack (Throne)</source>
-        <translation>DNS 劫持 (Throne)</translation>
+        <source>DNS hijack (NoctWadePC)</source>
+        <translation>DNS 劫持 (NoctWadePC)</translation>
     </message>
     <message>
-        <source>DNS inbound guard (Throne)</source>
-        <translation>DNS 入站防护 (Throne)</translation>
+        <source>DNS inbound guard (NoctWadePC)</source>
+        <translation>DNS 入站防护 (NoctWadePC)</translation>
     </message>
     <message>
         <source>Destination: %1</source>
@@ -17355,8 +17355,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>域名</translation>
     </message>
     <message>
-        <source>Domain resolve (Throne)</source>
-        <translation>域名解析 (Throne)</translation>
+        <source>Domain resolve (NoctWadePC)</source>
+        <translation>域名解析 (NoctWadePC)</translation>
     </message>
     <message>
         <source>Domain: %1</source>
@@ -17375,8 +17375,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>错误: %1</translation>
     </message>
     <message>
-        <source>Extra Core goes direct (Throne)</source>
-        <translation>额外核心走直连 (Throne)</translation>
+        <source>Extra Core goes direct (NoctWadePC)</source>
+        <translation>额外核心走直连 (NoctWadePC)</translation>
     </message>
     <message>
         <source>Found %1, domain %2</source>
@@ -17415,8 +17415,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>%1 的 L3 网络层桥接副本</translation>
     </message>
     <message>
-        <source>L3 bridge direct (Throne)</source>
-        <translation>L3 网络层桥接直连 (Throne)</translation>
+        <source>L3 bridge direct (NoctWadePC)</source>
+        <translation>L3 网络层桥接直连 (NoctWadePC)</translation>
     </message>
     <message>
         <source>Matched %1</source>
@@ -17507,16 +17507,16 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>嗅探</translation>
     </message>
     <message>
-        <source>Sniff (Throne)</source>
-        <translation>嗅探 (Throne)</translation>
+        <source>Sniff (NoctWadePC)</source>
+        <translation>嗅探 (NoctWadePC)</translation>
     </message>
     <message>
         <source>Sniffed protocol</source>
         <translation>嗅探协议</translation>
     </message>
     <message>
-        <source>System DNS (Throne)</source>
-        <translation>系统 DNS (Throne)</translation>
+        <source>System DNS (NoctWadePC)</source>
+        <translation>系统 DNS (NoctWadePC)</translation>
     </message>
     <message>
         <source>Test</source>
@@ -17547,8 +17547,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>该测试失败: %1</translation>
     </message>
     <message>
-        <source>Tunnel gate (Throne)</source>
-        <translation>隧道网关 (Throne)</translation>
+        <source>Tunnel gate (NoctWadePC)</source>
+        <translation>隧道网关 (NoctWadePC)</translation>
     </message>
     <message>
         <source>Unknown outbound</source>
@@ -17559,8 +17559,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>嗅探规则在连接的第一个数据包中查找的内容。</translation>
     </message>
     <message>
-        <source>Xray bridge (Throne)</source>
-        <translation>Xray 桥接 (Throne)</translation>
+        <source>Xray bridge (NoctWadePC)</source>
+        <translation>Xray 桥接 (NoctWadePC)</translation>
     </message>
     <message>
         <source>a protocol</source>
@@ -18624,8 +18624,8 @@ Remove that endpoint from this routing profile as well?</source>
 <context>
     <name>Engine::ConnectionManager</name>
     <message>
-        <source>A background Throne (PID %1) owns Tun on this computer; stop it or use thronectl.</source>
-        <translation>这台电脑上后台 Throne (PID %1) 拥有 Tun；停止它或使用 thronectl。</translation>
+        <source>A background NoctWadePC (PID %1) owns Tun on this computer; stop it or use noctwadectl.</source>
+        <translation>这台电脑上后台 NoctWadePC (PID %1) 拥有 Tun；停止它或使用 noctwadectl。</translation>
     </message>
 </context>
 <context>
@@ -18639,8 +18639,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>核心在 %1 内未连接，正在重启。</translation>
     </message>
     <message>
-        <source>Throne could not open the local channel the core connects to (%1), so no profile can start.</source>
-        <translation>Throne 无法打开核心连接到的本地通道 (%1)，所以无法启动任何配置档。</translation>
+        <source>NoctWadePC could not open the local channel the core connects to (%1), so no profile can start.</source>
+        <translation>NoctWadePC 无法打开核心连接到的本地通道 (%1)，所以无法启动任何配置档。</translation>
     </message>
     <message>
         <source>The core keeps exiting, so it is no longer restarted. Use Restart core to try again.</source>
@@ -18723,8 +18723,8 @@ Remove that endpoint from this routing profile as well?</source>
         <translation>响应太大</translation>
     </message>
     <message>
-        <source>Throne is shutting down</source>
-        <translation>Throne 正在关机</translation>
+        <source>NoctWadePC is shutting down</source>
+        <translation>NoctWadePC 正在关机</translation>
     </message>
     <message>
         <source>a frame failed authentication, most likely the key is wrong</source>

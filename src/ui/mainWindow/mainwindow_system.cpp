@@ -177,7 +177,7 @@ void MainWindow::on_menu_exit_triggered() {
         if (!launched) {
             exitController()->setExitInProgress(false);
             exit_reason = ExitReason::None;
-            MW_show_log(tr("Restart as administrator was cancelled, Throne keeps running"));
+            MW_show_log(tr("Restart as administrator was cancelled, NoctWadePC keeps running"));
             return;
         }
         relaunched = true;
@@ -236,7 +236,7 @@ void MainWindow::show_startstop_menu() {
 
 void MainWindow::confirm_disable_kill_switch() {
     auto *box = new QMessageBox(QMessageBox::Warning, tr("Disable kill switch"),
-                                tr("Turn off the kill switch? Traffic that does not go through Throne will no longer be blocked."),
+                                tr("Turn off the kill switch? Traffic that does not go through NoctWadePC will no longer be blocked."),
                                 QMessageBox::NoButton, this);
     box->setAttribute(Qt::WA_DeleteOnClose);
     auto *disable = box->addButton(tr("Disable kill switch"), QMessageBox::DestructiveRole);
@@ -271,7 +271,7 @@ void MainWindow::OpenDashboard() {
     const auto show = [this, port] {
         Engine::Dashboard::SeedApi();
         // Fragment, not query: browsers never send it to the server.
-        QUrl url(QString("http://127.0.0.1:%1/dashboard/throne.html").arg(port));
+        QUrl url(QString("http://127.0.0.1:%1/dashboard/noctwade.html").arg(port));
         url.setFragment(QString("secret=%1&url=127.0.0.1:%2")
                             .arg(QString::fromUtf8(QUrl::toPercentEncoding(Configs::dataManager->settingsRepo->core_box_api_secret)))
                             .arg(port),
@@ -298,7 +298,7 @@ void MainWindow::OpenDashboard() {
             });
             return;
         }
-        const auto archive = QString("throne-dashboard.zip");
+        const auto archive = QString("noctwade-dashboard.zip");
         auto error = NetworkRequestHelper::DownloadAsset(dashboardDownloadURL, archive, true);
         if (error.isEmpty()) {
             bool ok = false;

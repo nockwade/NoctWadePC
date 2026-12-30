@@ -58,7 +58,7 @@ namespace {
         const auto &settings = Configs::dataManager->settingsRepo;
         if (!settings->vpn_auto_redirect && !std::exchange(warnedRedirect, true)) {
             LOG_WARN(QStringLiteral("[Tun] replies to API clients outside the bypassed address ranges go into the tunnel; remote API "
-                                    "clients may lose the connection. From this host: thronectl tun off (after eval \"$(Throne "
+                                    "clients may lose the connection. From this host: noctwadectl tun off (after eval \"$(NoctWadePC "
                                     "--headless --print-connection)\"), or restart with --no-resume"));
         }
         const auto protocol = api.address.protocol();
@@ -167,11 +167,11 @@ namespace Engine {
 
         // Before the rank and the build, so a refused start does neither.
         if (startInFlight()) {
-            failStart(resolved, StartOutcome::Busy, QStringLiteral("Throne"), MainWindowTr::tr("Another profile is starting..."));
+            failStart(resolved, StartOutcome::Busy, QStringLiteral("NoctWadePC"), MainWindowTr::tr("Another profile is starting..."));
             return;
         }
         if (m_stopInFlight) {
-            failStart(resolved, StartOutcome::Busy, QStringLiteral("Throne"), MainWindowTr::tr("Another profile is stopping..."));
+            failStart(resolved, StartOutcome::Busy, QStringLiteral("NoctWadePC"), MainWindowTr::tr("Another profile is stopping..."));
             return;
         }
 
@@ -189,18 +189,18 @@ namespace Engine {
         if (m_autoSelector->rankBeforeStart(ent, resolved.interactive, wanted, resume)) return;
 
         if (m_startInFlight.exchange(true)) {
-            failStart(resolved, StartOutcome::Busy, QStringLiteral("Throne"), MainWindowTr::tr("Another profile is starting..."));
+            failStart(resolved, StartOutcome::Busy, QStringLiteral("NoctWadePC"), MainWindowTr::tr("Another profile is starting..."));
             return;
         }
         // The previous start's body has ended, but its end has still to run on this thread.
         if (m_state->connecting) {
             m_startInFlight = false;
-            failStart(resolved, StartOutcome::Busy, QStringLiteral("Throne"), MainWindowTr::tr("Another profile is starting..."));
+            failStart(resolved, StartOutcome::Busy, QStringLiteral("NoctWadePC"), MainWindowTr::tr("Another profile is starting..."));
             return;
         }
         if (m_stopInFlight) {
             m_startInFlight = false;
-            failStart(resolved, StartOutcome::Busy, QStringLiteral("Throne"), MainWindowTr::tr("Another profile is stopping..."));
+            failStart(resolved, StartOutcome::Busy, QStringLiteral("NoctWadePC"), MainWindowTr::tr("Another profile is stopping..."));
             return;
         }
 
@@ -366,7 +366,7 @@ namespace Engine {
         if (m_stopInFlight) {
             m_startInFlight = false;
             endStart(false);
-            failStart(resolved, StartOutcome::Busy, QStringLiteral("Throne"), MainWindowTr::tr("Another profile is stopping..."));
+            failStart(resolved, StartOutcome::Busy, QStringLiteral("NoctWadePC"), MainWindowTr::tr("Another profile is stopping..."));
             return;
         }
 
@@ -382,7 +382,7 @@ namespace Engine {
             m_startInFlight = false;
             endStart(false);
             if (!m_core->canStartCore()) {
-                failStart(resolved, StartOutcome::CoreUnavailable, QStringLiteral("Throne"), m_core->lastFailure());
+                failStart(resolved, StartOutcome::CoreUnavailable, QStringLiteral("NoctWadePC"), m_core->lastFailure());
                 return;
             }
             // A core that is still coming up takes the start instead of being restarted under it.

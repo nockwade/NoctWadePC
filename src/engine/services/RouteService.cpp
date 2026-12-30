@@ -105,7 +105,7 @@ namespace Engine::RouteService {
             return std::nullopt;
         }
 
-        // Only http and https: a file:// URL would make Throne read local files for a remote client.
+        // Only http and https: a file:// URL would make NoctWadePC read local files for a remote client.
         bool routeServiceHttpUrl(const QString &text) {
             const QUrl url(text, QUrl::StrictMode);
             if (!url.isValid() || url.host().isEmpty()) return false;
@@ -584,7 +584,7 @@ namespace Engine::RouteService {
         // The routing dialog writes its whole list back on OK; a single profile's editor locks just its id.
         if (IsBeingEdited(EditTarget::Routes, routeId)) {
             return ServiceError{409, QStringLiteral("editing"),
-                                QStringLiteral("The routing profile is open in an editor in Throne's window; close it and try again")};
+                                QStringLiteral("The routing profile is open in an editor in NoctWadePC's window; close it and try again")};
         }
         return std::nullopt;
     }
@@ -597,7 +597,7 @@ namespace Engine::RouteService {
         if (auto error = routeServiceReadString(body, QStringLiteral("name"), &name)) return error;
         const QString kindName = kind.value_or(QStringLiteral("rules"));
         if (kindName == QLatin1String("remote")) {
-            return routeServiceBad(QStringLiteral("A remote routing profile cannot be created through the API; add it in Throne's window"));
+            return routeServiceBad(QStringLiteral("A remote routing profile cannot be created through the API; add it in NoctWadePC's window"));
         }
         if (kindName != QLatin1String("rules") && kindName != QLatin1String("raw")) {
             return routeServiceBad(QStringLiteral("\"kind\" must be rules or raw"));
@@ -640,7 +640,7 @@ namespace Engine::RouteService {
         if (auto refusal = CheckEdit(routeId)) return refusal;
         if (Configs::dataManager->routesRepo->GetAllRouteProfileIds().size() <= 1) {
             return ServiceError{409, QStringLiteral("last_route"),
-                                QStringLiteral("Throne needs at least one routing profile; add another one before deleting this one")};
+                                QStringLiteral("NoctWadePC needs at least one routing profile; add another one before deleting this one")};
         }
         // Read before the delete moves current_route_id elsewhere.
         const bool active = routeId == Configs::ActiveRouteId();

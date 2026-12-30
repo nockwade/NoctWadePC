@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"ThroneCore/internal/xray"
+	"NoctWadePCCore/internal/xray"
 
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"

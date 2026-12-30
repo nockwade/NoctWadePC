@@ -1,7 +1,12 @@
+#include "include/ui/setting/RoutePresets.hpp"
+#include "include/ui/utils/ChoiceMenu.hpp"
 #include <QApplication>
 #include <cstdio>
 #include <cstdlib>
 #include <QDialog>
+#include <QFontComboBox>
+#include <QAbstractItemView>
+#include "include/ui/widget/SubscriptionPages.hpp"
 #include <QScrollArea>
 #include <QScrollBar>
 #include "include/ui/utils/SmoothWheel.hpp"
@@ -27,6 +32,37 @@ int main(int argc, char **argv) {
     home.setGeometry(0, 40, 640, 340);
     host.show();
     app.processEvents();
+    for (bool allow : {false,true}) {
+        int result=-1;
+        auto *scene=new QWidget;
+        Onboarding::HwidConsent consent(&host,scene,[&](bool send){result=int(send);});
+        consent.setGeometry(home.geometry());
+        consent.show();app.processEvents();
+        CHECK(!consent.isWindow() && scene->isVisible() && scene->x()>=300);
+        auto *button=consent.findChild<QPushButton*>(allow ? "hwidAllow" : "hwidSkip");
+        CHECK(button && button->isVisible() && !button->isDefault() && result==-1);
+        consent.resize(1000,700);app.processEvents();
+        CHECK(scene->x()==390 && scene->height()==700);
+        button->click();CHECK(result==int(allow));
+    }
+    {
+        QFontComboBox fonts(&home);
+        fonts.resize(300,40);fonts.show();
+        Noctwade::styleChoices(&home);
+        fonts.showPopup();app.processEvents();
+        CHECK(fonts.view()->window()->width()<=320);
+        CHECK(fonts.view()->sizeHintForRow(0)>=32);
+        fonts.hidePopup();
+    }
+    using Noctwade::quickRouteValue;
+    CHECK(quickRouteValue("domain_suffix", "  HTTPS://Example.net/page?q=1 ")=="example.net");
+    CHECK(quickRouteValue("domain_suffix", "bad name").isEmpty());
+    CHECK(quickRouteValue("domain_suffix", "https://user:pass@example.org/").isEmpty());
+    CHECK(quickRouteValue("domain_suffix", "192.0.2.1").isEmpty());
+    CHECK(quickRouteValue("domain_suffix", "*.пример.рф")=="xn--e1afmkfd.xn--p1ai");
+    CHECK(quickRouteValue("process_name", "C:\\Test App\\Chat.exe")=="Chat.exe");
+    CHECK(quickRouteValue("process_name", "app.exe -flag").isEmpty());
+    CHECK(quickRouteValue("ip_cidr", " 192.0.2.1/32 ")=="192.0.2.1/32");
     const auto visible = [&] {
         int count = 0;
         for (auto *layer : host.findChildren<QWidget *>("nwPageTurn")) {
@@ -81,6 +117,15 @@ int main(int argc, char **argv) {
     host.grab();
     host.resize(700, 400);
     CHECK(!visible());
+    for (int i=0; i<6; ++i) {
+        PageTurn::from(&home, {i%2 ? 7 : -7,0});
+        host.grab();
+        CHECK(visible()==1);
+    }
+    MotionPrefs::animate=false;
+    PageTurn::enter(&home);
+    CHECK(!visible());
+    MotionPrefs::animate=true;
     // A burst of ticks should extend the destination, not jump two thirds
     // of the remaining distance before the next animation frame.
     QScrollArea area;

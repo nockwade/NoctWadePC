@@ -22,8 +22,9 @@ class PageTurn final : public QWidget {
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setAttribute(Qt::WA_NoSystemBackground);
         setGeometry(box);
-        flight.setDuration(shift.isNull() ? 150 : shift.x() ? 210 : 165);
-        flight.setEasingCurve(QEasingCurve::OutQuad);
+        flight.setDuration(shift.isNull() ? 175 : 255);
+        // Drive opacity and displacement from the same clock, not two nested easings.
+        flight.setEasingCurve(QEasingCurve::Linear);
         flight.setStartValue(0.); flight.setEndValue(1.);
         connect(&flight,&QVariantAnimation::valueChanged,this,[this]{update();});
         connect(&flight,&QVariantAnimation::finished,this,[this]{dismiss();});
@@ -47,17 +48,24 @@ class PageTurn final : public QWidget {
         }
         QPainter p(this);
         const qreal t=flight.currentValue().toReal();
-        // A single dissolve for palette changes. For navigation, lift the
-        // outgoing text away early, keeping the incoming page stationary.
         const qreal fade=t*t*(3.-2.*t);
-        if (!direction.isNull()) {
-            p.setOpacity(.48*(1.-fade));
-            p.fillRect(rect(),surface);
+        if (direction.isNull()) {
+            p.setOpacity(1.-fade);
+            p.drawPixmap(0,0,previous);
+            return;
         }
+        // Stationary destination, gentle recession on forward navigation. The
+        // veil reduces competing text at the midpoint without a blank frame.
+        const qreal travel=1.-(1.-t)*(1.-t)*(1.-t);
+        const qreal scale=1.+(direction.x()<0 ? -.014 : .010)*travel;
+        p.setOpacity(.64*(1.-fade));
+        p.fillRect(rect(),surface);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
         p.setOpacity(1.-fade);
-        const qreal dpr=devicePixelRatioF();
-        const auto offset=[=](int d){return qRound(d*t*dpr)/dpr;};
-        p.drawPixmap(QPointF(offset(direction.x()),offset(direction.y())),previous);
+        p.translate(width()*.5*(1.-scale)+direction.x()*travel,
+                    height()*.5*(1.-scale)+direction.y()*travel);
+        p.scale(scale,scale);
+        p.drawPixmap(0,0,previous);
     }
     static PageTurn *active(QWidget *owner) {
         for (auto *w:owner->findChildren<QWidget*>("nwPageTurn",Qt::FindDirectChildrenOnly))
@@ -66,12 +74,16 @@ class PageTurn final : public QWidget {
     }
 public:
     static bool raiseOver(QWidget *owner) {
-        if (auto *turn=active(owner)) {turn->raise();return true;}
+        if (auto *turn=active(owner)) {
+            if (!MotionPrefs::enabled()) {turn->dismiss();return false;}
+            turn->raise();return true;
+        }
         return false;
     }
     static void enter(QWidget *workspace) {
         // A direct jump from another editor already has its outgoing image.
-        if (!raiseOver(workspace->parentWidget())) from(workspace);
+        if (workspace->isVisible()) from(workspace);
+        else raiseOver(workspace->parentWidget());
     }
     static void from(QWidget *source, QPoint shift={-7,0}) {
         if (!source || !source->isVisible() || source->size().isEmpty()) return;
@@ -103,7 +115,8 @@ public:
     explicit ReturningPage(QWidget *shell, Args&&... args)
         : Dialog(std::forward<Args>(args)...), panel(shell ? shell : this) {}
     void done(int result) override {
-        PageTurn::from(panel,{7,0});
+        // Sibling sections share a rail: dissolve in place, never move its labels.
+        PageTurn::from(panel,panel->property("changingSection").toBool() ? QPoint() : QPoint(7,0));
         Dialog::done(result);
     }
 };

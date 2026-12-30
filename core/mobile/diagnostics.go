@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"ThroneCore/internal/diagnostics"
+	"NoctWadePCCore/internal/diagnostics"
 
 	E "github.com/sagernet/sing/common/exceptions"
 )

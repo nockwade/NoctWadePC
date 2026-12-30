@@ -24,7 +24,7 @@ namespace Configs {
     {
         // Streams per connection; 0 stands for the old default of 8 and -1 sends TCP outside the mux.
         int concurrency = 8;
-        // Throne's Xray fork caps the pool here; 0 leaves it unbounded.
+        // NoctWadePC's Xray fork caps the pool here; 0 leaves it unbounded.
         int max_connections = 0;
         // 0 carries UDP on the TCP connections; -1 gives each UDP flow its own connection.
         int xudp_concurrency = 16;

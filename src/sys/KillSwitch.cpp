@@ -52,13 +52,13 @@ namespace Sys {
 #ifdef Q_OS_MACOS
             return {};
 #else
-            return QStringLiteral("throne-tun");
+            return QStringLiteral("noctwade-tun");
 #endif
         }
 
         QString bridgeName() {
 #ifdef Q_OS_LINUX
-            if (Configs::dataManager->settingsRepo->vpn_l3_bridge) return QStringLiteral("throne-br");
+            if (Configs::dataManager->settingsRepo->vpn_l3_bridge) return QStringLiteral("noctwade-br");
 #endif
             return {};
         }
@@ -185,7 +185,7 @@ namespace Sys {
         if (failureCode_ == kPrivilege) {
 #ifdef Q_OS_WIN
             text = CoreElevation::CurrentStatus() == CoreElevation::Status::Stale
-                       ? tr("Throne was updated: grant the core administrator rights again to turn the kill switch back on.")
+                       ? tr("NoctWadePC was updated: grant the core administrator rights again to turn the kill switch back on.")
                        : tr("The kill switch needs the core to run as administrator.");
 #else
             text = tr("The kill switch needs the core to have root privileges.");
@@ -247,7 +247,7 @@ namespace Sys {
         if (overridden_) {
             closeGuard(std::exchange(pending_, nullptr));
             closeGuard(std::exchange(active_, nullptr));
-            const auto message = QStringLiteral("turned off for this run by --no-kill-switch (THRONE_KILL_SWITCH); profiles stay refused "
+            const auto message = QStringLiteral("turned off for this run by --no-kill-switch (NOCTWADE_KILL_SWITCH); profiles stay refused "
                                                 "until kill_switch is turned off");
             if (state() == State::Failed && failureCode_ == kOverridden && failureMessage_ == message) {
                 settle();
@@ -458,7 +458,7 @@ namespace Sys {
         pending_ = nullptr;
         closeGuard(previous);
         LOG_INFO("kill switch: armed with " + QString::fromUtf8(guard->config));
-        MW_show_log(previous == nullptr ? tr("[Kill switch] On: only traffic through Throne can leave this device.")
+        MW_show_log(previous == nullptr ? tr("[Kill switch] On: only traffic through NoctWadePC can leave this device.")
                                         : tr("[Kill switch] New settings applied."));
         if (identityUnsupported_) {
             failIdentity();

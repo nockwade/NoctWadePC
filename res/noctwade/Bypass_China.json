@@ -1,0 +1,45 @@
+{
+  "default_outbound": "proxy",
+  "kind": "noctwade-route-profile",
+  "name": "Bypass China",
+  "rules": [
+    {
+      "action": "route",
+      "domain_regex": [
+        "^[a-z][a-z0-9_-]*$"
+      ],
+      "domain_suffix": [
+        "lan",
+        "local",
+        "localdomain",
+        "localhost",
+        "home.arpa"
+      ],
+      "ip_is_private": true,
+      "name": "Local network",
+      "outbound": "direct",
+      "type": "custom"
+    },
+    {
+      "action": "route",
+      "name": "Anti-censorship sites",
+      "outbound": "proxy",
+      "rule_set": [
+        "geosite-category-anticensorship"
+      ],
+      "type": "custom"
+    },
+    {
+      "action": "route",
+      "name": "Chinese sites",
+      "outbound": "direct",
+      "rule_set": [
+        "geoip-cn",
+        "geosite-cn",
+        "geosite-geolocation-cn"
+      ],
+      "type": "custom"
+    }
+  ],
+  "v": 1
+}

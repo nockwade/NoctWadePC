@@ -320,7 +320,7 @@ namespace Engine::SettingsRegistryImpl {
     }
 
     // EffectiveConfig() once values are saved: only the GUI edits remote_api_*, and it never installs an overlay.
-    std::optional<int> throneApiPort(const Settings &values) {
+    std::optional<int> noctwadeApiPort(const Settings &values) {
         if (RemoteApi::CurrentOverlay().headless) {
             const auto api = RemoteApi::EffectiveConfig().config;
             return api.enabled ? std::optional<int>(api.port) : std::nullopt;
@@ -359,7 +359,7 @@ namespace Engine::SettingsRegistryImpl {
             portUser(QStringLiteral("core_box_api_port"), QStringLiteral("singbox_api_port"), QStringLiteral("the sing-box API"),
                      listenerPort(current.core_box_api_port), listenerPort(next.core_box_api_port),
                      current.core_box_api_port == next.core_box_api_port),
-            portUser(QStringLiteral("remote_api_port"), {}, QStringLiteral("the Throne API"), throneApiPort(current), throneApiPort(next),
+            portUser(QStringLiteral("remote_api_port"), {}, QStringLiteral("the NoctWadePC API"), noctwadeApiPort(current), noctwadeApiPort(next),
                      current.remote_api_port == next.remote_api_port),
         };
         const auto keyOf = [apiNames](const PortUser &user) { return apiNames && !user.apiKey.isEmpty() ? user.apiKey : user.dbKey; };
@@ -404,7 +404,7 @@ namespace Engine::SettingsRegistryImpl {
             return {};
         }
         return QStringLiteral("\"clash_listen_addr\" %1 would open the Clash API to other hosts without a secret; keep it on 127.0.0.1, "
-                              "or set the Clash API secret in Throne's settings first")
+                              "or set the Clash API secret in NoctWadePC's settings first")
             .arg(host);
     }
 } // namespace Engine::SettingsRegistryImpl
@@ -423,10 +423,10 @@ namespace Engine::SettingsRegistry {
         if (result != nullptr) *result = {};
         const auto &settings = *Configs::dataManager->settingsRepo;
         if (settings.prepare_exit || settings.noSave) {
-            return ServiceError{503, QStringLiteral("exiting"), QStringLiteral("Throne is shutting down")};
+            return ServiceError{503, QStringLiteral("exiting"), QStringLiteral("NoctWadePC is shutting down")};
         }
         if (IsBeingEdited(EditTarget::Settings)) {
-            return ServiceError{409, QStringLiteral("editing"), QStringLiteral("Throne's settings window is open; close it and try again")};
+            return ServiceError{409, QStringLiteral("editing"), QStringLiteral("NoctWadePC's settings window is open; close it and try again")};
         }
 
         SettingsRegistryImpl::Patch pending(settings);
@@ -446,7 +446,7 @@ namespace Engine::SettingsRegistry {
         }
         if (context.systemProxyOn && pending.changes(&Settings::disable_mixed_inbound) && pending.value(&Settings::disable_mixed_inbound)) {
             return ServiceError{409, QStringLiteral("mixed_inbound_disabled"),
-                                QStringLiteral("The system proxy needs Throne's mixed inbound; turn the system proxy off first")};
+                                QStringLiteral("The system proxy needs NoctWadePC's mixed inbound; turn the system proxy off first")};
         }
         // The core refuses an empty NTP interval, which would fail every start.
         if ((pending.touches(QStringLiteral("ntp_enabled")) || pending.touches(QStringLiteral("ntp_interval"))) &&

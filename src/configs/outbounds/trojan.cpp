@@ -19,7 +19,7 @@ namespace Configs {
         password = url.password().isEmpty() ? url.userName() : url.userName() + ':' + url.password();
         if (server_port == 0) server_port = 443;
         if (query.hasQueryItem("pbk") && !query.queryItemValue("pqv", QUrl::FullyDecoded).trimmed().isEmpty()) {
-            ParseDiag::Error("pqv", QCoreApplication::translate("Validation", "sing-box cannot verify the REALITY ML-DSA-65 key, and ignoring it would weaken the server check. Throne runs %1 only on sing-box.").arg("Trojan"));
+            ParseDiag::Error("pqv", QCoreApplication::translate("Validation", "sing-box cannot verify the REALITY ML-DSA-65 key, and ignoring it would weaken the server check. NoctWadePC runs %1 only on sing-box.").arg("Trojan"));
             return false;
         }
         tls->ParseFromLink(link);
@@ -40,7 +40,7 @@ namespace Configs {
         const bool rawHttp = (linkType.isEmpty() || linkType == "tcp" || linkType == "raw") && query.queryItemValue("headerType", QUrl::FullyDecoded) == "http";
         // sing-box's http transport sends h2 over TLS, which a raw-header server does not answer.
         if (rawHttp && transport->type == "http" && tls->enabled) {
-            ParseDiag::Error("", QCoreApplication::translate("Validation", "sing-box cannot send the raw TCP HTTP header over TLS, and Throne runs %1 only on sing-box.").arg("Trojan"));
+            ParseDiag::Error("", QCoreApplication::translate("Validation", "sing-box cannot send the raw TCP HTTP header over TLS, and NoctWadePC runs %1 only on sing-box.").arg("Trojan"));
         }
         return true;
     }

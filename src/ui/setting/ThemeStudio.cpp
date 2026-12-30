@@ -1,3 +1,4 @@
+#include "include/ui/utils/ChoiceMenu.hpp"
 #include "include/ui/utils/MotionTrack.hpp"
 #include "include/ui/utils/SmoothWheel.hpp"
 #include "include/ui/utils/PageTurn.hpp"
@@ -1011,7 +1012,7 @@ int ThemeStudio::edit(bool layoutFirst) {
     auto *options=new QMenu(more);more->setMenu(options);more->setStyleSheet("QPushButton::menu-indicator{width:0px;}");
     auto goTool=[tabs](int i){
         if(tabs->currentIndex()==i)return;
-        PageTurn::from(tabs,{0,i>tabs->currentIndex()?-5:5});tabs->setCurrentIndex(i);
+        tabs->setCurrentIndex(i);
     };
     for(int i:{1,2,4,6})options->addAction(tabs->tabText(i),tabs,[goTool,i]{goTool(i);});
     connect(toolGroup,&QButtonGroup::idClicked,tabs,[goTool](int id){if(id!=7)goTool(id);});
@@ -1520,6 +1521,7 @@ int ThemeStudio::edit(bool layoutFirst) {
     int result;
     auto *backHome=new QPushButton("  Главное окно");backHome->setObjectName("studioBack");backHome->setIcon(studioSymbol(ArrowIcon,ink));
     rail->insertWidget(0,backHome);connect(backHome,&QPushButton::clicked,this,&QDialog::reject);
+    styleChoices(this);
     if (isWindow()) result=exec();
     else {
         // edit() owns the draft and its bindings until the embedded page closes.

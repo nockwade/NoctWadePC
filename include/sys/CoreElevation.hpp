@@ -8,19 +8,19 @@
 
 class QObject;
 
-// Windows: Throne runs as a standard user while ThroneCore (the core and --guard) runs elevated through a per-user scheduled
+// Windows: NoctWadePC runs as a standard user while NoctWadePCCore (the core and --guard) runs elevated through a per-user scheduled
 // task that a one-time UAC grant registers, the counterpart of the setuid core on Linux and macOS. Elsewhere a no-op.
 namespace Sys::CoreElevation {
     enum class Status {
         Unsupported,
         NotGranted,
-        // Granted for a ThroneCore.exe that has changed since (an update): it needs a new grant.
+        // Granted for a NoctWadePCCore.exe that has changed since (an update): it needs a new grant.
         Stale,
         Granted,
     };
 
-    // The task path ThroneCore's unelevated stub runs; set only when the core should start elevated.
-    inline constexpr const char *kTaskEnv = "THRONE_ELEVATION_TASK";
+    // The task path NoctWadePCCore's unelevated stub runs; set only when the core should start elevated.
+    inline constexpr const char *kTaskEnv = "NOCTWADE_ELEVATION_TASK";
 
     // Exit codes of the elevated helper mode; -1 from Grant()/Revoke()/RunUpdater() means UAC was declined.
     enum HelperExit : int {
@@ -38,11 +38,11 @@ namespace Sys::CoreElevation {
     // Cached after the first call; any thread.
     Status CurrentStatus();
     void Invalidate();
-    // A split-token administrator whose Throne is not elevated: the grant elevates this same account.
+    // A split-token administrator whose NoctWadePC is not elevated: the grant elevates this same account.
     bool CanGrant();
-    // Throne.exe's directory accepts new files (an unelevated updater can replace it).
+    // NoctWadePC.exe's directory accepts new files (an unelevated updater can replace it).
     bool InstallDirWritable();
-    // Always removes kTaskEnv, then sets it when Throne is not elevated and the grant is current.
+    // Always removes kTaskEnv, then sets it when NoctWadePC is not elevated and the grant is current.
     void ApplyEnvironment(QProcessEnvironment &env);
     // Each privilege report of the core: whether that core was started through the grant, and whether it is privileged.
     void NoteCoreReport(bool throughGrant, bool privileged);
@@ -61,7 +61,7 @@ namespace Sys::CoreElevation {
     bool IsHelperInvocation(int argc, char *argv[]);
     int RunHelper(int argc, char *argv[]);
 
-    // A process Throne did not start itself (the elevated core), opened for SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION so
+    // A process NoctWadePC did not start itself (the elevated core), opened for SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION so
     // its pid cannot be reused while held. nullptr on failure. Any thread.
     void *OpenWatch(qint64 pid);
     // True once the process has exited; false when it still runs after waitMs (0 polls).

@@ -1,0 +1,126 @@
+<RCC>
+    <qresource prefix="/">
+        <file>noctwade/Proxy_Chat.json</file>
+        <file>noctwade/Proxy_Browsers.json</file>
+        <file>noctwade/Bypass_Local.json</file>
+        <file>noctwade/Bypass_China.json</file>
+        <file>noctwade/Proxy_China_Blocked.json</file>
+        <file>noctwade/Bypass_Iran.json</file>
+        <file>noctwade/Bypass_Russia.json</file>
+        <file>noctwade/Proxy_Russia_Blocked.json</file>
+        <file>noctwade/night.png</file>
+        <file>noctwade/lake.jpg</file>
+        <file>noctwade/lunar.jpg</file>
+        <file>noctwade/Onest.ttf</file>
+        <file>noctwade/onest-OFL.txt</file>
+        <file>noctwade/orbit.jpg</file>
+        <file>noctwade/ink.jpg</file>
+        <file>noctwade/dusk.jpg</file>
+        <file>noctwade/aurora.jpg</file>
+        <file>noctwade/astro.png</file>
+        <file>noctwade/fox.png</file>
+        <file>noctwade/kitten.png</file>
+        <file>noctwade/flags.png</file>
+        <file>noctwade/tunnel.png</file>
+        <file>noctwade/relay.png</file>
+        <file alias="icon/b-internet-web-browser.png">icon/internet-web-browser.png</file>
+        <file alias="icon/b-network-server.png">icon/network-server.png</file>
+        <file alias="icon/b-dialog-question.png">icon/dialog-question.png</file>
+        <file alias="icon/b-system-software-update.png">icon/system-software-update.png</file>
+        <file>icon/material/lock-open-outline.png</file>
+        <file>icon/material/lock-outline.png</file>
+        <file>icon/material/cancel.png</file>
+        <file>icon/material/history.png</file>
+        <file>icon/material/swap-vertical.png</file>
+        <file>icon/material/delete.png</file>
+        <file>icon/material/pencil-outline.png</file>
+        <file>icon/material/qrcode.png</file>
+        <file>icon/material/eye-outline.png</file>
+        <file>icon/material/eye-off-outline.png</file>
+        <file>icon/material/keep.png</file>
+        <file alias="icon/lucide/nwSettings.png">noctwade/nwSettings.png</file>
+        <file alias="icon/lucide/nwSettings@2x.png">noctwade/nwSettings@2x.png</file>
+        <file alias="icon/lucide/nwSettings@3x.png">noctwade/nwSettings@3x.png</file>
+        <file alias="icon/lucide/nwConsole.png">noctwade/nwConsole.png</file>
+        <file alias="icon/lucide/nwConsole@2x.png">noctwade/nwConsole@2x.png</file>
+        <file alias="icon/lucide/nwConsole@3x.png">noctwade/nwConsole@3x.png</file>
+        <file alias="icon/lucide/nwMenu.png">noctwade/nwMenu.png</file>
+        <file alias="icon/lucide/nwMenu@2x.png">noctwade/nwMenu@2x.png</file>
+        <file alias="icon/lucide/nwMenu@3x.png">noctwade/nwMenu@3x.png</file>
+        <file alias="icon/lucide/nwCommands.png">noctwade/nwCommands.png</file>
+        <file alias="icon/lucide/nwCommands@2x.png">noctwade/nwCommands@2x.png</file>
+        <file alias="icon/lucide/nwCommands@3x.png">noctwade/nwCommands@3x.png</file>
+        <file alias="icon/lucide/nwGroups.png">noctwade/nwGroups.png</file>
+        <file alias="icon/lucide/nwGroups@2x.png">noctwade/nwGroups@2x.png</file>
+        <file alias="icon/lucide/nwGroups@3x.png">noctwade/nwGroups@3x.png</file>
+        <file alias="icon/lucide/nwFilter.png">noctwade/nwFilter.png</file>
+        <file alias="icon/lucide/nwFilter@2x.png">noctwade/nwFilter@2x.png</file>
+        <file alias="icon/lucide/nwFilter@3x.png">noctwade/nwFilter@3x.png</file>
+        <file alias="icon/lucide/nwRefresh.png">noctwade/nwRefresh.png</file>
+        <file alias="icon/lucide/nwRefresh@2x.png">noctwade/nwRefresh@2x.png</file>
+        <file alias="icon/lucide/nwRefresh@3x.png">noctwade/nwRefresh@3x.png</file>
+        <file alias="icon/lucide/nwTest.png">noctwade/nwTest.png</file>
+        <file alias="icon/lucide/nwTest@2x.png">noctwade/nwTest@2x.png</file>
+        <file alias="icon/lucide/nwTest@3x.png">noctwade/nwTest@3x.png</file>
+        <file alias="icon/lucide/nwAdd.png">noctwade/nwAdd.png</file>
+        <file alias="icon/lucide/nwAdd@2x.png">noctwade/nwAdd@2x.png</file>
+        <file alias="icon/lucide/nwAdd@3x.png">noctwade/nwAdd@3x.png</file>
+        <file>icon/lucide/arrow-left-right.png</file>
+        <file>icon/lucide/arrow-left-right@2x.png</file>
+        <file>icon/lucide/arrow-left-right@3x.png</file>
+        <file>icon/lucide/copy.png</file>
+        <file>icon/lucide/copy@2x.png</file>
+        <file>icon/lucide/copy@3x.png</file>
+        <file>icon/lucide/folders.png</file>
+        <file>icon/lucide/folders@2x.png</file>
+        <file>icon/lucide/folders@3x.png</file>
+        <file>icon/lucide/funnel.png</file>
+        <file>icon/lucide/funnel@2x.png</file>
+        <file>icon/lucide/funnel@3x.png</file>
+        <file>icon/lucide/menu.png</file>
+        <file>icon/lucide/menu@2x.png</file>
+        <file>icon/lucide/menu@3x.png</file>
+        <file>icon/lucide/route.png</file>
+        <file>icon/lucide/route@2x.png</file>
+        <file>icon/lucide/route@3x.png</file>
+        <file>icon/lucide/settings.png</file>
+        <file>icon/lucide/settings@2x.png</file>
+        <file>icon/lucide/settings@3x.png</file>
+        <file>icon/lucide/sliders-horizontal.png</file>
+        <file>icon/lucide/sliders-horizontal@2x.png</file>
+        <file>icon/lucide/sliders-horizontal@3x.png</file>
+        <file>icon/lucide/trash.png</file>
+        <file>icon/lucide/trash@2x.png</file>
+        <file>icon/lucide/trash@3x.png</file>
+        <file>icon/lucide/wrench.png</file>
+        <file>icon/lucide/wrench@2x.png</file>
+        <file>icon/lucide/wrench@3x.png</file>
+    </qresource>
+    <qresource prefix="/NoctWadePC">
+        <file alias="NoctWadePC.png">noctwade/NoctWadePC.png</file>
+        <file alias="Off.png">noctwade/NoctWadePC.png</file>
+        <file alias="Running.png">noctwade/Running.png</file>
+        <file alias="Connecting.png">noctwade/Connecting.png</file>
+        <file alias="Proxy.png">noctwade/Proxy.png</file>
+        <file alias="Tun.png">noctwade/Tun.png</file>
+        <file alias="monochrome/NoctWadePC.png">public/monochrome/NoctWadePC.png</file>
+        <file alias="monochrome/NoctWadePC@2x.png">public/monochrome/NoctWadePC@2x.png</file>
+        <file alias="monochrome/Off.png">public/monochrome/Off.png</file>
+        <file alias="monochrome/Off@2x.png">public/monochrome/Off@2x.png</file>
+        <file alias="monochrome/Connecting.png">public/monochrome/Connecting.png</file>
+        <file alias="monochrome/Connecting@2x.png">public/monochrome/Connecting@2x.png</file>
+        <file alias="monochrome/Proxy.png">public/monochrome/Proxy.png</file>
+        <file alias="monochrome/Proxy@2x.png">public/monochrome/Proxy@2x.png</file>
+        <file alias="monochrome/Tun.png">public/monochrome/Tun.png</file>
+        <file alias="monochrome/Tun@2x.png">public/monochrome/Tun@2x.png</file>
+        <file>dashboard-notice.html</file>
+        <file>dashboard-bootstrap.html</file>
+    </qresource>
+    <qresource prefix="/scanner">
+        <file alias="iran-resolvers.txt">scanner/iran-resolvers.txt</file>
+        <file alias="russia-resolvers.txt">scanner/russia-resolvers.txt</file>
+    </qresource>
+    <qresource prefix="/schema">
+        <file alias="sing-box.json">schema/sing-box.json</file>
+    </qresource>
+</RCC>

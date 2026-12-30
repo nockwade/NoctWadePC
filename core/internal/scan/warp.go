@@ -5,7 +5,7 @@ import (
 	"net/netip"
 	"time"
 
-	"ThroneCore/internal/warpprobe"
+	"NoctWadePCCore/internal/warpprobe"
 )
 
 const (

@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include "include/sys/ServiceManager.hpp"
 
 #include "include/global/Logger.hpp"
@@ -25,8 +26,8 @@ namespace Sys::ServiceManager {
             "NOTIFY_SOCKET", "WATCHDOG_USEC", "WATCHDOG_PID", "LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES", "CREDENTIALS_DIRECTORY",
         };
 
-        // The only THRONE_* variables the core reads (core/main.go, core/internal/guard).
-        constexpr const char *kServiceManagerCoreVars[] = {"THRONE_CORE_SOCKET", "THRONE_CORE_DEBUG", "THRONE_GUARD"};
+        // The only NOCTWADE_* variables the core reads (core/main.go, core/internal/guard).
+        constexpr const char *kServiceManagerCoreVars[] = {"NOCTWADE_CORE_SOCKET", "NOCTWADE_CORE_DEBUG", "NOCTWADE_GUARD"};
 
 #ifdef Q_OS_WIN
         constexpr Qt::CaseSensitivity kServiceManagerEnvCase = Qt::CaseInsensitive;
@@ -45,7 +46,10 @@ namespace Sys::ServiceManager {
     QProcessEnvironment ChildEnvironment(QProcessEnvironment env) {
         for (const char *name : kServiceManagerManagerVars) env.remove(QString::fromLatin1(name));
         for (const auto &name : env.keys()) {
-            if (name.startsWith(QLatin1String("THRONE_"), kServiceManagerEnvCase) && !serviceManagerCoreVar(name)) env.remove(name);
+            if (name.startsWith(QLatin1String(Origin::legacyEnv), kServiceManagerEnvCase) ||
+                (name.startsWith(QLatin1String("NOCTWADE_"), kServiceManagerEnvCase) && !serviceManagerCoreVar(name))) {
+                env.remove(name);
+            }
         }
         return env;
     }

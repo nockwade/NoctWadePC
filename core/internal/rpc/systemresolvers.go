@@ -6,8 +6,8 @@ import (
 	"net/netip"
 	"slices"
 
-	"ThroneCore/internal/boxmain"
-	"ThroneCore/internal/netmon"
+	"NoctWadePCCore/internal/boxmain"
+	"NoctWadePCCore/internal/netmon"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/systemdns"

@@ -1,0 +1,47 @@
+[Unit]
+Description=NoctWadePC web UI (noctwadectl web)
+Documentation=https://github.com/nockwade/NoctWadePC
+Wants=network-online.target
+After=noctwade.service network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/noctwadectl web
+EnvironmentFile=-/etc/noctwade/web.env
+DynamicUser=yes
+# /var/lib/noctwade is root-only. Until NoctWadePC's first start creates the key, the start fails and Restart= retries.
+LoadCredential=api.key:/var/lib/noctwade/config/api.key
+# Password hash and TLS certificate; with DynamicUser it lives in /var/lib/private/noctwade-web.
+StateDirectory=noctwade-web
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+# AF_NETLINK: Go lists the interface addresses through it (TLS certificate names, the URLs of a *:PORT listener).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

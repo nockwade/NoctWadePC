@@ -98,19 +98,19 @@ namespace Sys::CoreElevation {
             }
             CoTaskMemFree(raw);
             if (programFiles.isEmpty()) return {};
-            return QDir::toNativeSeparators(QDir::cleanPath(programFiles)) + "\\Throne Core";
+            return QDir::toNativeSeparators(QDir::cleanPath(programFiles)) + "\\NoctWadePC Core";
         }
 
-        CoreElevationInstall coreElevationInstallFor(const QString &throneExe, const QString &core, const QString &sid) {
+        CoreElevationInstall coreElevationInstallFor(const QString &noctwadeExe, const QString &core, const QString &sid) {
             CoreElevationInstall install;
-            install.gui = QDir::toNativeSeparators(QDir::cleanPath(throneExe));
+            install.gui = QDir::toNativeSeparators(QDir::cleanPath(noctwadeExe));
             install.core = QDir::toNativeSeparators(core);
             install.dir = QDir::toNativeSeparators(QFileInfo(install.gui).absolutePath());
             install.sid = sid;
             // The autorun task's naming scheme, so one install of one user maps to one task and one folder.
-            const QString seed = QDir::cleanPath(throneExe).toLower() + "|" + sid;
+            const QString seed = QDir::cleanPath(noctwadeExe).toLower() + "|" + sid;
             const QString key = QString::fromLatin1(QCryptographicHash::hash(seed.toUtf8(), QCryptographicHash::Md5).toHex().left(8));
-            install.taskName = "Throne Core " + key;
+            install.taskName = "NoctWadePC Core " + key;
             const QString base = coreElevationBaseDir();
             if (!base.isEmpty() && !sid.isEmpty()) {
                 install.grantDir = base + "\\" + key;
@@ -252,7 +252,7 @@ namespace Sys::CoreElevation {
             return false;
         }
 
-        // ThroneCore is a console program; as a GUI one, Task Scheduler starts it without a console window.
+        // NoctWadePCCore is a console program; as a GUI one, Task Scheduler starts it without a console window.
         bool coreElevationPatchSubsystem(QByteArray &image) {
             if (image.size() < 0x40 || image.at(0) != 'M' || image.at(1) != 'Z') return false;
             const qint64 header = qFromLittleEndian<quint32>(image.constData() + 0x3C);
@@ -417,14 +417,14 @@ namespace Sys::CoreElevation {
 
         // Runs while the GUI still waits on this helper: everything that can fail early is done here, the rest in finish-update.
         int coreElevationStartUpdate(const CoreElevationInstall &install, const QString &zipPath, qint64 guiPid) {
-            const QString zip = install.dir + "\\Throne.zip";
+            const QString zip = install.dir + "\\NoctWadePC.zip";
             if (QDir::cleanPath(zipPath).compare(QDir::cleanPath(zip), Qt::CaseInsensitive) != 0
                 && !CopyFileW(qUtf16Printable(zipPath), qUtf16Printable(zip), FALSE)) return HelperUpdaterFailed;
             if (!CopyFileW(qUtf16Printable(install.dir + "\\updater.exe"), qUtf16Printable(install.dir + "\\updater.old"), FALSE)) {
                 return HelperUpdaterFailed;
             }
             const bool granted = coreElevationTaskExists(install.taskName) || coreElevationExists(install.grantDir + "\\grant.json");
-            // Run from the install dir, the waiting helper would keep Throne.exe and its DLLs mapped, and the updater could not replace them.
+            // Run from the install dir, the waiting helper would keep NoctWadePC.exe and its DLLs mapped, and the updater could not replace them.
             if (!coreElevationRemoveDir(install.updateDir) || !coreElevationMakeDir(coreElevationBaseDir())
                 || !coreElevationMakeDir(install.updateDir) || !coreElevationCopyModules(install.dir, install.updateDir)) {
                 return HelperUpdaterFailed;
@@ -500,7 +500,7 @@ namespace Sys::CoreElevation {
 
     bool InstallDirWritable() {
         const QString probe = QDir::toNativeSeparators(QCoreApplication::applicationDirPath())
-                              + QString("\\.throne-write-test-%1").arg(GetCurrentProcessId());
+                              + QString("\\.noctwade-write-test-%1").arg(GetCurrentProcessId());
         const HANDLE file = CreateFileW(qUtf16Printable(probe), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
                                         FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
         if (file == INVALID_HANDLE_VALUE) return false;
@@ -567,11 +567,11 @@ namespace Sys::CoreElevation {
             case HelperBadArguments:
                 return QCoreApplication::translate("Sys::CoreElevation", "The helper was started with invalid arguments.");
             case HelperCopyFailed:
-                return QCoreApplication::translate("Sys::CoreElevation", "Could not copy ThroneCore into its protected folder.");
+                return QCoreApplication::translate("Sys::CoreElevation", "Could not copy NoctWadePCCore into its protected folder.");
             case HelperTaskFailed:
-                return QCoreApplication::translate("Sys::CoreElevation", "Could not register the scheduled task that starts ThroneCore as administrator.");
+                return QCoreApplication::translate("Sys::CoreElevation", "Could not register the scheduled task that starts NoctWadePCCore as administrator.");
             case HelperRemoveFailed:
-                return QCoreApplication::translate("Sys::CoreElevation", "Could not remove the scheduled task or the protected copy of ThroneCore.");
+                return QCoreApplication::translate("Sys::CoreElevation", "Could not remove the scheduled task or the protected copy of NoctWadePCCore.");
             case HelperUpdaterFailed:
                 return QCoreApplication::translate("Sys::CoreElevation", "Could not prepare or start the updater.");
             default:
@@ -610,7 +610,7 @@ namespace Sys::CoreElevation {
             if (!ok || guiPid <= 0 || args.at(2).isEmpty()) return HelperBadArguments;
             return coreElevationStartUpdate(coreElevationLocalInstall(sid), QDir::toNativeSeparators(args.at(2)), guiPid);
         }
-        // finish-update <sid> <install Throne.exe> <inherited GUI handle> <1 when a grant existed>: this process is a copy outside it.
+        // finish-update <sid> <install NoctWadePC.exe> <inherited GUI handle> <1 when a grant existed>: this process is a copy outside it.
         const QString installExe = args.at(2);
         const quint64 gui = args.at(3).toULongLong(&ok);
         if (!ok || installExe.isEmpty()) return HelperBadArguments;

@@ -41,7 +41,7 @@ namespace Subscription {
     QString ShippedRoutingLink(QByteArray body);
 
     // What another app's import link (happ://add/..., *://install-config?url=..., sing-box://import-remote-profile?url=...)
-    // or a throne://addsub link carries.
+    // or a noctwade://addsub link carries.
     struct WrappedSubscription {
         // The http(s) subscription URL; empty when there is none.
         QString url;

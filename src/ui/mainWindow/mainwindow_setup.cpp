@@ -455,7 +455,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     const auto openStudio=[this,workspace,studioButton,studioAction,arrangeAction](bool layoutFirst) {
         if (QApplication::activeModalWidget()) return;
         if (dialog_is_using) {
-            if (centralWidget()->findChild<QWidget*>("themeStudio")) return;
+            if (auto *studio=centralWidget()->findChild<QWidget*>("themeStudio"); studio && studio->isVisible()) {
+                // The same exit path as navigation: keep Save / Discard / Cancel for drafts.
+                if (!layoutFirst && m_leaveEditor) m_leaveEditor({});
+                return;
+            }
             if (auto leave=m_leaveEditor)
                 leave([action=layoutFirst ? arrangeAction : studioAction]{action->trigger();});
             return;
@@ -485,7 +489,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
             Configs::dataManager->settingsRepo->Save();
             themeManager()->ApplyTheme("Custom", true);
         }
-        workspace->show();
+        if (!pending) workspace->show();
         Noctwade::PageTurn::raiseOver(centralWidget());
         setDialogInUse(false);
         if (pending) QTimer::singleShot(0,this,std::move(pending));
@@ -520,10 +524,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
     ui->actionCheck_For_Update->setVisible(false);
 #endif
     section(ui->menu_program, "nwConsole");
+    ui->menu_preferences->addSeparator();
+    ui->menu_preferences->addAction(ui->actionAbout);
     section(ui->menu_preferences, "nwSettings");
     section(ui->menuTesting, "folders");
     section(ui->menuRouting_Menu, "route");
     section(ui->menuTools, "wrench");
+    menu->addSeparator();
+    menu->addAction(ui->actionAbout);
     connect(more, &QToolButton::clicked, menu, [more,menu] {
         // Align the flyout with the outer edge, not the inner edge of the last tool.
         menu->ensurePolished();
@@ -764,7 +772,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         workspace->setLook(look);
         studioButton->setIcon(Noctwade::paletteMark(look.text));
 #ifdef Q_OS_WIN
-        commands->setVisible(look.sidebar);more->setVisible(look.sidebar);
+        commands->setVisible(look.sidebar);
         rail->setFixedHeight(look.sidebar?52:60);
 #endif
         if (look.sidebar != wasTerminal) navConnect->setChecked(true);
@@ -981,6 +989,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(new Ui::MainWi
         m_autoSelectorDialog->activateWindow();
     });
     connect(ui->actionAbout, &QAction::triggered, this, [=, this] {
+        // About is secondary to the active editor; never close its unsaved draft.
+        if (QApplication::activeModalWidget()) return;
+        if (dialog_is_using) {
+            auto *editor = centralWidget()->findChild<QWidget *>("themeStudio");
+            if (!editor || !editor->isVisible()) editor = centralWidget()->findChild<QWidget *>("desk");
+            if (!editor || !editor->isVisible()) return;
+            auto *about = new DialogAbout(editor);
+            about->setAttribute(Qt::WA_DeleteOnClose);
+            about->open();
+            return;
+        }
         USE_DIALOG(DialogAbout)
     });
     connect(ui->actionUpdate_Rule_Sets, &QAction::triggered, this, [] {

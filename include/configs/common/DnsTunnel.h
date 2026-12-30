@@ -25,7 +25,7 @@ namespace Configs {
         QString backend;
         // Readable-form parameter names; "pk" holds the whole PEM key.
         QHash<QString, QString> params;
-        // qThroneMobile's top-level "resolvers" in the JSON form.
+        // qNoctWadePCMobile's top-level "resolvers" in the JSON form.
         QStringList resolvers;
         bool hasResolvers = false;
     };

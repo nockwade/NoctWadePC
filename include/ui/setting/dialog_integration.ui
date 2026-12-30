@@ -146,13 +146,13 @@
      </widget>
      <widget class="QWidget" name="tab_api">
       <attribute name="title">
-       <string>Throne API</string>
+       <string>NoctWadePC API</string>
       </attribute>
       <layout class="QFormLayout" name="apiLayout">
        <item row="0" column="0" colspan="2">
         <widget class="QCheckBox" name="api_enable">
          <property name="text">
-          <string>Enable the Throne API</string>
+          <string>Enable the NoctWadePC API</string>
          </property>
         </widget>
        </item>
@@ -338,7 +338,7 @@
        <item row="9" column="0" colspan="2">
         <widget class="QLabel" name="api_lan_warning">
          <property name="text">
-          <string>Devices on your network can control Throne with this key. Your firewall may ask to allow Throne.</string>
+          <string>Devices on your network can control NoctWadePC with this key. Your firewall may ask to allow NoctWadePC.</string>
          </property>
          <property name="textFormat">
           <enum>Qt::TextFormat::PlainText</enum>

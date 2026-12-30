@@ -416,7 +416,7 @@ namespace Subscription {
             auto &report = outcome.report;
             if (!sentHwid && hwid.required()) {
                 outcome.error = QStringLiteral("The server serves only apps that send their HWID; the group was left unchanged.");
-                report.addFatal(QCoreApplication::translate("Validation", "%1 serves its profiles only to apps that send this device's ID (HWID), so the group was left unchanged. Throne sends it only for the subscriptions you allow.").arg(group->name));
+                report.addFatal(QCoreApplication::translate("Validation", "%1 serves its profiles only to apps that send this device's ID (HWID), so the group was left unchanged. NoctWadePC sends it only for the subscriptions you allow.").arg(group->name));
                 report.addAction(QCoreApplication::translate("Validation", "Send HWID for this subscription"), [gid, surface] {
                     const auto target = Configs::dataManager->groupsRepo->GetGroup(gid);
                     if (target == nullptr || target->archive) return;

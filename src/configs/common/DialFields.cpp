@@ -15,7 +15,7 @@ namespace Configs {
             return Checks::BindAddress6(value);
         }
 
-        // The DialerOptions keys Throne has no field for that change how the server is reached; it sets the local knobs itself.
+        // The DialerOptions keys NoctWadePC has no field for that change how the server is reached; it sets the local knobs itself.
         void dialFieldsReportUnmodelled(const QJsonObject& object)
         {
             static const QStringList reported = {"detour", "tls_fragment"};

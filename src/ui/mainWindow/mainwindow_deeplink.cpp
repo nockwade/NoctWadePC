@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include "include/ui/mainwindow.h"
 
 #include <algorithm>
@@ -135,7 +136,7 @@ void MainWindow::importFromFiles(const QStringList &paths)
         const auto &text = payload.text;
         if (text.startsWith("http://") || text.startsWith("https://")) {
             import_text(text);
-        } else if (text.startsWith("throne://") && !text.contains('\n')) {
+        } else if (Origin::isLink(text) && !text.contains('\n')) {
             import_or_handle_deeplink(text);
         } else if (!Subscription::UnwrapSubscriptionLink(text).none()) {
             import_text(text);
@@ -152,7 +153,7 @@ void MainWindow::importFromFiles(const QStringList &paths)
 
 void MainWindow::handle_deeplink_impl(const QString &url) {
     const QUrl u(url);
-    // QUrl lowercases the host, so "throne://AddSub/" arrives with host "addsub".
+    // QUrl lowercases the host, so "noctwade://AddSub/" arrives with host "addsub".
     const QString cmd = u.host();
 
     if (cmd.compare("add", Qt::CaseInsensitive) == 0) {
@@ -305,7 +306,7 @@ void MainWindow::handle_addsub(const QString &url, const QString &name) {
 }
 
 void MainWindow::import_or_handle_deeplink(const QString &text) {
-    if (const QString trimmed = text.trimmed(); trimmed.startsWith("throne://")) {
+    if (const QString trimmed = text.trimmed(); Origin::isLink(trimmed)) {
         handle_deeplink_impl(trimmed);
         return;
     }
@@ -314,7 +315,7 @@ void MainWindow::import_or_handle_deeplink(const QString &text) {
 
 void MainWindow::import_text(const QString &text) {
     const auto content = text.trimmed();
-    // Another app's subscription link (happ://add/..., *://install-config?url=...) is added like throne://addsub.
+    // Another app's subscription link (happ://add/..., *://install-config?url=...) is added like noctwade://addsub.
     if (const auto wrapped = Subscription::UnwrapSubscriptionLink(content); !wrapped.none()) {
         if (!wrapped.refusal.isEmpty()) {
             MessageBoxWarning(tr("Add subscription"), wrapped.refusal);

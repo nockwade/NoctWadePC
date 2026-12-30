@@ -157,7 +157,7 @@ namespace Engine {
             }
         }, Qt::DirectConnection);
 
-        // Before the config is built: a Throne crash or hang while building the boot profile strikes it at the next boot.
+        // Before the config is built: a NoctWadePC crash or hang while building the boot profile strikes it at the next boot.
         connect(engine->connection(), &ConnectionManager::startDispatching, this, [this](quint64 serial, int profileId) {
             // Once any start is dispatched the stay-up retry no longer resumes: a profile that ran may be what kills the core.
             m_retryResumeId = -1;
@@ -250,7 +250,7 @@ namespace Engine {
         if (engine == nullptr) {
             LOG_WARN("HeadlessRuntime::bootStart() before EngineHost::create(); nothing resumes");
         } else if (!m_options.resume) {
-            LOG_INFO("[Resume] Off (--no-resume or THRONE_RESUME); the core starts with no profile.");
+            LOG_INFO("[Resume] Off (--no-resume or NOCTWADE_RESUME); the core starts with no profile.");
         } else if (remembered < 0) {
             LOG_INFO("[Resume] No profile to resume.");
         } else if (const auto profile = Configs::dataManager->profilesRepo->GetProfile(remembered); profile == nullptr) {

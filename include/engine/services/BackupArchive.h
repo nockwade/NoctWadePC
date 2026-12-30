@@ -13,7 +13,7 @@ namespace Engine::BackupArchive {
         QString createdAt;
         QString platform;
         Configs::BackupParts available;
-        // Empty for archives made before Throne recorded them.
+        // Empty for archives made before NoctWadePC recorded them.
         QString deviceName;
         QString appVersion;
     };
@@ -42,7 +42,7 @@ namespace Engine::BackupArchive {
     struct ApplyResult {
         Configs::BackupParts restored;
         int skippedRules = 0;
-        // The archive was refused as a whole (see untrusted), not a failure of Throne.
+        // The archive was refused as a whole (see untrusted), not a failure of NoctWadePC.
         bool refused = false;
     };
 
@@ -64,6 +64,6 @@ namespace Engine::BackupArchive {
     // False with *unknown set to the first unknown name.
     bool PartsFromNames(const QStringList &names, Configs::BackupParts *parts, QString *unknown);
 
-    // A unique path under <configDir>/temp, which Throne wipes at start.
+    // A unique path under <configDir>/temp, which NoctWadePC wipes at start.
     QString TempPath(const QString &prefix);
 } // namespace Engine::BackupArchive

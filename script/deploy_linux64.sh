@@ -1,20 +1,20 @@
 #!/bin/bash
 set -euo pipefail
 
-# The relocatable Qt prefix from throneproj/buildqt that Throne was built against.
+# The relocatable Qt prefix from the configured SDK that NoctWadePC was built against.
 QT_PREFIX="${QT_PREFIX:-$GITHUB_WORKSPACE/Qt}"
 
 rm -rf "$DEST"
 mkdir -p "$DEST/usr/lib" "$DEST/usr/plugins/platforms"
 
 #### copy binary ####
-cp "$GITHUB_WORKSPACE/build/Throne" "$DEST"
+cp "$GITHUB_WORKSPACE/build/NoctWadePC" "$DEST"
 
-#### copy Throne.png ####
-cp "$GITHUB_WORKSPACE/res/public/Throne.png" "$DEST"
+#### copy NoctWadePC.png ####
+cp "$GITHUB_WORKSPACE/res/public/NoctWadePC.png" "$DEST"
 
 source "$(dirname "$0")/extract_core_artifact.sh"
-bash "$(dirname "$0")/fetch_rulesets.sh" "$DEST/rule-sets" "$GITHUB_WORKSPACE/build/srslist.h"
+bash "$(dirname "$0")/fetch_rulesets.sh" "$DEST/rule-sets"
 
 #### copy plugins ####
 cp "$QT_PREFIX/plugins/platforms/libqxcb.so" "$QT_PREFIX/plugins/platforms/libqwayland.so" "$DEST/usr/plugins/platforms"
@@ -22,9 +22,9 @@ for dir in platformthemes platforminputcontexts imageformats iconengines wayland
     cp -r "$QT_PREFIX/plugins/$dir" "$DEST/usr/plugins"
 done
 
-#### copy libs: what Throne and the plugins load from Qt/lib, followed through DT_NEEDED ####
+#### copy libs: what NoctWadePC and the plugins load from Qt/lib, followed through DT_NEEDED ####
 mapfile -t queue < <(find "$DEST/usr/plugins" -type f -name '*.so' | sort)
-queue=("$DEST/Throne" "${queue[@]}")
+queue=("$DEST/NoctWadePC" "${queue[@]}")
 declare -A copied=()
 for ((i = 0; i < ${#queue[@]}; i++)); do
     for lib in $(readelf -d -W "${queue[i]}" | sed -n 's/.*(NEEDED).*\[\(.*\)\]$/\1/p'); do
@@ -54,9 +54,9 @@ done
 for plugin in "$DEST"/usr/plugins/*/*.so; do
     set_runpath '$ORIGIN/../../lib' "$plugin"
 done
-set_runpath '$ORIGIN/usr/lib' "$DEST/Throne"
+set_runpath '$ORIGIN/usr/lib' "$DEST/NoctWadePC"
 
 # handle debug info
-objcopy --only-keep-debug "$DEST/Throne" "$DEST/Throne.debug"
-strip --strip-debug --strip-unneeded "$DEST/Throne"
-objcopy --add-gnu-debuglink="$DEST/Throne.debug" "$DEST/Throne"
+objcopy --only-keep-debug "$DEST/NoctWadePC" "$DEST/NoctWadePC.debug"
+strip --strip-debug --strip-unneeded "$DEST/NoctWadePC"
+objcopy --add-gnu-debuglink="$DEST/NoctWadePC.debug" "$DEST/NoctWadePC"

@@ -23,7 +23,7 @@ namespace Qv2ray::ui {
         int gutter = 0;
     };
 
-    // Reads only the sing-box, Xray or Throne prefix; Info when none matches.
+    // Reads only the sing-box, Xray or NoctWadePC prefix; Info when none matches.
     LogLineInfo InspectLogLine(const QString &line);
 
     class SyntaxHighlighter : public QSyntaxHighlighter {

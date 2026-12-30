@@ -7,7 +7,7 @@
 
 namespace Sys::HostTun {
     namespace {
-        // The name of a live interface called throne-tun, or empty.
+        // The name of a live interface called noctwade-tun, or empty.
         QString hostTunNamedInterface() {
 #if defined(Q_OS_LINUX)
             // A non-persistent tun vanishes with the fd that created it, so its sysfs entry means a live owner.
@@ -15,7 +15,7 @@ namespace Sys::HostTun {
 #elif defined(Q_OS_WIN)
             for (const auto &netif : QNetworkInterface::allInterfaces()) {
                 const auto flags = netif.flags();
-                // A crash leaves "throne-tun N" adapters behind, but they are down.
+                // A crash leaves "noctwade-tun N" adapters behind, but they are down.
                 if (!flags.testFlag(QNetworkInterface::IsUp) || !flags.testFlag(QNetworkInterface::IsRunning)) continue;
                 if (netif.humanReadableName().startsWith(QLatin1String(kTunName), Qt::CaseInsensitive) ||
                     netif.name().startsWith(QLatin1String(kTunName), Qt::CaseInsensitive)) {
@@ -57,7 +57,7 @@ namespace Sys::HostTun {
 
     QString Conflict(const QString &tunIPv4Cidr, int dnsInPort) {
         if (const auto name = hostTunNamedInterface(); !name.isEmpty()) {
-            return QStringLiteral("the network interface %1 already exists: another Throne (or another program) runs Tun on this "
+            return QStringLiteral("the network interface %1 already exists: another NoctWadePC (or another program) runs Tun on this "
                                   "computer")
                 .arg(name);
         }
@@ -67,17 +67,17 @@ namespace Sys::HostTun {
                 // Still refused: the Tun's prefix route would take that interface's subnet over.
                 if (hostTunLanLike(owner)) {
                     return QStringLiteral("the Tun address %1 is already used by the network interface %2 (a LAN, bridge or container "
-                                          "network such as Docker's); set tun_ipv4_cidr to an unused range (thronectl settings set "
+                                          "network such as Docker's); set tun_ipv4_cidr to an unused range (noctwadectl settings set "
                                           "tun_ipv4_cidr=CIDR)")
                         .arg(address.toString(), owner.humanReadableName());
                 }
-                return QStringLiteral("the Tun address %1 is already on the network interface %2: another Throne or VPN runs on this "
+                return QStringLiteral("the Tun address %1 is already on the network interface %2: another NoctWadePC or VPN runs on this "
                                       "computer; stop it or change tun_ipv4_cidr")
                     .arg(address.toString(), owner.humanReadableName());
             }
         }
         if (dnsInPort > 0 && dnsInPort <= 65535 && hostTunPortTaken(dnsInPort)) {
-            return QStringLiteral("port %1 on 127.0.0.1 (the core's DNS server, dns_in_port) is in use (another Throne?); stop that "
+            return QStringLiteral("port %1 on 127.0.0.1 (the core's DNS server, dns_in_port) is in use (another NoctWadePC?); stop that "
                                   "program or change dns_in_port")
                 .arg(dnsInPort);
         }

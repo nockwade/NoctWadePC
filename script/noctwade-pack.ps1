@@ -2,8 +2,8 @@
 param([string]$OutputDirectory = '')
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)
-$zip = 'qtsdk/throne.zip'
-if ((Get-FileHash $zip).Hash -ne '0d5934d6dcf7a380bcb7c27fdddc57203ef2617244396d6ff0ff2a790207d9d6') { throw 'Unexpected upstream SHA256' }
+$rules = Get-Content -LiteralPath 'res/rule-sets.sha256'
+if ($rules.Count -ne 14) { throw 'Unexpected rule-set count' }
 $stage = Join-Path 'build' ([Guid]::NewGuid().ToString('N'))
 $out = Join-Path $stage 'NoctWadePC'
 $version = (Get-Content -Raw script/noctwade-version.txt).Trim()
@@ -44,8 +44,15 @@ try {
 } finally { Pop-Location }
 New-Item -ItemType Directory -Force $out,$OutputDirectory | Out-Null
 try {
-    Expand-Archive $zip "$stage/base"
-    Copy-Item "$stage/base/Throne/rule-sets" $out -Recurse
+    $ruleDir = New-Item -ItemType Directory -Path "$out/rule-sets"
+    foreach ($entry in $rules) {
+        if ($entry -cnotmatch '^([0-9a-f]{64})  ([a-z0-9-]+[.]srs)$') { throw 'Invalid rule-set manifest' }
+        $digest, $name = $Matches[1], $Matches[2]
+        $target = Join-Path $ruleDir.FullName $name
+        if (Test-Path -LiteralPath $target) { throw "Duplicate rule set: $name" }
+        Copy-Item -LiteralPath "res/rule-sets/$name" -Destination $target
+        if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $digest) { throw "Invalid rule set: $name" }
+    }
     Copy-Item build/nwcore/NoctWadePCCore.exe,build/nwcore/libcronet.dll $out
     Copy-Item build/NoctWadePC.exe,build/NoctWadePCUpdate.exe,LICENSE,NOTICE.txt $out
     Compress-Archive $out $archive

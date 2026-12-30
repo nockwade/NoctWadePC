@@ -138,7 +138,7 @@
        <item>
         <widget class="QGroupBox" name="token_box">
          <property name="toolTip">
-          <string>Token the core generates itself; bind Throne OTP entries in the main editor.</string>
+          <string>Token the core generates itself; bind NoctWadePC OTP entries in the main editor.</string>
          </property>
          <property name="title">
           <string>Software Token</string>

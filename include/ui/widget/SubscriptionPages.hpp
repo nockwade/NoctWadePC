@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QApplication>
+#include <functional>
 #include <QClipboard>
 #include <QLabel>
 #include <QLineEdit>
@@ -109,7 +110,6 @@ inline void polish(QWidget *page) {
         QLabel#muted {font-size:15px;color:%2;}
         QLabel#linkSummary {background:%3;padding:0 6px;}
         QLabel#legend {font-size:14px;font-weight:500;}
-        QLabel#key {font-size:13px;color:%1;background:%3;border:1px solid %4;border-radius:5px;padding:2px 6px;}
         QLabel#privacy {font-size:13px;color:%2;}
         QLabel#subError {font-size:13px;color:#ed917e;}
         QPushButton#submit {background:%5;color:%6;border:none;border-radius:8px;font-size:15px;font-weight:600;padding:0;}
@@ -132,6 +132,25 @@ inline void polish(QWidget *page) {
     if(auto *mark=page->findChild<QLabel*>("mark"))mark->setPixmap(icon(Symbol::Server,pal.text().color(),80).pixmap(QSize(80,80),page->devicePixelRatioF()));
     if(auto *lock=page->findChild<QLabel*>("lock"))lock->setPixmap(icon(Symbol::Lock,muted).pixmap(QSize(16,16),page->devicePixelRatioF()));
 }
+// Paint at the window's native scale, not via a styled QLabel frame.
+class KeyCap final : public QWidget {
+    QString caption;
+public:
+    KeyCap(const QString &text,QWidget *parent):QWidget(parent),caption(text) {
+        setAccessibleName(text);
+        auto f=font();f.setPixelSize(14);f.setWeight(QFont::Medium);setFont(f);
+        setFixedSize(qMax(28,fontMetrics().horizontalAdvance(text)+16),26);
+    }
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHints(QPainter::Antialiasing | QPainter::TextAntialiasing);
+        auto edge=palette().text().color(),fill=edge;
+        edge.setAlpha(70);fill.setAlpha(17);
+        p.setBrush(fill);p.setPen(QPen(edge,1));
+        p.drawRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-1.5),6,6);
+        p.setPen(palette().text().color());p.drawText(rect().adjusted(0,0,0,-1),Qt::AlignCenter,caption);
+    }
+};
 inline QWidget *welcome(QWidget *parent,QAction *action) {
     auto *page=new QWidget(parent);page->setObjectName("welcomePage");
     auto *box=new QVBoxLayout(page);box->setContentsMargins(10,10,10,10);box->setSpacing(0);
@@ -141,9 +160,9 @@ inline QWidget *welcome(QWidget *parent,QAction *action) {
     auto *title=label(page,text("No servers"),"pageTitle");title->setAlignment(Qt::AlignCenter);box->addWidget(title);
     box->addSpacing(12);auto *hint=new QHBoxLayout;hint->setSpacing(6);hint->addStretch();
     auto *paste=label(page,text("Paste a link with"),"muted");paste->setWordWrap(false);paste->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Preferred);hint->addWidget(paste);
-    for (const auto &s:{QStringLiteral("Ctrl"),QStringLiteral("+"),QStringLiteral("V")}) {
-        auto *key=new QLabel(s,page);key->setObjectName(s=="+"?"privacy":"key");hint->addWidget(key,0,Qt::AlignVCenter);
-    }
+    hint->addWidget(new KeyCap("Ctrl",page));
+    auto *plus=new QLabel("+",page);plus->setObjectName("privacy");hint->addWidget(plus);
+    hint->addWidget(new KeyCap("V",page));
     hint->addStretch();box->addLayout(hint);box->addSpacing(30);
     auto *add=button(page,text("Add subscription"),"submit");add->setFixedHeight(49);add->setMaximumWidth(260);
     auto *center=new QHBoxLayout;center->setSpacing(0);
@@ -166,6 +185,65 @@ protected:
         widget()->layout()->setContentsMargins(edge,qBound(14,viewport()->height()/23,34),edge,18);
     }
 };
+class HwidConsent final : public QWidget {
+    PageScroll *pane;
+    QWidget *scene;
+public:
+    HwidConsent(QWidget *owner,QWidget *landscape,const std::function<void(bool)> &choose)
+        : QWidget(owner),pane(new PageScroll(this)),scene(landscape) {
+        setObjectName("hwidConsent");
+        scene->setParent(this);
+        scene->setAttribute(Qt::WA_TransparentForMouseEvents);
+        auto *body=new QWidget;
+        auto *box=new QVBoxLayout(body);
+        box->setSpacing(12);box->addStretch();
+        pane->setWidget(body);
+        const auto accent=palette().link().color();
+        auto *lock=new QLabel(body);
+        lock->setPixmap(icon(Symbol::Lock,accent,44).pixmap(QSize(44,44),devicePixelRatioF()));
+        box->addWidget(lock);
+        auto add=[=](const char *source,const char *id) {
+            box->addWidget(label(body,QCoreApplication::translate("MainWindow",source),id));
+        };
+        add("Share your device ID?","pageTitle");
+        add("Some providers use HWID to link a subscription to one device.","muted");
+        box->addSpacing(2);
+        add("If enabled, providers receive:","legend");
+        add("Device ID (HWID), device model, operating system and its version.","hwidFields");
+        box->addSpacing(6);
+        auto *skip=button(body,QCoreApplication::translate("MainWindow","Do not send"),"hwidSkip");
+        auto *allow=button(body,QCoreApplication::translate("MainWindow","Enable HWID"),"hwidAllow");
+        for (auto *b:{skip,allow}) {
+            b->setMinimumHeight(44);box->addWidget(b);
+            connect(b,&QPushButton::clicked,this,[=]{choose(b==allow);});
+        }
+        add("Off by default. Change it in Settings → Subscriptions or for individual subscriptions.","privacy");
+        box->addStretch();
+        polish(this);
+        setStyleSheet(styleSheet()+QStringLiteral(R"(
+            #hwidConsent #subscriptionScroll {border-right:1px solid palette(midlight);}
+            #hwidConsent #legend {color:palette(link);font-weight:600;}
+            #hwidConsent QPushButton {border-radius:9px;font-size:15px;font-weight:600;padding:0;
+                border:1px solid palette(midlight);background:transparent;color:palette(text);}
+            #hwidConsent QPushButton:hover {background:palette(highlight);}
+            #hwidConsent QPushButton#hwidSkip {background:palette(link);color:%1;}
+            #hwidConsent QPushButton:hover,#hwidConsent QPushButton:focus {border:2px solid palette(text);}
+        )").arg(actionInk(palette()).name()));
+        setFocusProxy(skip);
+        qApp->installEventFilter(this);
+    }
+protected:
+    bool eventFilter(QObject *,QEvent *event) override {
+        // Don't let window shortcuts open an editor behind the first page.
+        return event->type()==QEvent::Shortcut && isVisible() && window()->isActiveWindow();
+    }
+    void resizeEvent(QResizeEvent *) override {
+        const int split=qMin(width(),qBound(324,qRound(width()*.39),544));
+        pane->setGeometry(0,0,split,height());
+        scene->setGeometry(split,0,width()-split,height());
+    }
+};
+
 // Keep the same line edits, completers and buttons as the group editor, including
 // their validators and advanced settings. Only their layout and presentation change.
 template<class Fields> void buildEditor(QDialog *page, Fields *ui) {

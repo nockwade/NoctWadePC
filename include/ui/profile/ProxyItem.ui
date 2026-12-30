@@ -132,7 +132,7 @@
   </layout>
  </widget>
  <resources>
-  <include location="../../res/Throne.qrc"/>
+  <include location="../../res/NoctWadePC.qrc"/>
  </resources>
  <connections/>
 </ui>

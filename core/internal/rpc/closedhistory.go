@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"ThroneCore/internal/boxmain"
+	"NoctWadePCCore/internal/boxmain"
 
 	"github.com/gofrs/uuid/v5"
 	"github.com/sagernet/sing-box/common/trafficcontrol"

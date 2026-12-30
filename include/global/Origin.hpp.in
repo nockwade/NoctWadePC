@@ -1,0 +1,26 @@
+#pragma once
+#include <QString>
+
+namespace Origin {
+inline constexpr char checksUrl[] = "@NOCTWADE_CHECKS_URL@";
+inline constexpr char legacyEnv[] = "@legacyEnv@_";
+inline constexpr char project[] = "@origin_project@";
+inline constexpr char repository[] = "@origin_repository@";
+inline constexpr char backupIndex[] = "@origin_backupIndex@";
+inline constexpr char apiV1[] = "@origin_apiV1@";
+inline constexpr char database[] = "@origin_legacyScheme@.db";
+inline constexpr char stats[] = "@origin_legacyScheme@_stats.db";
+inline constexpr char profilePrefix[] = "@origin_legacyScheme@://add/";
+inline constexpr char routeKind[] = "@origin_legacyScheme@-route-profile";
+
+inline bool isScheme(QStringView scheme) {
+    return scheme.compare(QLatin1String("noctwade"), Qt::CaseInsensitive) == 0 ||
+           scheme.compare(QLatin1String("@origin_legacyScheme@"), Qt::CaseInsensitive) == 0;
+}
+
+inline bool isLink(QStringView text, QStringView action = {}) {
+    const auto separator = text.indexOf(QLatin1String("://"));
+    if (separator <= 0 || !isScheme(text.left(separator))) return false;
+    return action.isEmpty() || text.mid(separator + 3).startsWith(action, Qt::CaseInsensitive);
+}
+}

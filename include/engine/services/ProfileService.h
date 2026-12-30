@@ -55,7 +55,7 @@ namespace Engine::ProfileService {
     struct ProfileConfig {
         QString type;
         QString name;
-        // Exactly what throne.db keeps.
+        // Exactly what noctwade.db keeps.
         QJsonObject outbound;
         // Empty for a type without a share link.
         QString link;

@@ -51,7 +51,7 @@ namespace RemoteApi {
         }
         // The lister polls the core only while statistics are on.
         if (!Configs::dataManager->settingsRepo->enable_stats) {
-            respond(Response::Error(409, QStringLiteral("stats_disabled"), QStringLiteral("Statistics are turned off in Throne")));
+            respond(Response::Error(409, QStringLiteral("stats_disabled"), QStringLiteral("Statistics are turned off in NoctWadePC")));
             return;
         }
         const auto snapshot = engine_->connectionSnapshot();
@@ -107,14 +107,14 @@ namespace RemoteApi {
         }
 
         const auto waiter = makeWaiter(respond, RouterConnectionsImpl::kCloseWaitMs, [] {
-            return Response::Error(503, QStringLiteral("core_unavailable"), QStringLiteral("Throne's core did not answer in time"));
+            return Response::Error(503, QStringLiteral("core_unavailable"), QStringLiteral("NoctWadePC's core did not answer in time"));
         });
         const QPointer<Router> self(this);
         engine_->closeConnections(ids, [self, waiter](const Engine::ConnectionCloseResult &result) {
             if (self == nullptr) return;
             if (!result.rpcOK) {
                 self->fail(waiter, Response::Error(503, QStringLiteral("core_unavailable"),
-                                                   QStringLiteral("Throne's core process is not reachable: %1").arg(result.error)));
+                                                   QStringLiteral("NoctWadePC's core process is not reachable: %1").arg(result.error)));
                 return;
             }
             if (result.error.trimmed() == QLatin1String(RouterConnectionsImpl::kCloseNotRunning)) {

@@ -1,0 +1,26 @@
+# systemd user unit: NoctWadePC headless in your own session, sharing the desktop app's data.
+# Install:
+#   install -Dm644 noctwade-user.service ~/.config/systemd/user/noctwade.service
+#   systemctl --user daemon-reload && systemctl --user enable --now noctwade
+#   loginctl enable-linger "$USER"    # start at boot, without a login
+# Quit the desktop app first; while the unit runs, the app reports that NoctWadePC is running in the background.
+# Tun needs a setuid-root core: the desktop app sets it up when it first asks for privileges, and
+# NoctWadePC --check prints the commands.
+[Unit]
+Description=NoctWadePC (headless, user)
+Documentation=https://github.com/nockwade/NoctWadePC
+After=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/opt/NoctWadePC/NoctWadePC --headless --data-dir=%h/.config/NoctWadePC
+Restart=on-failure
+RestartSec=3
+RestartForceExitStatus=75
+RestartPreventExitStatus=3 64 78
+KillMode=mixed
+TimeoutStopSec=45
+WatchdogSec=60
+
+[Install]
+WantedBy=default.target

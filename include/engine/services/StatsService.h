@@ -20,7 +20,7 @@ namespace Configs {
 }
 
 namespace Engine {
-    // The connection list as the Throne API serves it, in Stats::ConnectionLister::ApiSink's order.
+    // The connection list as the NoctWadePC API serves it, in Stats::ConnectionLister::ApiSink's order.
     struct ConnectionSnapshot {
         QList<Stats::ConnectionMetadata> rows;
         // Epoch ms of the poll; 0 = none yet.
@@ -66,7 +66,7 @@ namespace Engine {
         // Any thread; returns at once. As above, but done runs on the main thread in place of the failure log.
         static void closeConnections(const QStringList &ids, const std::function<void(const ConnectionCloseResult &)> &done);
 
-        // Main thread. Renews the Throne API's 10 s watch, which keeps the lister polling at 1 Hz and the snapshot current.
+        // Main thread. Renews the NoctWadePC API's 10 s watch, which keeps the lister polling at 1 Hz and the snapshot current.
         void watchConnections();
 
         // Main thread. Empty before the first poll of a watch, once the watch lapsed, and once the run ended.

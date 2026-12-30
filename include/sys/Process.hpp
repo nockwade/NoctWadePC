@@ -7,7 +7,7 @@
 
 namespace Configs_sys {
     // Headless sets it before the engine starts any child: the core and the guard then run in their own process group (Unix; Windows: a new process group without a console window),
-    // so a terminal's Ctrl+C or hang-up reaches only Throne, which stops them in order.
+    // so a terminal's Ctrl+C or hang-up reaches only NoctWadePC, which stops them in order.
     void SetIsolatedChildren(bool enabled);
 
     // Before start(), with isolation on. Unix: setpgid(0, 0) in the child. Windows: CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW.
@@ -17,7 +17,7 @@ namespace Configs_sys {
     // process itself still needs QProcess::kill(). A no-op otherwise.
     void KillChildGroup(QProcess *process);
 
-    // The ThroneCore process; Engine::CoreSupervisor connects its handlers and owns the restart policy.
+    // The NoctWadePCCore process; Engine::CoreSupervisor connects its handlers and owns the restart policy.
     class CoreProcess : public QProcess
     {
     public:
@@ -40,7 +40,7 @@ namespace Configs_sys {
         void Restart();
 
         // Any thread. The pid the core reported, when it is not this process (Windows: the elevated core behind the stub
-        // ThroneCore). Ignored when the generation has moved on; released by the next Start(). True when newly adopted.
+        // NoctWadePCCore). Ignored when the generation has moved on; released by the next Start(). True when newly adopted.
         bool AdoptElevatedPid(qint64 pid, quint64 forGeneration);
 
         // Any thread. The adopted elevated core while it runs, else processId().

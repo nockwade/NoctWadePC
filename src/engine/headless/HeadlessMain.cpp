@@ -65,12 +65,12 @@ extern char **environ;
 namespace Engine {
     namespace {
         // Private: an exec'd image keeps the restart mode the first one resolved (HeadlessCli::EffectiveRestartMode reads it).
-        constexpr char headlessMainInheritedModeVar[] = "THRONE_RESTART_INHERITED";
+        constexpr char headlessMainInheritedModeVar[] = "NOCTWADE_RESTART_INHERITED";
         // Private: the boot had a terminal and catches SIGHUP. A hang-up during the exec reaches the new image after the tty is gone.
-        constexpr char headlessMainInheritedTtyVar[] = "THRONE_RESTART_TTY";
+        constexpr char headlessMainInheritedTtyVar[] = "NOCTWADE_RESTART_TTY";
         // Private: set on every exec'd image; its boot then feeds the watchdog the reloading unit keeps armed. "reload" when the
         // predecessor's RELOADING is still open (no READY ended it), else "1".
-        constexpr char headlessMainExecedVar[] = "THRONE_RESTART_EXECED";
+        constexpr char headlessMainExecedVar[] = "NOCTWADE_RESTART_EXECED";
 
         void headlessMainPrint(FILE *stream, const QString &text) {
 #ifdef Q_OS_WIN
@@ -109,7 +109,7 @@ namespace Engine {
         QString headlessMainDbAdvice(const Configs::DbError &error, const QString &dbPath) {
             const int primary = headlessMainDbPrimary(error);
             if (primary == SQLITE_READONLY || primary == SQLITE_CANTOPEN) {
-                return QStringLiteral("make %1 and its -wal and -shm files writable by the user Throne runs as").arg(dbPath);
+                return QStringLiteral("make %1 and its -wal and -shm files writable by the user NoctWadePC runs as").arg(dbPath);
             }
             return QStringLiteral("move %1 and its -wal and -shm files aside to start with an empty database, or restore them from a "
                                   "file backup; if the API listener came from the settings, pass --api-listen until the restore")
@@ -117,7 +117,7 @@ namespace Engine {
         }
 
         // A return before exec() never emits aboutToQuit: without this the socket file stays, the next boot reports a crash,
-        // and once init() ran the core and the guard outlive Throne.
+        // and once init() ran the core and the guard outlive NoctWadePC.
         class HeadlessEarlyExit {
         public:
             explicit HeadlessEarlyExit(InstanceServer &server) : m_server(server) {}
@@ -333,7 +333,7 @@ namespace Engine {
         QList<QByteArray> savedArgv;
         for (int i = 0; i < argc; i++) savedArgv << QByteArray(argv[i]);
         const qint64 bootParentPid = ::getppid();
-        // A closed journald or docker log pipe must fail the write, not kill Throne.
+        // A closed journald or docker log pipe must fail the write, not kill NoctWadePC.
         ::signal(SIGPIPE, SIG_IGN);
 #else
         const qint64 bootParentPid = 0;
@@ -377,10 +377,10 @@ namespace Engine {
                 headlessMainPrint(stdout, HeadlessCli::HelpText(parser).trimmed());
                 return ExitCode::Ok;
             case HeadlessCli::ParseOutcome::Version:
-                headlessMainPrint(stdout, QStringLiteral("Throne " NKR_VERSION));
+                headlessMainPrint(stdout, QStringLiteral("NoctWadePC " NKR_VERSION));
                 return ExitCode::Ok;
             case HeadlessCli::ParseOutcome::Usage:
-                headlessMainPrint(stderr, message + QStringLiteral("\nThe options: Throne --headless --help"));
+                headlessMainPrint(stderr, message + QStringLiteral("\nThe options: NoctWadePC --headless --help"));
                 return ExitCode::Usage;
             case HeadlessCli::ParseOutcome::Run:
                 break;
@@ -423,7 +423,7 @@ namespace Engine {
         const auto claim = Bootstrap::ClaimDataDir(lock, dataDir, Bootstrap::InstanceServerName(dataDir.wd), "headless", {},
                                                    relaunchParent, false);
         if (claim.outcome == Bootstrap::ClaimOutcome::HandedOff) {
-            headlessMainPrint(stderr, QString("%1 is in use by an older Throne, which answered on its instance socket").arg(wdText));
+            headlessMainPrint(stderr, QString("%1 is in use by an older NoctWadePC, which answered on its instance socket").arg(wdText));
             return ExitCode::DataDirOwned;
         }
         if (claim.outcome != Bootstrap::ClaimOutcome::Owned) {
@@ -506,7 +506,7 @@ namespace Engine {
         QString restartWhy;
         const auto restartMode = HeadlessCli::EffectiveRestartMode(options.restartMode, env, bootParentPid, &restartWhy);
         QStringList bootFields{
-            QStringLiteral("Throne " NKR_VERSION " headless"),
+            QStringLiteral("NoctWadePC " NKR_VERSION " headless"),
             "PID " + QString::number(QCoreApplication::applicationPid()),
             "started by " + options.trigger,
             "data dir " + wdText + " (" + options.dataDirSource + ")",
@@ -586,7 +586,7 @@ namespace Engine {
 
         const auto bind = HeadlessApi::Bind();
         if (bind.exitCode != ExitCode::Ok) {
-            LOG_ERROR(QString("EXIT %1: the Throne API listener could not start").arg(bind.exitCode));
+            LOG_ERROR(QString("EXIT %1: the NoctWadePC API listener could not start").arg(bind.exitCode));
             return bind.exitCode;
         }
         if (!bind.retry) mark(RuntimeStatus::ApiStep);
@@ -607,8 +607,8 @@ namespace Engine {
             HeadlessApi::StartBindRetry(
                 runtime.get(), [mark] { mark(RuntimeStatus::ApiStep); },
                 [rt = runtime.get()](int code) {
-                    rt->terminate(code, code == ExitCode::Config ? QStringLiteral("the Throne API listener could not start")
-                                                                 : QStringLiteral("the Throne API listen address never became available"));
+                    rt->terminate(code, code == ExitCode::Config ? QStringLiteral("the NoctWadePC API listener could not start")
+                                                                 : QStringLiteral("the NoctWadePC API listen address never became available"));
                 });
         }
         // ApiStep is already marked for that failure; mark() is idempotent.

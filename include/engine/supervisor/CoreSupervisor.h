@@ -19,7 +19,7 @@ namespace Configs_sys {
 namespace Engine {
     enum class CoreState { NotStarted, Starting, Connected, Backoff, GaveUp, ListenFailed, ShuttingDown };
 
-    // Runs ThroneCore and accepts its IPC connection. Lives on the main thread; the CoreProcess and its handlers live on DS_cores.
+    // Runs NoctWadePCCore and accepts its IPC connection. Lives on the main thread; the CoreProcess and its handlers live on DS_cores.
     class CoreSupervisor : public QObject {
         Q_OBJECT
 
@@ -78,7 +78,7 @@ namespace Engine {
         // the start error, or the connect timeout; one line, at most 300 chars; empty when unknown or after a restart request.
         QString lastCoreError() const;
 
-        // Any thread. The elevated core behind the stub once its probe reported it (Windows), else the process Throne started.
+        // Any thread. The elevated core behind the stub once its probe reported it (Windows), else the process NoctWadePC started.
         qint64 corePid() const;
         // Main thread. Every respawn, counted where they all funnel (postProcessRestart).
         int restartCount() const;

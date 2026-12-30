@@ -1,0 +1,7 @@
+{
+  "project": "Throne",
+  "repository": "https://github.com/throneproj/Throne",
+  "legacyScheme": "throne",
+  "apiV1": "throne-api/1",
+  "backupIndex": "throne_backups.json"
+}

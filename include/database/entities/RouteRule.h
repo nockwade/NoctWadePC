@@ -103,7 +103,7 @@ namespace Configs {
 
     // Defined by the build while adblock is on; a rule may name it too.
     // Upstream publishes to the dist branch; main/rules/ stopped updating on 2026-10-29.
-    inline constexpr auto adblockRuleSetTag = "throne-adblocksingbox";
+    inline constexpr auto adblockRuleSetTag = "noctwade-adblocksingbox";
     inline constexpr auto adblockRuleSetUrl = "https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs";
 
     // The sing-box format of a rule-set entry's file: "binary" (.srs), "source" (.json), else empty.

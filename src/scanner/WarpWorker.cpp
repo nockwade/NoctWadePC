@@ -494,7 +494,7 @@ namespace Scanner {
         return picked;
     }
 
-    // Only for a profile without AmneziaWG of its own: an answer to Throne's junk switches the run to it.
+    // Only for a profile without AmneziaWG of its own: an answer to NoctWadePC's junk switches the run to it.
     QString WarpWorker::tryJunk(const QList<Target> &targets, QList<Candidate> &found) {
         const auto *wireguard = base_->Wireguard();
         if (!found.isEmpty() || wireguard == nullptr || wireguard->enable_amnezia || stopRuleMet()) return {};

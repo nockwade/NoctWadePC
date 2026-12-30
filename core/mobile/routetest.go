@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"ThroneCore/internal/routetest"
+	"NoctWadePCCore/internal/routetest"
 
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"

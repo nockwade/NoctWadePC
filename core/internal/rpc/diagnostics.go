@@ -5,8 +5,8 @@ import (
 	"context"
 	"time"
 
-	"ThroneCore/gen"
-	"ThroneCore/internal/diagnostics"
+	"NoctWadePCCore/gen"
+	"NoctWadePCCore/internal/diagnostics"
 )
 
 // Never takes lifecycleMu: a wedged Start holds it exactly when the dump is needed.

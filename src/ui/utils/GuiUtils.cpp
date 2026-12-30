@@ -17,7 +17,7 @@ QString ImportTargetRefusalText(const Engine::ServiceError &error) {
 QString SettingsApplyErrorText(const Engine::ServiceError &error) {
     if (error.code == QLatin1String("port_conflict"))
         return QObject::tr("Two of these settings would use the same port. Choose a different port, then try again.");
-    if (error.code == QLatin1String("exiting")) return QObject::tr("Throne is shutting down, so the settings were not saved.");
+    if (error.code == QLatin1String("exiting")) return QObject::tr("NoctWadePC is shutting down, so the settings were not saved.");
     return error.message;
 }
 

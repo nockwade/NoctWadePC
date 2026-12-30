@@ -103,7 +103,7 @@ namespace Configs {
 
         QString masqueClientTlsOnly()
         {
-            return QCoreApplication::translate("Validation", "Throne connects to MASQUE servers only over TLS, so TLS was turned on.");
+            return QCoreApplication::translate("Validation", "NoctWadePC connects to MASQUE servers only over TLS, so TLS was turned on.");
         }
     }
 
@@ -244,7 +244,7 @@ namespace Configs {
                 if (value.toBool() || !value.toString().isEmpty() || !value.toArray().isEmpty()) dropped << key;
             }
             if (!dropped.isEmpty()) {
-                ParseDiag::Warn(dropped.join(", "), QCoreApplication::translate("Validation", "Throne cannot store these settings, so they were ignored: %1.").arg(dropped.join(", ")));
+                ParseDiag::Warn(dropped.join(", "), QCoreApplication::translate("Validation", "NoctWadePC cannot store these settings, so they were ignored: %1.").arg(dropped.join(", ")));
             }
             // An elevated core would read any file it is pointed at, so only inline material is taken.
             QStringList paths;

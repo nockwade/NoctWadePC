@@ -176,7 +176,7 @@ func collectBridges(bridges map[netip.AddrPort]xrayProbeRoute, xrayConfig string
 			continue
 		}
 		tag := in.Tag
-		if !anyMasked && tag != "throne-bridge" {
+		if !anyMasked && tag != "noctwade-bridge" {
 			continue
 		}
 		route := fallback
@@ -184,7 +184,7 @@ func collectBridges(bridges map[netip.AddrPort]xrayProbeRoute, xrayConfig string
 			if len(rule.InboundTag) != 0 && !slices.Contains(rule.InboundTag, tag) {
 				continue
 			}
-			if tag == "throne-bridge" && rule.BalancerTag != "" {
+			if tag == "noctwade-bridge" && rule.BalancerTag != "" {
 				// The balancer selects at dial time; do not under-budget a slow member.
 				for i := range hops {
 					route = route.either(chain(i))
@@ -193,7 +193,7 @@ func collectBridges(bridges map[netip.AddrPort]xrayProbeRoute, xrayConfig string
 			}
 			if i, found := byTag[rule.OutboundTag]; found {
 				candidate := chain(i)
-				if tag != "throne-bridge" {
+				if tag != "noctwade-bridge" {
 					route = candidate
 					break
 				}
@@ -202,7 +202,7 @@ func collectBridges(bridges map[netip.AddrPort]xrayProbeRoute, xrayConfig string
 			}
 		}
 		bridge := netip.AddrPortFrom(ip.Unmap(), uint16(port))
-		if tag == "throne-bridge" {
+		if tag == "noctwade-bridge" {
 			route.fullConfigBridge = bridge
 		}
 		if route.floor != 0 || route.fullConfigBridge.IsValid() {

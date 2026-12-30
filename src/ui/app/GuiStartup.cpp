@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include "include/ui/app/GuiStartup.h"
 
 #include <QApplication>
@@ -30,7 +31,7 @@
 
 namespace {
 #ifdef Q_OS_MACOS
-    // macOS reuses the running app and delivers throne:// URLs and opened files as a QFileOpenEvent, never via argv.
+    // macOS reuses the running app and delivers noctwade:// URLs and opened files as a QFileOpenEvent, never via argv.
     class MacOpenEventFilter : public QObject {
     public:
         using QObject::QObject;
@@ -40,7 +41,7 @@ namespace {
             if (event->type() == QEvent::FileOpen) {
                 const auto openEvent = static_cast<QFileOpenEvent *>(event);
                 const QString url = openEvent->url().toString();
-                if (url.startsWith("throne://")) {
+                if (Origin::isLink(url)) {
                     Deeplink_Submit(url);
                     return true;
                 }
@@ -58,7 +59,7 @@ namespace {
     QTranslator *guiStartupTranslator = nullptr;
 
     void guiStartupLoadTranslate(const QString &locale) {
-        // Throne ships no qtbase_*.qm, so Qt's own button and context menu texts are translated through these keys.
+        // NoctWadePC ships no qtbase_*.qm, so Qt's own button and context menu texts are translated through these keys.
         QT_TRANSLATE_NOOP("QPlatformTheme", "OK");
         QT_TRANSLATE_NOOP("QPlatformTheme", "Save");
         QT_TRANSLATE_NOOP("QPlatformTheme", "Save All");
@@ -179,7 +180,7 @@ namespace GuiStartup {
     }
 
     void HandleLaunchLine([[maybe_unused]] QLocalSocket *socket, const QString &line) {
-        if (line.startsWith("throne://")) {
+        if (Origin::isLink(line)) {
             Deeplink_Submit(line);
         } else if (line.startsWith("file://")) {
             LaunchFiles_Submit({QUrl(line).toLocalFile()});
@@ -206,7 +207,7 @@ namespace GuiStartup {
         {
             settings->windows_set_admin = false; // so that if permission denied, we will run as user on the next run
             settings->Save();
-            // The grant's one UAC prompt replaces the elevated relaunch; declined, Throne carries on unelevated. With a grant
+            // The grant's one UAC prompt replaces the elevated relaunch; declined, NoctWadePC carries on unelevated. With a grant
             // already in place, the elevated session was chosen over it (it did not take effect), so the relaunch stays.
             if (Sys::CoreElevation::CanGrant() && elevationStatus != Sys::CoreElevation::Status::Granted) {
                 const int code = Sys::CoreElevation::Grant();
@@ -298,12 +299,12 @@ namespace GuiStartup {
     void WarnAboutHeadless() {
         const auto holder = Sys::HostPresence::OtherHeadless();
         if (!holder) return;
-        const QString text = QCoreApplication::translate("GuiStartup", "A background Throne (PID %1) is running on this computer (data directory: %2). "
-                                                                       "Tun mode is unavailable here while it runs; stop it or use thronectl.")
+        const QString text = QCoreApplication::translate("GuiStartup", "A background NoctWadePC (PID %1) is running on this computer (data directory: %2). "
+                                                                       "Tun mode is unavailable here while it runs; stop it or use noctwadectl.")
                                  .arg(QString::number(holder->pid), QDir::toNativeSeparators(holder->dataDir));
         MW_show_log("[Warn] " + text);
         // An autostart must not leave a parentless box behind; setTun's own notice covers an actual Tun attempt.
         if (!Configs::dataManager->settingsRepo->flag_tray)
-            PostNotice({NoticeLevel::Warning, QCoreApplication::translate("GuiStartup", "Throne is running in the background"), text});
+            PostNotice({NoticeLevel::Warning, QCoreApplication::translate("GuiStartup", "NoctWadePC is running in the background"), text});
     }
 } // namespace GuiStartup

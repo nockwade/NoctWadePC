@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include <csignal>
 #include <cstdio>
 #include <memory>
@@ -74,13 +75,21 @@ int main(int argc, char* argv[]) {
     Logging::InstallQtMessageHandler();
 
     // Ahead of the crash handler: its MessageBoxW would hang a displayless run.
+    // Older launchers can keep their public options. Never alias internal IPC or elevation variables.
+    for (const auto *option : {"HEADLESS", "DATA_DIR", "RESTART_MODE", "RESUME", "KILL_SWITCH", "LOG_FORMAT",
+                               "API_LISTEN", "API_KEY_FILE", "API_ADMIN_LAN", "API_ALLOW"}) {
+        const auto key = QByteArray("NOCTWADE_") + option;
+        const auto previous = QByteArray(Origin::legacyEnv) + option;
+        if (!qEnvironmentVariableIsSet(key.constData()) && qEnvironmentVariableIsSet(previous.constData()))
+            qputenv(key.constData(), qgetenv(previous.constData()));
+    }
     auto launch = Engine::Bootstrap::PreScan(argc, argv);
 #ifdef Q_OS_WIN
     if (launch.service) {
         if (!Sys::ServiceManager::StartServiceDispatcher()) {
             Engine::Bootstrap::AttachParentConsole();
             if (_fileno(stderr) >= 0) {
-                std::fputs("--service: Throne was not started by the Windows Service Control Manager; install the service with "
+                std::fputs("--service: NoctWadePC was not started by the Windows Service Control Manager; install the service with "
                            "install-service.bat, or run without --service\n", stderr);
                 std::fflush(stderr);
             }
@@ -142,8 +151,8 @@ int main(int argc, char* argv[]) {
     if (claim.outcome == Engine::Bootstrap::ClaimOutcome::HandedOff) return 0;
     if (claim.outcome == Engine::Bootstrap::ClaimOutcome::HeldByHeadless) {
         const auto pid = claim.ownerPid;
-        const QString text = pid > 0 ? QObject::tr("Throne is running in the background (PID %1). Stop the service or use thronectl.").arg(pid)
-                                     : QObject::tr("Throne is running in the background. Stop the service or use thronectl.");
+        const QString text = pid > 0 ? QObject::tr("NoctWadePC is running in the background (PID %1). Stop the service or use noctwadectl.").arg(pid)
+                                     : QObject::tr("NoctWadePC is running in the background. Stop the service or use noctwadectl.");
         std::fputs(qPrintable(QString("%1 Data directory: %2\n").arg(text, QDir::toNativeSeparators(wd.absolutePath()))), stderr);
         if (!arguments.contains("-tray")) QMessageBox::information(nullptr, "NoctWadePC", text);
         return 0;
@@ -152,7 +161,7 @@ int main(int argc, char* argv[]) {
         const auto pid = claim.ownerPid;
         // An autostart must not leave a box behind.
         if (!arguments.contains("-tray")) {
-            const QString who = pid > 0 ? QObject::tr("Another Throne instance (PID %1)").arg(pid) : QObject::tr("Another Throne instance");
+            const QString who = pid > 0 ? QObject::tr("Another NoctWadePC instance (PID %1)").arg(pid) : QObject::tr("Another NoctWadePC instance");
             QMessageBox::warning(nullptr, "NoctWadePC", QObject::tr("%1 is using this data directory:\n%2").arg(who, QDir::toNativeSeparators(wd.absolutePath())));
         }
         return 0;

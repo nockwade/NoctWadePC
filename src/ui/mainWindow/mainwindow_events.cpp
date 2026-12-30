@@ -4,7 +4,9 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <QLabel>
-#include <QPainterPath>
+#include "include/ui/widget/SessionPanel.hpp"
+#include "include/ui/widget/SubscriptionPages.hpp"
+#include "include/ui/widget/StartStopButton.hpp"
 #include "include/ui/widget/LaunchVeil.hpp"
 #include "include/ui/utils/MotionPrefs.h"
 #include "include/global/Configs.hpp"
@@ -124,115 +126,39 @@ void MainWindow::showEvent(QShowEvent *event) {
         if (veil) {
             if (auto *outline=findChild<QWidget *>("nwWindowOutline",Qt::FindDirectChildrenOnly)) veil->stackUnder(outline);
         }
-        const auto consent=[this] {
-            auto &settings=Configs::dataManager->settingsRepo;
-            if (!isVisible() || isMinimized()) { m_presented=false;return; }
-            if (settings->hwid_choice_made || settings->sub_send_hwid || settings->prepare_exit) return;
-            auto *dialog=new QDialog(this);
-            dialog->setAttribute(Qt::WA_DeleteOnClose);
-            dialog->setObjectName("hwidConsent");
-            dialog->setWindowTitle(tr("Subscription privacy"));
-            dialog->setWindowFlag(Qt::WindowContextHelpButtonHint, false);
-            auto *box = new QVBoxLayout(dialog);
-            box->setSizeConstraint(QLayout::SetFixedSize);
-            box->setContentsMargins(24,22,24,22);
-            box->setSpacing(14);
-            const auto label = [dialog](const QString &text, int size, bool strong=false) {
-                auto *line = new QLabel(text, dialog);
-                line->setTextFormat(Qt::PlainText);
-                line->setWordWrap(true);
-                auto font = line->font();
-                font.setPixelSize(size);
-                font.setWeight(strong ? QFont::DemiBold : QFont::Normal);
-                line->setFont(font);
-                return line;
-            };
-            auto *heading = new QHBoxLayout;
-            heading->setSpacing(12);
-            auto *badge = new QLabel(dialog);
-            QPixmap art(132,132);
-            art.fill(Qt::transparent);
-            {
-                QPainter painter(&art);
-                painter.setRenderHint(QPainter::Antialiasing);
-                painter.scale(3,3);
-                auto accent = dialog->palette().link().color();
-                auto tint = accent;
-                tint.setAlpha(29);
-                painter.setPen(Qt::NoPen);
-                painter.setBrush(tint);
-                painter.drawRoundedRect(QRectF(0,0,44,44),14,14);
-                painter.setPen(QPen(accent,1.8,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-                QPainterPath shield;
-                shield.moveTo(22,10);
-                shield.quadTo(27,13,32,14);
-                shield.lineTo(32,21);
-                shield.quadTo(32,29,22,34);
-                shield.quadTo(12,29,12,21);
-                shield.lineTo(12,14);
-                shield.quadTo(17,13,22,10);
-                painter.drawPath(shield);
-                painter.drawPolyline(QPolygonF{{17.7,21.5},{20.8,24.6},{26.6,18.8}});
+        const auto &settings=Configs::dataManager->settingsRepo;
+        if (!settings->hwid_choice_made && !settings->sub_send_hwid && !settings->prepare_exit) {
+            auto *workspace=centralWidget()->findChild<QWidget*>("nwWorkspace");
+            auto *rail=centralWidget()->findChild<QWidget*>("nwRail");
+            const auto look=Noctwade::preset("Original");
+            auto *moon=new StartStopButton;
+            moon->setFocusPolicy(Qt::NoFocus);
+            moon->setProperty("landscapeOnly",true);
+            moon->setLook(look,palette());
+            auto *scene=new SessionPanel(centralWidget(),moon);
+            scene->setEmbedded(true);
+            scene->setLook(look);
+            setDialogInUse(true);
+            workspace->hide();
+            QList<QToolButton*> tools;
+            for (auto *tool:rail->findChildren<QToolButton*>(Qt::FindDirectChildrenOnly)) {
+                if (tool->objectName().isEmpty() || tool->objectName()=="nwMaximize" || !tool->isEnabled()) continue;
+                tools.append(tool);
+                tool->setEnabled(false);
             }
-            art.setDevicePixelRatio(3);
-            badge->setPixmap(art);
-            heading->addWidget(badge);
-            heading->addWidget(label(tr("Share your device ID?"),20,true),1);
-            box->addLayout(heading);
-            auto *intro = label(tr("Some providers use HWID to link a subscription to one device."),14);
-            intro->setFixedWidth(396);
-            box->addWidget(intro);
-            auto *details = new QFrame(dialog);
-            details->setObjectName("hwidDetails");
-            auto *fields = new QVBoxLayout(details);
-            fields->setContentsMargins(14,12,14,12);
-            fields->setSpacing(5);
-            fields->addWidget(label(tr("If enabled, providers receive:"),13,true));
-            auto *data = label(tr("Device ID (HWID), device model, operating system and its version."),13);
-            data->setFixedWidth(368);
-            fields->addWidget(data);
-            box->addWidget(details);
-            auto *hint = label(tr("Off by default. Change it in Settings → Subscriptions or for individual subscriptions."),13);
-            hint->setFixedWidth(396);
-            hint->setForegroundRole(QPalette::PlaceholderText);
-            box->addWidget(hint);
-            auto *actions = new QHBoxLayout;
-            actions->setSpacing(10);
-            box->addLayout(actions);
-            auto *skip = new QPushButton(tr("Do not send"),dialog);
-            auto *allow = new QPushButton(tr("Enable HWID"),dialog);
-            skip->setObjectName("hwidSkip");
-            allow->setObjectName("hwidAllow");
-            for (auto *button : {skip,allow}) {
-                button->setMinimumHeight(38);
-                button->setCursor(Qt::PointingHandCursor);
-                actions->addWidget(button,1);
-            }
-            dialog->setStyleSheet(R"(
-                QFrame#hwidDetails {background:palette(base); border:none; border-radius:11px;}
-                QDialog#hwidConsent QLabel {background:transparent; border:none; padding:0;}
-                QDialog#hwidConsent QPushButton {border-radius:9px; font-size:14px; padding:0 10px; border:1px solid palette(midlight);}
-                QDialog#hwidConsent QPushButton:hover {background:palette(highlight);}
-                QDialog#hwidConsent QPushButton:focus {border:1px solid palette(link);}
-                QDialog#hwidConsent QPushButton#hwidSkip {background:palette(link); color:palette(window); font-weight:600;}
-                QDialog#hwidConsent QPushButton#hwidSkip:hover {border:2px solid palette(text);}
-                QDialog#hwidConsent QPushButton:pressed {padding-top:2px;}
-            )");
-            skip->setDefault(true);
-            skip->setFocus();
-            allow->setAutoDefault(false);
-            connect(skip,&QPushButton::clicked,dialog,&QDialog::reject);
-            connect(allow,&QPushButton::clicked,dialog,&QDialog::accept);
-            connect(dialog,&QDialog::finished,this,[](int result){
+            auto *page=new Noctwade::Onboarding::HwidConsent(centralWidget(),scene,[this,workspace,tools](bool send){
                 auto &repo=Configs::dataManager->settingsRepo;
-                repo->sub_send_hwid=result==QDialog::Accepted;
+                repo->sub_send_hwid=send;
                 repo->hwid_choice_made=true;
                 repo->Save();
+                auto *screen=centralWidget()->findChild<QWidget*>("hwidConsent");
+                screen->hide();screen->deleteLater();
+                workspace->show();setDialogInUse(false);
+                for (auto *tool:tools) tool->setEnabled(true);
             });
-            dialog->open();
-        };
-        if (veil) connect(veil,&QObject::destroyed,this,consent,Qt::QueuedConnection);
-        else QTimer::singleShot(0,this,consent);
+            ui->horizontalLayout_2->addWidget(page,1);
+            page->show();page->setFocus();
+        }
     }
     syncConnectionViewState();
     scheduleProxyListRefresh();

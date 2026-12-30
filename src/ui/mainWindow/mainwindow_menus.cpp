@@ -1,8 +1,10 @@
+#include "include/ui/setting/RoutePresets.hpp"
 #include "include/ui/mainwindow.h"
 
 #include <QActionGroup>
 #include <QCoreApplication>
 #include <QItemSelectionModel>
+#include <QFile>
 #include <QMenu>
 #include <QStyleOptionMenuItem>
 
@@ -30,7 +32,7 @@ namespace {
         return ImportTargetRefusalText(error);
     }
 
-    // Empty when no message is due: Throne is exiting.
+    // Empty when no message is due: NoctWadePC is exiting.
     QString warpRefusalText(const Engine::ServiceError &refusal) {
         if (refusal.code == QLatin1String("exiting")) return {};
         return refusal.code == QLatin1String("editing")
@@ -195,30 +197,18 @@ void MainWindow::setupRoutingMenu() {
         connect(item, &QAction::triggered, this, [chooseExit, item, exit] { chooseExit(item, exit); });
     }
 
-    auto *downloadMenu = new QMenu(tr("Download routing profile"), menu);
-    const QList<QPair<QString, QString>> routeCountries{{"China", tr("China")}, {"Iran", tr("Iran")}, {"Russia", tr("Russia")}};
-    for (const auto &entry : routeCountries) {
-        const QString country = entry.first;
-        const QString label = entry.second;
-        auto *action = downloadMenu->addAction(label);
-        connect(action, &QAction::triggered, this, [this, action, country, label] {
-            action->setEnabled(false);
-            action->setText(tr("%1 (downloading)").arg(label));
-            runOnNewThread([this, guard = QPointer<QAction>(action), country, label] {
-                const auto resp = NetworkRequestHelper::HttpGet(Configs::get_jsdelivr_link("https://raw.githubusercontent.com/throneproj/routeprofiles/profile/Profile_" + country));
-                runOnUiThread([this, guard, label, resp] {
-                    if (!guard) return;
-                    guard->setText(label);
-                    guard->setEnabled(true);
-                    if (!resp.error.isEmpty()) {
-                        MessageBoxWarning(tr("Download routing profile"), QObject::tr("Requesting profile error: %1").arg(resp.error + "\n" + resp.data));
-                        return;
-                    }
-                    handle_add_remote_routes(resp.data);
-                });
-            });
+    auto *presetMenu = new QMenu(tr("Routing presets"), menu);
+    const auto addPreset = [this, presetMenu](const QString &label, const QString &name) {
+        presetMenu->addAction(label, this, [this, name] {
+            QFile file(QStringLiteral(":/noctwade/") + name + QStringLiteral(".json"));
+            if (!file.open(QIODevice::ReadOnly)) {
+                MessageBoxWarning(tr("Import routing profile"), file.errorString());
+                return;
+            }
+            handle_import_route(QString::fromUtf8(file.readAll()));
         });
-    }
+    };
+    for (const auto &preset : Noctwade::routePresets) addPreset(preset.title,preset.resource);
 
     connect(ui->menu_edit_route, &QAction::triggered, this, [this] { openRouteProfileEditor(Configs::ActiveRouteId()); });
     connect(ui->actionRule_Tester, &QAction::triggered, this, [this] {
@@ -241,7 +231,7 @@ void MainWindow::setupRoutingMenu() {
 
     menu->addAction(ui->menu_routing_settings);
     menu->addAction(ui->menu_edit_route);
-    menu->addMenu(downloadMenu);
+    menu->addMenu(presetMenu);
     menu->addMenu(exitMenu);
     menu->addAction(ui->actionAdblock);
     menu->addSeparator();

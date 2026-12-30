@@ -260,7 +260,7 @@ namespace Configs {
             });
             if (!profileOk || servers.isEmpty()) return false;
             if (bean.password.isEmpty() && hashed) {
-                ParseDiag::Error("password", QCoreApplication::translate("Validation", "The configuration holds only a hashed password; Throne needs the password itself."));
+                ParseDiag::Error("password", QCoreApplication::translate("Validation", "The configuration holds only a hashed password; NoctWadePC needs the password itself."));
                 return false;
             }
             if (servers.size() > 1) {

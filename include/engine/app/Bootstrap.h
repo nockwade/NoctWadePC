@@ -27,7 +27,7 @@ namespace Engine::Bootstrap {
 
     // Runs before any Qt object exists, so it only looks at raw argv and the environment. -dump-configs wins; --health,
     // --print-connection or --check (one or two dashes) is HeadlessClient even without --headless; --headless/-headless or a truthy
-    // THRONE_HEADLESS (not ""/0/false/no/off) is Headless.
+    // NOCTWADE_HEADLESS (not ""/0/false/no/off) is Headless.
     Launch PreScan(int argc, char **argv);
 
     // software_name and software_core_name; before anything titles a dialog or notice.
@@ -89,7 +89,7 @@ namespace Engine::Bootstrap {
 
     // Owned also covers a lock that could not be taken at all: that run continues unlocked, as before.
     // handOff false (headless): Busy is HeldByOther right after the relaunch wait and no payload is handed off; the legacy probe
-    // answering (HandedOff) then means an older lock-less Throne owns the dir. handOff true (GUI): a busy lock whose owner mode is
+    // answering (HandedOff) then means an older lock-less NoctWadePC owns the dir. handOff true (GUI): a busy lock whose owner mode is
     // "headless" is HeldByHeadless at once; at the hand-off deadline a HELLO answered by a headless owner is HeldByHeadless too.
     Claim ClaimDataDir(DataDirLock &lock, const DataDir &dataDir, const QString &serverName, const QString &lockMode,
                        const QStringList &payload, const RelaunchParent &relaunchParent, bool handOff = true);

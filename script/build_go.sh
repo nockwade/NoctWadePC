@@ -3,20 +3,13 @@ set -e
 
 TAGS="with_clash_api,with_quic,with_wireguard,with_utls,with_dhcp,with_tailscale,with_openvpn,with_openconnect,with_ikev2,badlinkname,tfogo_checklinkname0"
 
-rm -rf "$DEST"
+: "${DEST:?specify output directory}"
 mkdir -p "$DEST"
 
 [[ "$GOOS" =~ legacy$ ]] && IS_LEGACY=true && GOCMD="$PWD/golang.org/go/bin/go" && GOOS="${GOOS%legacy}" || { IS_LEGACY=false; GOCMD="go"; }
 # never let a newer go line swap the patched toolchain for an unpatched official one
 if $IS_LEGACY; then
   export GOTOOLCHAIN=local
-fi
-
-# NO_UPDATER: source builds (the Makefile) update by rebuilding.
-if [[ ( "$GOOS" == "windows" || "$GOOS" == "linux" ) && -z "$NO_UPDATER" ]]; then
-    FILE=$([[ "$GOOS" == "windows" ]] && echo "updater-windows-x${GOARCH: -2}.exe" || echo "updater-linux-$GOARCH")
-    curl -fLso "$DEST/updater$([[ "$GOOS" == "windows" ]] && echo ".exe")" "https://github.com/throneproj/updater/releases/latest/download/$FILE"
-    [[ "$GOOS" == "linux" ]] && chmod +x "$DEST/updater"
 fi
 
 case "$GOOS" in

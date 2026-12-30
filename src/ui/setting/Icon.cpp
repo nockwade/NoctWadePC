@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include "include/ui/setting/Icon.hpp"
 
 #include "include/global/Configs.hpp"
@@ -18,7 +19,7 @@ namespace {
         switch (status) {
             case Icon::TrayIconStatus::None: return QStringLiteral("Off");
             case Icon::TrayIconStatus::Connecting: return QStringLiteral("Connecting");
-            case Icon::TrayIconStatus::Running: return QStringLiteral("Throne");
+            case Icon::TrayIconStatus::Running: return QStringLiteral("NoctWadePC");
             case Icon::TrayIconStatus::SystemProxy: return QStringLiteral("Proxy");
             case Icon::TrayIconStatus::Vpn: return QStringLiteral("Tun");
         }
@@ -34,15 +35,15 @@ namespace {
                 if (const auto custom = QPixmap(QStringLiteral("icons/") + candidate + QStringLiteral(".png")); !custom.isNull()) return QIcon(custom);
             }
         }
-        // Custom packs call the running icon Throne.png. The bundled Throne.png
+        // Custom packs call the running icon NoctWadePC.png. The bundled NoctWadePC.png
         // is the unbadged app icon used by the window, header and About dialog.
-        if (name == QStringLiteral("Throne")) return QIcon(QStringLiteral(":/Throne/Running.png"));
-        return QIcon(QStringLiteral(":/Throne/") + name + QStringLiteral(".png"));
+        if (name == QStringLiteral("NoctWadePC")) return QIcon(QStringLiteral(":/NoctWadePC/Running.png"));
+        return QIcon(QStringLiteral(":/NoctWadePC/") + name + QStringLiteral(".png"));
     }
 
 #ifdef Q_OS_MACOS
     QIcon loadMonochromeIcon(const QString &name) {
-        const QString base = QStringLiteral(":/Throne/monochrome/") + name;
+        const QString base = QStringLiteral(":/NoctWadePC/monochrome/") + name;
         QIcon icon;
         icon.addFile(base + QStringLiteral(".png"));
         icon.addFile(base + QStringLiteral("@2x.png"));
@@ -83,7 +84,8 @@ QIcon Icon::GetTrayIcon(TrayIconStatus status) {
 #endif
 
     // A custom set without Connecting.png keeps its own Off icon rather than mixing in the bundled one.
-    const QString customFallback = status == TrayIconStatus::Connecting ? statusName(TrayIconStatus::None) : QString();
+    const QString customFallback = status == TrayIconStatus::Connecting ? statusName(TrayIconStatus::None)
+        : status == TrayIconStatus::Running ? QString::fromLatin1(Origin::project) : QString();
     const QIcon icon = loadNamedIcon(statusName(status), useCustom, customFallback);
     g_trayIcons.insert(status, icon);
     return icon;
@@ -93,11 +95,11 @@ QIcon Icon::GetTaskbarIcon(TrayIconStatus status) {
     const auto &settings = Configs::dataManager->settingsRepo;
 #ifdef Q_OS_WIN
     // Only the notification area shows the connection badge on Windows.
-    if (!settings->use_custom_icons) return QIcon(QStringLiteral(":/Throne/Throne.png"));
+    if (!settings->use_custom_icons) return QIcon(QStringLiteral(":/NoctWadePC/NoctWadePC.png"));
 #endif
     // The bundled icon only: a custom PNG has no room for the padding macOS adds in the dock.
     if (settings->use_custom_icons && !settings->follow_status_in_taskbar) {
-        return QIcon(QStringLiteral(":/Throne/Throne.png"));
+        return QIcon(QStringLiteral(":/NoctWadePC/NoctWadePC.png"));
     }
 #ifdef Q_OS_MACOS
     // Keep the Dock icon full-color: a monochrome template mask is meant for the menu bar only.

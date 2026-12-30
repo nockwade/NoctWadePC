@@ -49,12 +49,13 @@ namespace {
 QString canonicalTheme(const QString &id) {
     // "Terminal" was the pre-CRT default. The real terminal has its own persistent ID.
     const auto key = id.toLower();
+    if (key == "midnight") return "Violet";
     if (key == "terminal" || key == "luna" || key == "noctwade" || key == "nockwade") return "Original";
     return id;
 }
 
 QStringList presets() {
-    return {"Original", "Graphite", "Eclipse", "Signal", "Midnight", "CRT Terminal", "Paper", "Ember", "Arctic", "Violet"};
+    return {"Original", "Graphite", "Eclipse", "Signal", "CRT Terminal", "Paper", "Ember", "Arctic", "Violet"};
 }
 
 bool isPreset(const QString &id) { return presets().contains(canonicalTheme(id), Qt::CaseInsensitive); }
@@ -85,12 +86,6 @@ Look preset(const QString &id) {
         s.accent = QColor("#90e9d8"); s.muted = QColor("#acb8b5");
         s.scene = Solid; s.shape = Capsule; s.buttonSize = 210;
         s.glow = false; s.effect = Waves; s.intensity = 70; s.waveSpeed = 68;
-    } else if (key == "midnight") {
-        s.window = QColor("#1b1921"); s.surface = QColor("#100e19");
-        s.accent = QColor("#d2beff"); s.muted = QColor("#b4accb");
-        s.scene = Orbit; s.symbol = Shield; s.shape = Capsule; s.buttonSize = 204;
-        s.vignette = true; s.sceneOpacity = 84; s.buttonPosition = {50,73};
-        s.effect = Meteors; s.intensity = 30; s.glow = false;
     } else if (key == "crt terminal") {
         s.title = "noctwade.exe";
         s.window = QColor("#071009"); s.surface = QColor("#030805");

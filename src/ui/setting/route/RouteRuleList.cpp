@@ -26,7 +26,7 @@ namespace {
     constexpr int ruleListVPad = 4;
     constexpr int ruleListDotSize = 7;
     constexpr int ruleListPillGap = 10;
-    constexpr char ruleListMime[] = "application/x-throne-route-row";
+    constexpr char ruleListMime[] = "application/x-noctwade-route-row";
 
     QFont ruleListSmallFont(const QFont& base) {
         QFont font = base;

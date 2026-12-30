@@ -277,7 +277,7 @@ bool MainWindow::requestCorePrivileges(bool confirmed) {
     if (Sys::CoreElevation::GrantIneffective()) {
         if (policyOfferElevatedRestart(GetMessageBoxParent(),
                                        tr("The core did not get administrator rights, although they were granted. The log shows why.\n\n"
-                                          "Restart Throne as administrator to use Tun mode and the kill switch."))) {
+                                          "Restart NoctWadePC as administrator to use Tun mode and the kill switch."))) {
             this->exit_reason = ExitReason::RestartWithTun;
             on_menu_exit_triggered();
         }
@@ -287,7 +287,7 @@ bool MainWindow::requestCorePrivileges(bool confirmed) {
         if (!confirmed) {
             QMessageBox box(QMessageBox::Warning, software_name,
                             tr("Tun mode and the kill switch need the core to run with administrator rights.\n\n"
-                               "Grant them once with a Windows confirmation; Throne itself keeps running as a standard user."),
+                               "Grant them once with a Windows confirmation; NoctWadePC itself keeps running as a standard user."),
                             QMessageBox::NoButton, GetMessageBoxParent());
             auto *grant = box.addButton(tr("Grant privileges"), QMessageBox::AcceptRole);
             auto *cancel = box.addButton(QMessageBox::Cancel);
@@ -306,7 +306,7 @@ bool MainWindow::requestCorePrivileges(bool confirmed) {
                 LOG_INFO("core elevation grant: " + result);
             } else {
                 LOG_WARN("core elevation grant: " + result);
-                if (policyOfferElevatedRestart(GetMessageBoxParent(), result + "\n\n" + tr("Throne can restart as administrator instead."))) {
+                if (policyOfferElevatedRestart(GetMessageBoxParent(), result + "\n\n" + tr("NoctWadePC can restart as administrator instead."))) {
                     this->exit_reason = ExitReason::RestartWithTun;
                     on_menu_exit_triggered();
                 }
@@ -314,7 +314,7 @@ bool MainWindow::requestCorePrivileges(bool confirmed) {
         });
         return false;
     }
-    auto n = QMessageBox::warning(GetMessageBoxParent(), software_name, tr("Please run Throne as admin"), QMessageBox::Yes | QMessageBox::No);
+    auto n = QMessageBox::warning(GetMessageBoxParent(), software_name, tr("Please run NoctWadePC as admin"), QMessageBox::Yes | QMessageBox::No);
     if (n == QMessageBox::Yes) {
         this->exit_reason = ExitReason::RestartWithTun;
         on_menu_exit_triggered();

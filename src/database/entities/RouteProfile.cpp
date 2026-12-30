@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include <QCoreApplication>
 #include <QHash>
 #include <QJsonObject>
@@ -691,7 +692,7 @@ namespace Configs {
 
     QJsonObject RouteProfile::ToShareObject(QString* warnings) {
         QJsonObject root;
-        root["kind"] = "throne-route-profile";
+        root["kind"] = "noctwade-route-profile";
         root["v"] = 1;
         root["name"] = name;
         if (const auto active = ActiveDns()) root["dns"] = active->ToJson();
@@ -740,7 +741,7 @@ namespace Configs {
     QString RouteProfile::ToShareLink(QString* warnings) {
         const auto json = QJsonDocument(ToShareObject(warnings)).toJson(QJsonDocument::Compact);
         const auto b64 = json.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
-        return QStringLiteral("throne://route/") + QString::fromLatin1(b64);
+        return QStringLiteral("noctwade://route/") + QString::fromLatin1(b64);
     }
 
     std::shared_ptr<RouteProfile> RouteProfile::FromShareInput(const QString& input, QString* fatalError, QString* warnings, bool* wasOldArray,
@@ -753,7 +754,7 @@ namespace Configs {
             return nullptr;
         }
 
-        if (text.startsWith("throne://route/", Qt::CaseInsensitive)) {
+        if (Origin::isLink(text, u"route/")) {
             const QUrl u(text);
             if (!u.isValid()) {
                 fatalError->append("Deep link is invalid");
@@ -773,13 +774,14 @@ namespace Configs {
                 doc = QJsonDocument::fromJson(QByteArray::fromBase64(text.toUtf8()));
         }
         if (doc.isNull()) {
-            fatalError->append("Input is not valid JSON, base64, or a Throne route link");
+            fatalError->append("Input is not valid JSON, base64, or a NoctWadePC route link");
             return nullptr;
         }
 
         if (doc.isObject()) {
             const QJsonObject root = doc.object();
-            if (root.value("kind").toString() != QStringLiteral("throne-route-profile")) {
+            const auto kind = root.value("kind").toString();
+            if (kind != QStringLiteral("noctwade-route-profile") && kind != QLatin1String(Origin::routeKind)) {
                 fatalError->append("Unrecognized route object");
                 return nullptr;
             }
@@ -858,7 +860,7 @@ namespace Configs {
     QList<std::shared_ptr<RouteProfile>> RouteProfile::FromRemoteRoutesLink(const QString& input, bool* wasRemoteRouteLink, QString* error) {
         if (wasRemoteRouteLink) *wasRemoteRouteLink = false;
         const QString text = input.trimmed();
-        if (!text.startsWith("throne://remoteroute/", Qt::CaseInsensitive)) return {};
+        if (!Origin::isLink(text, u"remoteroute/")) return {};
         if (wasRemoteRouteLink) *wasRemoteRouteLink = true;
 
         const QUrl u(text);

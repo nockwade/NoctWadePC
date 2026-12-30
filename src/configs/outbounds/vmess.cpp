@@ -20,7 +20,7 @@ namespace Configs {
             return QStringLiteral("auto");
         }
 
-        // Throne's own links write none for the empty encoding.
+        // NoctWadePC's own links write none for the empty encoding.
         QString vmessImportPacketEncoding(const QString &raw)
         {
             const QString value = raw.trimmed();
@@ -30,7 +30,7 @@ namespace Configs {
             return {};
         }
 
-        // The TLS::ExportToLink items the V2RayN fields already carry; the rest travels in throneExtra.
+        // The TLS::ExportToLink items the V2RayN fields already carry; the rest travels in noctwadeExtra.
         const QStringList v2rayNTlsKeys = {"security", "sni", "allowInsecure", "alpn", "cs", "fp"};
 
         // Panels write these V2RayN keys with their share-link spelling and meaning.
@@ -39,12 +39,12 @@ namespace Configs {
         // sing-box's http transport sends h2 over TLS, which a raw-header server does not answer.
         void reportRawHttpOverTls()
         {
-            ParseDiag::Error("", QCoreApplication::translate("Validation", "sing-box cannot send the raw TCP HTTP header over TLS, and Throne runs %1 only on sing-box.").arg("VMess"));
+            ParseDiag::Error("", QCoreApplication::translate("Validation", "sing-box cannot send the raw TCP HTTP header over TLS, and NoctWadePC runs %1 only on sing-box.").arg("VMess"));
         }
 
         void reportRealityPqv()
         {
-            ParseDiag::Error("pqv", QCoreApplication::translate("Validation", "sing-box cannot verify the REALITY ML-DSA-65 key, and ignoring it would weaken the server check. Throne runs %1 only on sing-box.").arg("VMess"));
+            ParseDiag::Error("pqv", QCoreApplication::translate("Validation", "sing-box cannot verify the REALITY ML-DSA-65 key, and ignoring it would weaken the server check. NoctWadePC runs %1 only on sing-box.").arg("VMess"));
         }
 
         // Generators write some V2RayN values as numbers, lists or (fm) objects.
@@ -117,8 +117,8 @@ namespace Configs {
                 }
                 ReportXrayOnlyLinkKeys(xrayOnlyQuery, XrayOnlyLinkLayer::Tcp);
 
-                // throneExtra holds what the V2RayN schema cannot; the dummy authority only satisfies QUrl.
-                const auto extra = objN["throneExtra"].toString();
+                // noctwadeExtra holds what the V2RayN schema cannot; the dummy authority only satisfies QUrl.
+                const auto extra = objN["noctwadeExtra"].toString();
                 const QUrlQuery extraQuery(extra);
                 if (!extra.isEmpty()) {
                     const QString extraLink = "vmess://x@127.0.0.1:1?" + extra;
@@ -261,7 +261,7 @@ namespace Configs {
         };
         if (!tls->cipher_suites.isEmpty()) object["cs"] = tls->cipher_suites.join(':');
         if (tls->insecure) object["allowInsecure"] = QStringLiteral("1");
-        if (!extra.isEmpty()) object["throneExtra"] = extra.toString(QUrl::FullyEncoded);
+        if (!extra.isEmpty()) object["noctwadeExtra"] = extra.toString(QUrl::FullyEncoded);
         const auto payload = QJsonDocument(object).toJson(QJsonDocument::Compact).toBase64();
         return QStringLiteral("vmess://") + QString::fromLatin1(payload);
     }

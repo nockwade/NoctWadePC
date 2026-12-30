@@ -8,7 +8,7 @@
 #include "include/ui/setting/route/RouteThenPicker.h"
 #include "include/ui/utils/NoWheelComboBox.h"
 
-#include <srslist.h>
+#include "include/configs/RuleCatalog.h"
 
 #include <QAbstractItemView>
 #include <QCheckBox>

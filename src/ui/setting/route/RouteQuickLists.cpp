@@ -3,7 +3,7 @@
 #include "include/ui/setting/ProcessPicker.h"
 #include "include/ui/setting/ThemeManager.hpp"
 
-#include <srslist.h>
+#include "include/configs/RuleCatalog.h"
 
 #include <QAbstractListModel>
 #include <QApplication>

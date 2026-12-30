@@ -103,7 +103,7 @@ namespace Configs {
     }
 
     namespace Checks {
-        // sing-box-throne protocol/trusttunnel/client_random.go parseClientRandom.
+        // sing-box-noctwade protocol/trusttunnel/client_random.go parseClientRandom.
         QString TrustTunnelClientRandom(const QString& text)
         {
             const auto value = text.trimmed();
@@ -267,7 +267,7 @@ namespace Configs {
         // BoringSSL without mimicry: Go's own TLS stack is the plain-library equivalent.
         else if (name == "boringssl") fingerprint = tlsUnsafeFingerprint;
         else if (name == "openssl") {
-            ParseDiag::Warn("tls_profile", QCoreApplication::translate("Validation", "Throne has no OpenSSL fingerprint, so the default one is used."), profile);
+            ParseDiag::Warn("tls_profile", QCoreApplication::translate("Validation", "NoctWadePC has no OpenSSL fingerprint, so the default one is used."), profile);
             return true;
         } else {
             ParseDiag::Error("tls_profile", QCoreApplication::translate("Validation", "Unknown TLS profile."), profile);
@@ -333,7 +333,7 @@ namespace Configs {
         if (quic) {
             congestion_control = trustTunnelClashCongestion(QString::fromStdString(object.congestion_controller));
             if (object.cwnd > 0 || !object.bbr_profile.empty()) {
-                ParseDiag::Warn("cwnd", QCoreApplication::translate("Validation", "Throne's TrustTunnel has no cwnd or bbr-profile option, so the core's defaults are used."));
+                ParseDiag::Warn("cwnd", QCoreApplication::translate("Validation", "NoctWadePC's TrustTunnel has no cwnd or bbr-profile option, so the core's defaults are used."));
             }
         }
 

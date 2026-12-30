@@ -69,7 +69,7 @@ Thumbs.db
 *.exe
 
 # Custom
-/Throne
+/NoctWadePC
 /build
 CMakeLists.txt.user*
 /cmake-build-*

@@ -116,7 +116,7 @@ namespace Configs
         BuildResult BuildXray() override
         {
             if (type == CustomXrayOutbound) {
-                // Domain resolution is wired on at instance creation (ThroneWiring), not as sockopt.domainStrategy.
+                // Domain resolution is wired on at instance creation (NoctWadePCWiring), not as sockopt.domainStrategy.
                 auto outbound = QString2QJsonObject(config);
                 UpgradeXrayOutbound(outbound);
                 return {outbound, ""};

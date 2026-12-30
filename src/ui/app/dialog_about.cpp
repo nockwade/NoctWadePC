@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include "include/ui/app/dialog_about.h"
 
 #include <QDesktopServices>
@@ -13,13 +14,14 @@
 #include <QVBoxLayout>
 
 #include "NkrVersion.h"
-#include "include/global/Configs.hpp"
+#include "include/global/CorePath.hpp"
 
 DialogAbout::DialogAbout(QWidget *parent) : QDialog(parent) {
+    setObjectName("noctAbout");
     setWindowTitle(tr("About NoctWadePC"));
 
     auto *icon = new QLabel(this);
-    icon->setPixmap(QIcon(QStringLiteral(":/Throne/Throne.png")).pixmap(64));
+    icon->setPixmap(QIcon(QStringLiteral(":/NoctWadePC/NoctWadePC.png")).pixmap(64));
     icon->setAlignment(Qt::AlignTop);
 
     auto *title = new QLabel(QStringLiteral("NoctWadePC"), this);
@@ -49,49 +51,60 @@ DialogAbout::DialogAbout(QWidget *parent) : QDialog(parent) {
     versions->addRow(QStringLiteral("Qt:"), valueLabel(QString::fromLatin1(qVersion())));
     versions->addRow(QStringLiteral("Go:"), goVersion);
 
-    auto *description = new QLabel(tr("Independent AI-assisted Windows fork of Throne 1.4.7. Based on the work of the Throne and Nekoray contributors. GPLv3."), this);
-    description->setWordWrap(true);
-    description->setMinimumWidth(fontMetrics().averageCharWidth() * 50);
+    auto *description = valueLabel(tr("Independent fork of %1 1.4.7 · GNU GPLv3").arg(QLatin1String(Origin::project)));
+    auto *thanks = valueLabel(tr("Thank you to the %1 team for the project and to the Nekoray contributors for their work.")
+                                  .arg(QLatin1String(Origin::project)));
+    thanks->setWordWrap(true);
+    thanks->setMinimumWidth(fontMetrics().averageCharWidth() * 48);
 
     auto *text = new QVBoxLayout;
     text->addWidget(title);
     text->addWidget(description);
     text->addSpacing(fontMetrics().height() / 2);
     text->addLayout(versions);
+    text->addSpacing(fontMetrics().height() / 2);
+    text->addWidget(thanks);
 
     auto *top = new QHBoxLayout;
     top->setSpacing(fontMetrics().height());
     top->addWidget(icon);
     top->addLayout(text, 1);
 
-    auto *github = new QPushButton(QStringLiteral("Throne · GitHub"), this);
-    github->setAutoDefault(false);
-    connect(github, &QPushButton::clicked, this, [] {
-        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/throneproj/Throne")));
-    });
-    auto *telegram = new QPushButton(QStringLiteral("NoctWadePC · GitHub"), this);
-    telegram->setAutoDefault(false);
-    connect(telegram, &QPushButton::clicked, this, [] {
-        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/nockwade/NoctWadePC")));
-    });
-    auto *support = new QPushButton(tr("Support Throne"), this);
-    support->setAutoDefault(false);
-    connect(support, &QPushButton::clicked, this, [] {
-        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/throneproj/Throne/blob/dev/.github/donate/Donate.md")));
-    });
-
-    auto *buttons = new QHBoxLayout;
-    buttons->addStretch();
-    buttons->addWidget(github);
-    buttons->addWidget(telegram);
-    buttons->addWidget(support);
-    buttons->addStretch();
-
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(24,22,24,20);
+    layout->setSpacing(12);
     layout->addLayout(top);
-    layout->addSpacing(fontMetrics().height() / 2);
-    layout->addLayout(buttons);
-    layout->setSizeConstraint(QLayout::SetFixedSize);
+    const auto link = [this](const QString &label, const QUrl &url) {
+        auto *button = new QPushButton(label, this);
+        button->setAutoDefault(false);
+        button->setMinimumHeight(34);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setToolTip(url.toString());
+        connect(button, &QPushButton::clicked, this, [url] { QDesktopServices::openUrl(url); });
+        return button;
+    };
+    const auto original = QString::fromLatin1(Origin::repository);
+    auto *project = new QHBoxLayout;
+    auto *support = new QPushButton(QStringLiteral("Поддержать NoctWadePC"), this);
+    support->setObjectName("supportNoctWade");
+    support->setToolTip(QStringLiteral("Ссылка для поддержки пока не добавлена"));
+    support->setMinimumHeight(38);
+    support->setEnabled(false);
+    support->setStyleSheet("background:palette(highlight);color:palette(text);border:0;border-radius:8px;padding:0 12px;font-weight:600;");
+    project->addWidget(support,1);
+    auto *channel = link(QStringLiteral("Telegram"), QUrl(QStringLiteral("https://t.me/NOCTWADE")));
+    channel->setObjectName("noctChannel");
+    project->addWidget(channel);
+    project->addWidget(link(QStringLiteral("GitHub"), QUrl(QStringLiteral("https://github.com/nockwade/NoctWadePC"))));
+    layout->addLayout(project);
+    auto *upstream = new QHBoxLayout;
+    upstream->addWidget(new QLabel(QStringLiteral("Исходный проект"), this),1);
+    upstream->addWidget(link(QString::fromLatin1(Origin::project) + QStringLiteral(" · GitHub"), QUrl(original)));
+    auto *authors = link(QStringLiteral("Поддержать Throne"), QUrl(original + QStringLiteral("/blob/dev/.github/donate/Donate.md")));
+    authors->setObjectName("supportThrone");
+    upstream->addWidget(authors);
+    layout->addLayout(upstream);
+    layout->setSizeConstraint(QLayout::SetMinimumSize);
 
     // A core predating --version still prints its sing-box and Xray lines before failing for want of a GUI socket.
     auto *core = new QProcess(this);

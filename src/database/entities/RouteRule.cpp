@@ -12,7 +12,7 @@
 #include "include/database/GroupsRepo.h"
 #include "include/global/Configs.hpp"
 
-#include <srslist.h>
+#include "include/configs/RuleCatalog.h"
 
 #include <algorithm>
 #include <optional>

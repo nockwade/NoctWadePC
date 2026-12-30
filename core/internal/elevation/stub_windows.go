@@ -12,8 +12,8 @@ import (
 	"time"
 	"unsafe"
 
-	"ThroneCore/internal/ipc"
-	"ThroneCore/internal/parentcheck"
+	"NoctWadePCCore/internal/ipc"
+	"NoctWadePCCore/internal/parentcheck"
 
 	"golang.org/x/sys/windows"
 )
@@ -69,7 +69,7 @@ func startStub(mode Mode, taskPath string) (_ *stub, err error) {
 	}()
 
 	if s.gui, err = windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(parentcheck.ParentPID)); err != nil {
-		return nil, fmt.Errorf("open Throne's process: %w", err)
+		return nil, fmt.Errorf("open NoctWadePC's process: %w", err)
 	}
 	if s.job, err = newKillOnCloseJob(); err != nil {
 		return nil, fmt.Errorf("create a job object: %w", err)
@@ -219,11 +219,11 @@ func parseOK(line string) (windows.Handle, error) {
 	return child, nil
 }
 
-// handOverPipe dials Throne only now that the child is up: Throne probes the core's privilege as soon as the pipe connects.
+// handOverPipe dials NoctWadePC only now that the child is up: NoctWadePC probes the core's privilege as soon as the pipe connects.
 func (s *stub) handOverPipe() {
-	socketName := os.Getenv("THRONE_CORE_SOCKET")
+	socketName := os.Getenv("NOCTWADE_CORE_SOCKET")
 	if socketName == "" {
-		log.Fatal("THRONE_CORE_SOCKET not set")
+		log.Fatal("NOCTWADE_CORE_SOCKET not set")
 	}
 	var pipe windows.Handle
 	var err error
@@ -248,7 +248,7 @@ func (s *stub) handOverPipe() {
 	if answer != "PIPE-OK" {
 		log.Fatalf("hand the IPC pipe to the elevated core: unexpected answer %q", answer)
 	}
-	// Our copy would keep the pipe open after the child exits, and Throne would never see the core disconnect.
+	// Our copy would keep the pipe open after the child exits, and NoctWadePC would never see the core disconnect.
 	windows.CloseHandle(pipe)
 }
 
@@ -258,7 +258,7 @@ func (s *stub) wait() int {
 		log.Fatalf("wait for the elevated core: %v", err)
 	}
 	if event == windows.WAIT_OBJECT_0+1 {
-		// The child watches Throne too: let it shut down on its own before exiting closes the job and kills it.
+		// The child watches NoctWadePC too: let it shut down on its own before exiting closes the job and kills it.
 		_, _ = windows.WaitForSingleObject(s.child, uint32(guiExitGrace/time.Millisecond))
 	}
 	var code uint32

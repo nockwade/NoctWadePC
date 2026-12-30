@@ -1,10 +1,11 @@
-NoctWadePC 1.4.7-beta.2 | Windows x64 | 2026-12-28
+NoctWadePC 1.4.7 | Windows x64 | 2026-12-30
 Independent, AI-assisted derivative of Throne 1.4.7. Not endorsed by Throne.
 Copyright remains with the respective Throne, Nekoray and other contributors.
+2026-12-30 local sources: independent build, UI identity, local presets and Go modules (see 3rdparty/go/SOURCES.md).
 Changes: interface, themes, favorites, Windows packaging, updater and Schannel.
 GNU GPL version 3 (see LICENSE); no warranty. No trademark rights granted.
-Corresponding source, dependency pins, build scripts and modifications:
-https://github.com/nockwade/NoctWadePC/tree/1.4.7-beta.2
+Corresponding source and upstream base, respectively:
+https://github.com/nockwade/NoctWadePC/tree/1.4.7
 https://github.com/throneproj/Throne/tree/1.4.7
 Qt 6.12.1 under GPLv3; Schannel backend from qtbase v6.12.1 (standalone build).
 https://download.qt.io/archive/qt/6.12/6.12.1/submodules/

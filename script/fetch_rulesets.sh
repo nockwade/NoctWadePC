@@ -1,20 +1,11 @@
-#!/bin/bash
-# The built-in rule-sets of the route presets (throneproj/routeprofiles Profile_*). Throne passes them to the core as
-# initial_path, so the first start of a preset does not depend on downloading them.
+#!/usr/bin/env bash
+# Stage only the checked-in snapshots referenced by our local presets.
 set -euo pipefail
-
-DIR="${1:?usage: fetch_rulesets.sh <dir> [srslist.h]}"
-LIST="${2:-build/srslist.h}"
-NAMES=(
-    geoip-cn geosite-cn geosite-geolocation-cn geosite-category-anticensorship geosite-gfw geosite-greatfire
-    geoip-ir geosite-ir
-    geoip-ru geosite-ru geosite-category-ru geosite-ru-available-only-inside geoip-ru-blocked geosite-ru-blocked
-)
-
-mkdir -p "$DIR"
-for name in "${NAMES[@]}"; do
-    url=$(sed -n "s|.*{\"$name\", *\"\([^\"]*\)\"}.*|\1|p" "$LIST")
-    [[ -n "$url" ]] || { echo "$name is not in $LIST" >&2; exit 1; }
-    curl -fLsS --retry 3 -o "$DIR/$name.srs" "$url"
-    [[ "$(head -c 3 "$DIR/$name.srs")" == SRS ]] || { echo "$name from $url is not a binary rule-set" >&2; exit 1; }
-done
+dest=${1:?usage: fetch_rulesets.sh <dir>}
+res=$(cd "$(dirname "$0")/../res" && pwd)
+mkdir -p "$dest"
+while read -r hash file; do
+    [[ $hash =~ ^[0-9a-f]{64}$ && $file =~ ^[a-z0-9-]+\.srs$ ]] || exit 1
+    install -m 644 "$res/rule-sets/$file" "$dest/$file"
+done < "$res/rule-sets.sha256"
+(cd "$dest" && sha256sum --strict -c "$res/rule-sets.sha256")

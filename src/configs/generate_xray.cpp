@@ -176,7 +176,7 @@ namespace Configs {
             };
             for (const auto &tag : {clash(inbounds, userInbounds), clash(ctx.xrayOutbounds, userOutbounds)}) {
                 if (tag.isEmpty()) continue;
-                ctx.error = QObject::tr("The custom Xray config uses the tag \"%1\", which Throne also generates for another Xray profile; rename it in the custom config").arg(tag);
+                ctx.error = QObject::tr("The custom Xray config uses the tag \"%1\", which NoctWadePC also generates for another Xray profile; rename it in the custom config").arg(tag);
                 return;
             }
             const auto selectors = xrayTagSelectors(config);
@@ -184,7 +184,7 @@ namespace Configs {
                 const auto tag = item.toObject().value("tag").toString();
                 for (const auto &selector : selectors) {
                     if (!tag.startsWith(selector)) continue;
-                    ctx.error = QObject::tr("The custom Xray config's selector \"%1\" also matches \"%2\", which Throne generates for another Xray profile; make the selector more specific in the custom config").arg(selector, tag);
+                    ctx.error = QObject::tr("The custom Xray config's selector \"%1\" also matches \"%2\", which NoctWadePC generates for another Xray profile; make the selector more specific in the custom config").arg(selector, tag);
                     return;
                 }
             }

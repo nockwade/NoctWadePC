@@ -4581,7 +4581,7 @@ private:
                 break;
             }
             case ':':
-                // Throne local patch: a ':' that ends the input is a mapping value indicator ("key:" at EOF).
+                // Inherited local patch: a ':' that ends the input is a mapping value indicator ("key:" at EOF).
                 if (pos + 1 == sv.size()) {
                     ends_loop = true;
                     break;
@@ -9138,7 +9138,7 @@ private:
                     }
 
                     if (token.type == lexical_token_t::SEQUENCE_BLOCK_PREFIX) {
-                        // Throne local patch: an empty value before a dedented "- " is null even without properties.
+                        // Inherited local patch: an empty value before a dedented "- " is null even without properties.
                         if (m_context_stack.back().state == context_state_t::MAPPING_VALUE &&
                             indent < m_context_stack.back().indent) {
                             pop_to_parent_node(line, indent, [indent](const parse_context& c) {

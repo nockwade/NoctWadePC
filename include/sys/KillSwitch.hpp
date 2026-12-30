@@ -20,7 +20,7 @@ namespace Sys {
     public:
         enum class State { Disabled, Arming, Armed, Failed };
 
-        // ThroneCore's exit code when THRONE_GUARD is set but it cannot adopt the guard group (no CAP_SETGID, or the GID is not
+        // NoctWadePCCore's exit code when NOCTWADE_GUARD is set but it cannot adopt the guard group (no CAP_SETGID, or the GID is not
         // mapped in this user namespace). Must match guard.IdentityExitCode in core/internal/guard/guard.go.
         static constexpr int kCoreIdentityExitCode = 86;
 
@@ -41,7 +41,7 @@ namespace Sys {
         [[nodiscard]] bool failedForIdentity() const;
         [[nodiscard]] QString failureText() const;
 
-        // Any thread. Set by noteIdentityUnsupported(); CoreProcess::Start then omits THRONE_GUARD.
+        // Any thread. Set by noteIdentityUnsupported(); CoreProcess::Start then omits NOCTWADE_GUARD.
         [[nodiscard]] bool identityUnsupported() const { return identityUnsupported_.load(); }
 
         // Main thread, when a core exited with kCoreIdentityExitCode. Sticky until kill_switch is turned off (never saved): the
@@ -53,7 +53,7 @@ namespace Sys {
         // "overridden" instead of arming, so profiles stay refused while the API can turn the setting off. Never saved.
         void setOverride(bool overridden);
 
-        // Any thread: the Throne API's TCP listen port, 0 when it does not listen. The guard lets the replies of inbound connections
+        // Any thread: the NoctWadePC API's TCP listen port, 0 when it does not listen. The guard lets the replies of inbound connections
         // to it out, so a kill switch never cuts the API off. A change re-applies an armed or arming guard on the UI thread.
         static void SetApiPort(quint16 port);
 

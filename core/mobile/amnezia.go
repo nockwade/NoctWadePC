@@ -3,7 +3,7 @@ package mobile
 import (
 	"context"
 
-	"ThroneCore/internal/amnezia"
+	"NoctWadePCCore/internal/amnezia"
 )
 
 // rpc.GenQuicSignature: Chrome's first HTTP/3 flight to domain as AmneziaWG I1.. values, each "<b 0x…>",

@@ -54,8 +54,8 @@ namespace {
         const auto adapter = QString::fromUtf8(log.mid(from, end < 0 ? -1 : end - from)).trimmed();
         PostNotice({NoticeLevel::Warning, QObject::tr("IPv4 forwarding breaks Tun mode"),
                     QObject::tr("IPv4 forwarding is on for the network adapter \"%1\", usually because Mobile Hotspot or Internet Connection Sharing is sharing it.\n\n"
-                                "Windows then ignores the adapter binding that keeps Throne's own connections out of the Tun, so they loop back into it and fail.\n\n"
-                                "To fix this, share the hotspot from the throne-tun adapter instead of \"%1\" (Settings > Mobile hotspot > Share my internet connection from), or turn the hotspot off while using Tun mode.")
+                                "Windows then ignores the adapter binding that keeps NoctWadePC's own connections out of the Tun, so they loop back into it and fail.\n\n"
+                                "To fix this, share the hotspot from the noctwade-tun adapter instead of \"%1\" (Settings > Mobile hotspot > Share my internet connection from), or turn the hotspot off while using Tun mode.")
                         .arg(adapter)});
     }
 
@@ -70,9 +70,9 @@ namespace {
         const auto end = log.indexOf('\n', from);
         const auto services = QString::fromUtf8(log.mid(from, end < 0 ? -1 : end - from)).trimmed();
         PostNotice({NoticeLevel::Warning, QObject::tr("System DNS not restored"),
-                    QObject::tr("After Tun stopped, Throne could not put back the DNS servers of these network services: %1. "
+                    QObject::tr("After Tun stopped, NoctWadePC could not put back the DNS servers of these network services: %1. "
                                 "Websites may not load until they are restored.\n\n"
-                                "Throne keeps retrying in the background, and restarting Throne retries as well.")
+                                "NoctWadePC keeps retrying in the background, and restarting NoctWadePC retries as well.")
                         .arg(services)});
     }
 
@@ -194,14 +194,14 @@ namespace Engine {
         m_debugMode = (Configs::dataManager->settingsRepo->log_level == "debug");
 
         Configs::dataManager->settingsRepo->core_socket_name =
-            "throneIPC-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+            "noctwadeIPC-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
         m_server = new QLocalServer(this);
         m_server->setSocketOptions(QLocalServer::UserAccessOption);
         const bool listening = m_server->listen(Configs::dataManager->settingsRepo->core_socket_name);
         if (!listening) {
             const QString error = m_server->errorString();
             qWarning() << "Failed to start IPC server:" << error;
-            m_lastFailure = tr("Throne could not open the local channel the core connects to (%1), so no profile can start.").arg(error);
+            m_lastFailure = tr("NoctWadePC could not open the local channel the core connects to (%1), so no profile can start.").arg(error);
             setState(CoreState::ListenFailed);
             emit listenFailed(error);
             PostNotice({NoticeLevel::Error, tr("Core unavailable"), m_lastFailure});
@@ -653,7 +653,7 @@ namespace Engine {
         const bool wasConnected = !failedToStart && gen == m_acceptedGen && !wasProbing;
         auto *killSwitch = Sys::KillSwitch::instance();
         if (!wasConnected && exitCode == Sys::KillSwitch::kCoreIdentityExitCode && !killSwitch->identityUnsupported()) {
-            // Not a start failure: the kill switch fails closed instead, and the next spawn omits THRONE_GUARD.
+            // Not a start failure: the kill switch fails closed instead, and the next spawn omits NOCTWADE_GUARD.
             const QString detail = m_lastCoreErrorGen == gen && !m_lastCoreError.isEmpty()
                                        ? m_lastCoreError
                                        : QStringLiteral("kill switch: cannot adopt the guard group");

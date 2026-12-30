@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include "include/configs/sub/SubscriptionParser.hpp"
 
 #include "include/configs/ParseDiagnostics.h"
@@ -123,7 +124,7 @@ namespace Subscription {
             return c == '{' || c == '[' || c == '"' || c == ']' || c == '-' || std::isdigit(static_cast<unsigned char>(c));
         }
 
-        // The column counts bytes; Qt's error texts stay English, as Throne ships no qtbase translations.
+        // The column counts bytes; Qt's error texts stay English, as NoctWadePC ships no qtbase translations.
         QString jsonSyntaxMessage(std::string_view text, const QJsonParseError &error) {
             const auto offset = static_cast<std::size_t>(std::clamp<qsizetype>(error.offset, 0, static_cast<qsizetype>(text.size())));
             int line = 1;
@@ -378,7 +379,7 @@ namespace Subscription {
             return out;
         }
 
-        // Set sing-box keys no bean stores; local knobs such as kernel TLS are Throne's to choose and go silently.
+        // Set sing-box keys no bean stores; local knobs such as kernel TLS are NoctWadePC's to choose and go silently.
         void singBoxReportUnmodelled(const QJsonObject &out, Validation::Issues &issues) {
             QStringList dropped;
             const auto tls = out["tls"].toObject();
@@ -388,7 +389,7 @@ namespace Subscription {
                 if (!tricks[QLatin1String(key)].toString().trimmed().isEmpty()) dropped << QStringLiteral("tls.tls_tricks.") + QLatin1String(key);
             }
             if (dropped.isEmpty()) return;
-            issues << parserWarning(QCoreApplication::translate("Validation", "Throne cannot store these settings, so they were ignored: %1.").arg(dropped.join(", ")));
+            issues << parserWarning(QCoreApplication::translate("Validation", "NoctWadePC cannot store these settings, so they were ignored: %1.").arg(dropped.join(", ")));
         }
 
         // Xray tags outbounds with "protocol" where sing-box uses "type".
@@ -533,9 +534,9 @@ namespace Subscription {
                 return parserWarning(QCoreApplication::translate("Validation", "A VLESS profile cannot store this setting, so it was ignored. Such an outbound is kept as written only when nothing else in it needs fixing."), key.path);
             }
             if (key.protects) {
-                return parserError(QCoreApplication::translate("Validation", "Rename this key to \"%1\": Throne reads only that spelling, and dropping its value would weaken the connection's security.").arg(key.spelling), key.path);
+                return parserError(QCoreApplication::translate("Validation", "Rename this key to \"%1\": NoctWadePC reads only that spelling, and dropping its value would weaken the connection's security.").arg(key.spelling), key.path);
             }
-            return parserWarning(QCoreApplication::translate("Validation", "Rename this key to \"%1\": Throne reads only that spelling, so its value was ignored.").arg(key.spelling), key.path);
+            return parserWarning(QCoreApplication::translate("Validation", "Rename this key to \"%1\": NoctWadePC reads only that spelling, so its value was ignored.").arg(key.spelling), key.path);
         }
 
         // Values the typed parse fixes without a note; a verbatim copy would hand Xray the originals, which it refuses.
@@ -907,7 +908,7 @@ namespace Subscription {
             void openVpnFile(std::string_view text, const QString &fallbackName);
             void openConnectProfile(std::string_view text, const QString &fallbackName);
             void link(std::string_view line, int depth, const QString &overrideName);
-            void jsonLink(const QString &str, bool throneAdd);
+            void jsonLink(const QString &str, bool profileLink);
             void vpnLink(const QString &str, int depth);
         };
 
@@ -1063,7 +1064,7 @@ namespace Subscription {
                 auto ent = Configs::ProfilesRepo::NewProfile(protocol->Id());
                 Validation::Issues issues;
                 const bool parsed = scoped([&] { return ent->outbound->ParseFromJson(out); }, issues);
-                // PasarGuard marks every WireGuard endpoint system; a kernel interface needs privileges and is Throne's to choose.
+                // PasarGuard marks every WireGuard endpoint system; a kernel interface needs privileges and is NoctWadePC's to choose.
                 if (auto *wireguard = ent->Wireguard(); parsed && wireguard != nullptr) wireguard->system = false;
                 if (parsed) singBoxReportUnmodelled(out, issues);
                 accept(ent, parsed, std::move(issues), source);
@@ -1084,7 +1085,7 @@ namespace Subscription {
                     auto cfg = c.toObject();
                     if (!cfg.contains("outbounds")) continue;
                     if (cfg["outbounds"].isArray()) cfg["outbounds"] = xrayProxySettingsToDialers(cfg["outbounds"].toArray());
-                    // Throne runs its own bridge inbound in place of the client listener, kept for its tag and settings;
+                    // NoctWadePC runs its own bridge inbound in place of the client listener, kept for its tag and settings;
                     // the other inbounds only risk port-bind conflicts.
                     Configs::KeepXrayClientListener(cfg);
                     auto ent = Configs::ProfilesRepo::NewProfile("custom");
@@ -1381,7 +1382,7 @@ namespace Subscription {
                 jsonLink(toQString(line), false);
                 return;
             }
-            if (scan::startsWithNoCase(line, "throne://add/")) {
+            if (scan::startsWithNoCase(line, "noctwade://add/") || scan::startsWithNoCase(line, Origin::profilePrefix)) {
                 jsonLink(toQString(line), true);
                 return;
             }
@@ -1441,11 +1442,11 @@ namespace Subscription {
             accept(ent, parsed, std::move(issues), [&] { return linkSource(str, ent->outbound.get()); }, std::move(linked));
         }
 
-        void Parser::jsonLink(const QString &str, bool throneAdd) {
+        void Parser::jsonLink(const QString &str, bool profileLink) {
             QString type;
             QString name;
             const auto source = [&] {
-                QString label = throneAdd ? QStringLiteral("throne://add/") : QStringLiteral("json://");
+                QString label = profileLink ? QStringLiteral("noctwade://add/") : QStringLiteral("json://");
                 label += type;
                 if (const auto shown = parserElide(name); !shown.isEmpty()) label += QStringLiteral(" #") + shown;
                 return label;
@@ -1457,10 +1458,10 @@ namespace Subscription {
                 damaged(QCoreApplication::translate("Validation", "The link is damaged: it is not a valid URL."));
                 return;
             }
-            auto dataBytes = throneAdd ? DecodeB64IfValid(link.path().mid(1))
+            auto dataBytes = profileLink ? DecodeB64IfValid(link.path().mid(1))
                                        : DecodeB64IfValid(link.fragment(QUrl::FullyDecoded).toUtf8(), QByteArray::Base64UrlEncoding);
             // ExportJsonLink emits the url-safe alphabet, which the standard decoder rejects whenever '-' or '_' occurs.
-            if (dataBytes.isEmpty() && throneAdd) dataBytes = DecodeB64IfValid(link.path().mid(1), QByteArray::Base64UrlEncoding);
+            if (dataBytes.isEmpty() && profileLink) dataBytes = DecodeB64IfValid(link.path().mid(1), QByteArray::Base64UrlEncoding);
             if (dataBytes.isEmpty()) {
                 damaged(QCoreApplication::translate("Validation", "The link is damaged: its payload is not valid base64."));
                 return;
@@ -1672,7 +1673,7 @@ namespace Subscription {
         const auto sep = text.indexOf(QLatin1String("://"));
         if (sep <= 0 || text.contains('\n')) return result;
         const auto scheme = text.left(sep).toLower();
-        // A share link of a protocol Throne imports is never a wrapper, whatever its host is called.
+        // A share link of a protocol NoctWadePC imports is never a wrapper, whatever its host is called.
         if (const auto utf8 = text.toUtf8(); Configs::Protocols::ForLink(std::string_view(utf8.constData(), static_cast<std::size_t>(utf8.size()))) != nullptr) {
             return result;
         }
@@ -1692,7 +1693,7 @@ namespace Subscription {
         static const QRegularExpression cryptRe(QStringLiteral("^crypt\\d*$"));
         QString name;
         QString candidate;
-        if (scheme == QLatin1String("throne")) {
+        if (Origin::isScheme(scheme)) {
             if (command != QLatin1String("addsub")) return result;
             const auto payload = tail.startsWith('/') ? tail.mid(1) : QString();
             // A plain URL, else base64 (which never starts with "http") of the URL with its name as the fragment.
@@ -1711,7 +1712,7 @@ namespace Subscription {
         } else if (scheme == QLatin1String("http") || scheme == QLatin1String("https")) {
             return result;
         } else if (cryptRe.match(command).hasMatch()) {
-            result.refusal = QCoreApplication::translate("Validation", "This %1:// link is encrypted for that app, so Throne cannot read it. Ask your provider for the plain subscription URL.").arg(scheme);
+            result.refusal = QCoreApplication::translate("Validation", "This %1:// link is encrypted for that app, so NoctWadePC cannot read it. Ask your provider for the plain subscription URL.").arg(scheme);
             return result;
         } else if (command == QLatin1String("add") || command == QLatin1String("import")) {
             // happ://add/<url>, streisand://import/<url>, hiddify://import/<url>#name

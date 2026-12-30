@@ -8,7 +8,7 @@
 
 #include "include/engine/services/ServiceTypes.h"
 
-// The built-in WARP of Routing Settings (settings exit_through and warp_*), for the Throne API. Main thread only.
+// The built-in WARP of Routing Settings (settings exit_through and warp_*), for the NoctWadePC API. Main thread only.
 namespace Engine::WarpService {
     inline constexpr auto kTermsUrl = "https://www.cloudflare.com/application/terms/";
 
@@ -43,7 +43,7 @@ namespace Engine::WarpService {
 
     // Commits exit_through and warp_mode through SettingsService, which raises the restart hint. Refuses an unknown mode; a change that
     // changes nothing succeeds. A real change is refused while Routing Settings is open, when enabled with an unconfigured mode, when
-    // beforeWrite refuses, and while Throne exits.
+    // beforeWrite refuses, and while NoctWadePC exits.
     std::optional<ServiceError> Apply(const Change &change, const std::function<std::optional<ServiceError>()> &beforeWrite,
                                       ChangeResult *result);
 

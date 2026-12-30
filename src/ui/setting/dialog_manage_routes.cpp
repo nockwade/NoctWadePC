@@ -1,3 +1,5 @@
+#include <QMouseEvent>
+#include "include/ui/setting/RoutePresets.hpp"
 #include <QJsonArray>
 #include <QTableWidget>
 #include <QHeaderView>
@@ -237,6 +239,333 @@ namespace {
     };
 }
 
+namespace {
+// Use palette roles for all themes, including user-defined accents.
+class RoutePresetTile final : public QPushButton {
+    QString tag;
+public:
+    RoutePresetTile(const QString &title,QString glyph,const QString &description):QPushButton(title),tag(glyph) {
+        setCheckable(true);setAutoDefault(false);setCursor(Qt::PointingHandCursor);
+        setToolTip(description);setAccessibleDescription(description);
+        setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);setFixedHeight(64);
+    }
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        const auto pal=palette();const auto ink=pal.text().color(),accent=pal.link().color();
+        auto edge=ink;edge.setAlpha(42);
+        const bool active=isChecked() || hasFocus();
+        p.setPen(QPen(active ? accent : edge,active ? 1.6 : 1));
+        p.setBrush(isChecked() ? pal.highlight() : underMouse() ? pal.base() : pal.window());
+        p.drawRoundedRect(QRectF(rect()).adjusted(1,1,-1,-1),11,11);
+        auto tint=accent;tint.setAlpha(32);
+        p.setPen(Qt::NoPen);p.setBrush(tint);p.drawRoundedRect(QRect(12,14,36,36),10,10);
+        auto f=font();f.setPixelSize(13);f.setWeight(QFont::DemiBold);p.setFont(f);p.setPen(accent);
+        p.drawText(QRect(12,14,36,36),Qt::AlignCenter,tag);
+        p.setPen(ink);f.setPixelSize(14);p.setFont(f);
+        p.drawText(QRect(59,4,width()-86,height()-8),Qt::AlignVCenter|Qt::TextWordWrap,text());
+        if (isChecked()) {
+            p.setPen(QPen(accent,2,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            p.drawPolyline(QPolygon{{width()-23,32},{width()-19,36},{width()-12,27}});
+        }
+    }
+};
+
+// Draw the priority, condition and target without allocating a widget per cell.
+class RouteSummaryRows final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter *p,const QStyleOptionViewItem &opt,const QModelIndex &idx) const override {
+        p->save();p->setRenderHint(QPainter::Antialiasing);
+        const auto r=opt.rect;const auto pal=opt.palette;
+        auto ink=pal.text().color(),accent=pal.link().color();
+        const bool on=idx.siblingAtColumn(3).data(Qt::CheckStateRole).toInt()==Qt::Checked;
+        auto line=ink;line.setAlpha(26);
+        if (opt.state&QStyle::State_Selected) p->fillRect(r,pal.highlight());
+        else if (opt.state&QStyle::State_MouseOver) p->fillRect(r,line);
+        p->fillRect(r.left(),r.bottom(),r.width(),1,line);
+        auto f=opt.font;f.setPixelSize(13);p->setFont(f);
+        if (idx.column()==3) {
+            const auto c=r.center();
+            auto off=ink;off.setAlpha(65);
+            p->setPen(Qt::NoPen);p->setBrush(on ? accent : off);
+            p->drawRoundedRect(QRect(c.x()-17,c.y()-10,34,20),10,10);
+            p->setBrush(on ? pal.window() : pal.text());p->drawEllipse(c+QPoint(on?7:-7,0),7,7);
+        } else {
+            if (!on) p->setOpacity(.55);
+            auto text=r.adjusted(9,0,-8,0);p->setPen(ink);
+            if (idx.column()==0) {
+                p->setPen(pal.placeholderText().color());p->drawText(text,Qt::AlignVCenter,QString::number(idx.row()+1).rightJustified(2,'0'));
+                text.adjust(30,0,0,0);p->setPen(ink);f.setWeight(QFont::DemiBold);f.setPixelSize(14);p->setFont(f);
+            } else if (idx.column()==2) {
+                const bool dark=pal.base().color().lightnessF()<.5;
+                if (idx.data()=="Блокировать" || idx.data()=="reject") accent=dark ? QColor("#ff9b96") : QColor("#9b251e");
+                else if (idx.data()=="Напрямую") accent=dark ? QColor("#83dbc2") : QColor("#116153");
+                auto tint=accent;tint.setAlpha(30);
+                p->setPen(Qt::NoPen);p->setBrush(tint);p->drawRoundedRect(text.adjusted(0,11,0,-11),8,8);
+                p->setPen(accent);text.adjust(4,0,-4,0);
+            }
+            p->drawText(text,idx.column()==2 ? Qt::AlignCenter : Qt::AlignVCenter|Qt::AlignLeft,
+                        p->fontMetrics().elidedText(idx.data().toString(),Qt::ElideRight,text.width()));
+        }
+        p->restore();
+    }
+    bool editorEvent(QEvent *event,QAbstractItemModel *model,const QStyleOptionViewItem &opt,const QModelIndex &idx) override {
+        if (idx.column()!=3 || !(idx.flags()&Qt::ItemIsUserCheckable)) return false;
+        if (event->type()==QEvent::MouseButtonRelease && static_cast<QMouseEvent*>(event)->button()==Qt::LeftButton)
+            return model->setData(idx,idx.data(Qt::CheckStateRole).toInt()==Qt::Checked ? Qt::Unchecked : Qt::Checked,Qt::CheckStateRole);
+        return QStyledItemDelegate::editorEvent(event,model,opt,idx);
+    }
+};
+}
+
+void DialogManageRoutes::setupGallery() {
+    auto *page=new QWidget;
+    auto *column=new QVBoxLayout(page);column->setContentsMargins(0,14,0,0);column->setSpacing(10);
+    auto *intro=new QLabel("Выберите сценарий. Копию можно менять, исходные профили останутся на месте.");
+    intro->setWordWrap(true);column->addWidget(intro);
+    auto *grid=new QGridLayout;grid->setSpacing(8);column->addLayout(grid);
+    auto *options=new QButtonGroup(page);
+    auto *detail=new QLabel;detail->setWordWrap(true);detail->setMinimumHeight(44);
+    auto *add=new QPushButton("Создать и выбрать копию");add->setObjectName("addRoutePreset");
+    add->setAutoDefault(false);add->setMinimumHeight(38);add->setCursor(Qt::PointingHandCursor);
+    const QStringList tags{"LAN","WWW","@","RU","RU","CN","CN","IR"};
+    for (const auto &preset:Noctwade::routePresets) {
+        const int i=options->buttons().size();
+        auto *tile=new RoutePresetTile(preset.title,tags.value(i),preset.detail);
+        tile->setObjectName("routeTemplate"+QString::number(i));
+        grid->addWidget(tile,i/2,i%2);options->addButton(tile,i);
+    }
+    grid->setColumnStretch(0,1);grid->setColumnStretch(1,1);
+    connect(options,&QButtonGroup::idToggled,page,[=](int id,bool on){
+        if (on) detail->setText(Noctwade::routePresets[id].detail);
+    });
+    options->button(0)->setChecked(true);
+    column->addWidget(detail);column->addWidget(add,0,Qt::AlignLeft);column->addStretch();
+    connect(add,&QPushButton::clicked,page,[this,options]{
+        const auto &entry=Noctwade::routePresets[options->checkedId()];
+        QFile file(":/noctwade/"+entry.resource+".json");
+        if (!file.open(QIODevice::ReadOnly)) {MessageBoxWarning(windowTitle(),file.errorString());return;}
+        QString error,warnings;
+        auto draft=Configs::RouteProfile::FromShareInput(QString::fromUtf8(file.readAll()),&error,&warnings,nullptr,false);
+        if (!draft || !warnings.isEmpty()) {MessageBoxWarning(windowTitle(),error+warnings);return;}
+        QSet<QString> names;
+        for (const auto &p:chainList) names.insert(p->name);
+        draft->name=entry.title;
+        for (int n=2;names.contains(draft->name);++n) draft->name=entry.title+QString(" (%1)").arg(n);
+        chainList.append(draft);currentRoute=draft;reloadProfileItems();ui->tabWidget->setCurrentIndex(0);
+    });
+    ui->tabWidget->insertTab(1,page,"Шаблоны");
+}
+
+// Stage changes on a private copy. Cancel must not mutate a repository object.
+Configs::RouteProfile *DialogManageRoutes::editableRoute() {
+    const int idx=chainList.indexOf(currentRoute);
+    if (idx<0 || currentRoute->isRaw || currentRoute->preventModifications) return nullptr;
+    if (currentRoute->id>=0 && !editedIds.contains(currentRoute->id)) {
+        currentRoute=std::make_shared<Configs::RouteProfile>(*currentRoute);
+        chainList[idx]=currentRoute;editedIds.insert(currentRoute->id);
+    }
+    return currentRoute.get();
+}
+
+void DialogManageRoutes::setupSummary() {
+    auto *page=new QWidget;
+    page->setObjectName("routeSummary");
+    auto *column=new QVBoxLayout(page);column->setContentsMargins(0,12,0,0);column->setSpacing(10);
+    auto button=[](QString text,QString id){
+        auto *b=new QPushButton(text);b->setObjectName(id);b->setMinimumHeight(34);
+        b->setCursor(Qt::PointingHandCursor);b->setAutoDefault(false);return b;
+    };
+    auto *panel=new QFrame;panel->setObjectName("routePanel");column->addWidget(panel);
+    auto *header=new QGridLayout(panel);header->setContentsMargins(16,12,16,12);header->setSpacing(9);
+    auto *profile=new QComboBox;profile->setObjectName("activeRoute");profile->setAccessibleName("Профиль для подключения");
+    profile->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    auto *edit=button("Редактор","routeEditor");
+    auto *gallery=button("Шаблоны  →","openRouteGallery");
+    auto *fallback=new QLabel;fallback->setWordWrap(true);fallback->setTextFormat(Qt::PlainText);
+    header->addWidget(new QLabel("Профиль"),0,0);header->addWidget(profile,0,1);header->setColumnStretch(1,1);
+    header->addWidget(edit,0,2);header->addWidget(gallery,0,3);header->addWidget(fallback,1,0,1,4);
+    connect(gallery,&QPushButton::clicked,page,[this]{ui->tabWidget->setCurrentIndex(1);});
+    auto *tools=new QHBoxLayout;column->addLayout(tools);
+    auto *heading=new QLabel("Правила");heading->setObjectName("routeHeading");tools->addWidget(heading);
+    auto *search=new QLineEdit;search->setObjectName("routeFilter");search->setClearButtonEnabled(true);
+    search->setPlaceholderText("Найти сайт, IP или приложение");tools->addWidget(search,1);
+    auto *quick=button("＋  Правило","routeQuick");quick->setCheckable(true);tools->addWidget(quick,0,Qt::AlignRight);
+    auto *formBox=new QFrame;formBox->setObjectName("routePanel");column->addWidget(formBox);
+    auto *fields=new QGridLayout(formBox);fields->setContentsMargins(12,10,12,10);fields->setColumnStretch(1,1);
+    auto *kind=new QComboBox;kind->setObjectName("routeKind");kind->setAccessibleName("Тип условия");
+    kind->addItem("Сайт","domain_suffix");kind->addItem("IP / сеть","ip_cidr");kind->addItem("Приложение","process_name");
+    auto *input=new QLineEdit;input->setObjectName("routeValue");input->setClearButtonEnabled(true);
+    auto *action=new QComboBox;action->setObjectName("routeTarget");action->setAccessibleName("Действие");
+    action->addItem("Через прокси",int(Configs::proxyID));action->addItem("Напрямую",int(Configs::directID));
+    action->addItem("Блокировать",int(Configs::blockID));
+    auto *insert=button("Добавить","routeInsert");
+    auto *hint=new QLabel;hint->setObjectName("routeHint");hint->setTextFormat(Qt::PlainText);hint->setWordWrap(true);
+    fields->addWidget(kind,0,0);fields->addWidget(input,0,1);fields->addWidget(action,0,2);fields->addWidget(insert,0,3);
+    fields->addWidget(hint,1,0,1,4);formBox->hide();
+    const auto explain=[=]{
+        const int i=kind->currentIndex();
+        input->setPlaceholderText(i==0 ? "example.org" : i==1 ? "192.0.2.0/24" : "firefox.exe");
+        hint->setText(i==0 ? "Сайт и все поддомены. Новое правило будет первым." : i==1 ?
+            "IPv4, IPv6 или сеть CIDR. Новое правило будет первым." : "Имя файла EXE. Для распознавания программ используйте TUN. Правило будет первым.");
+    };
+    connect(kind,&QComboBox::currentIndexChanged,page,[=]{input->clear();explain();});
+    connect(input,&QLineEdit::textChanged,page,explain);explain();
+    connect(quick,&QPushButton::toggled,page,[=](bool open){
+        quick->setText(open ? "Отмена" : "＋  Правило");formBox->setVisible(open);
+        input->clear();explain();if(open)input->setFocus();
+    });
+    auto *table=new QTableWidget(0,4);table->setObjectName("routeRules");column->addWidget(table,1);
+    table->setMinimumHeight(158);table->setItemDelegate(new RouteSummaryRows(table));
+    table->setHorizontalHeaderLabels({"Приоритет  /  Правило","Условие","Действие","Вкл."});
+    table->setShowGrid(false);table->verticalHeader()->hide();table->verticalHeader()->setDefaultSectionSize(50);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table->horizontalHeader()->setSectionResizeMode(2,QHeaderView::Fixed);table->setColumnWidth(2,146);
+    table->horizontalHeader()->setSectionResizeMode(3,QHeaderView::Fixed);table->setColumnWidth(3,62);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setSelectionMode(QAbstractItemView::SingleSelection);table->setWordWrap(false);table->setMouseTracking(true);
+    auto *emptyPanel=new QFrame;emptyPanel->setObjectName("routeEmpty");column->addWidget(emptyPanel,1);
+    auto *center=new QVBoxLayout(emptyPanel);center->setSpacing(12);center->addStretch();
+    auto *emptyTitle=new QLabel;emptyTitle->setObjectName("routeHeading");emptyTitle->setAlignment(Qt::AlignCenter);
+    auto *empty=new QLabel;empty->setAlignment(Qt::AlignCenter);empty->setWordWrap(true);
+    center->addWidget(emptyTitle);center->addWidget(empty);
+    auto *browse=button("Выбрать готовый профиль  →","routeBrowse");center->addWidget(browse,0,Qt::AlignCenter);
+    connect(browse,&QPushButton::clicked,gallery,&QPushButton::click);
+    center->addStretch();
+    auto *footer=new QHBoxLayout;column->addLayout(footer);
+    auto *note=new QLabel;note->setWordWrap(true);footer->addWidget(note,1);
+    auto *up=button("↑  Выше","routeUp"),*down=button("↓  Ниже","routeDown");
+    footer->addWidget(up);footer->addWidget(down);
+    const auto routeName=[](int id)->QString {
+        switch(id) {
+        case Configs::proxyID:return "Через прокси";
+        case Configs::directID:return "Напрямую";
+        case Configs::blockID:return "Блокировать";
+        case Configs::warpBypassID:return "WARP";
+        default:return QString("Сервер %1").arg(id);
+        }
+    };
+    const auto moves=[=,this]{
+        const int row=table->currentRow();
+        const bool canMove=search->text().trimmed().isEmpty() && !currentRoute->preventModifications && row>=0;
+        up->setEnabled(canMove && row>0);down->setEnabled(canMove && row+1<table->rowCount());
+    };
+    connect(table,&QTableWidget::currentCellChanged,page,moves);
+    const auto filter=[=,this]{
+        int found=0,enabled=0;
+        const auto key=search->text().trimmed();
+        for (int i=0;i<table->rowCount();++i) {
+            const bool match=table->item(i,0)->data(Qt::UserRole).toString().contains(key,Qt::CaseInsensitive);
+            table->setRowHidden(i,!match);found+=match;enabled+=table->item(i,3)->checkState()==Qt::Checked;
+        }
+        table->setVisible(found>0);emptyPanel->setVisible(!found);
+        browse->setVisible(!currentRoute->isRaw && !table->rowCount());
+        emptyTitle->setText(currentRoute->isRaw ? "Профиль JSON" : table->rowCount() ? "Ничего не найдено" : "Один маршрут для всего трафика");
+        empty->setText(currentRoute->isRaw ? "Откройте редактор, чтобы изменить правила JSON." :
+            table->rowCount() ? "Измените запрос или очистите поиск." :
+            "Задайте исключение для сайта, сети или приложения.");
+        note->setText(!table->rowCount() ? "Изменения применятся после сохранения." : key.isEmpty() ?
+            QString("Включено: %1 из %2  ·  Сначала проверяются верхние правила.").arg(enabled).arg(table->rowCount()) :
+            QString("Найдено: %1 из %2  ·  Для смены порядка очистите поиск.").arg(found).arg(table->rowCount()));
+        moves();
+    };
+    const auto render=[=,this]{
+        const auto draft=currentRoute;
+        const int count=draft->isRaw ? 0 : int(draft->Rules.size());
+        QString description=draft->isRaw ? QString("Профиль JSON") :
+            (count ? QString("Остальной трафик: ") : QString("Весь трафик: "))+routeName(draft->defaultOutboundID).toLower();
+        if (draft->preventModifications) description+="  ·  Только чтение";
+        else if (draft->isRemote || draft->source_gid>=0) description+="  ·  Обновляется из внешнего источника";
+        if (draft->id<0 || editedIds.contains(draft->id) || draft->id!=snapshot_.current_route_id) description+="  ·  Не сохранено";
+        fallback->setText(description);quick->setVisible(!draft->isRaw && !draft->preventModifications);
+        search->setVisible(count>0);up->setVisible(count>1);down->setVisible(count>1);
+        const QSignalBlocker block(table);
+        table->setRowCount(0);table->setRowCount(count);
+        for (int i=0;i<count;++i) {
+            const auto &rule=*draft->Rules[i];
+            QStringList conditions;
+            if (rule.ip_is_private || rule.source_ip_is_private) conditions<<"Частные IP";
+            for (const auto &key:{"domain","domain_suffix","domain_keyword","domain_regex","ip_cidr","source_ip_cidr",
+                                  "process_name","process_path","process_path_regex","rule_set","port","protocol","network"})
+                conditions.append(rule.get_current_value_string(key));
+            conditions.removeAll(QString());
+            if (conditions.isEmpty()) conditions<<Configs::ruleTypeToString(Configs::ruleType(rule.type));
+            auto condition=conditions.join(", ");
+            if (conditions.size()==1 && rule.name==condition) {
+                if (!rule.domain_suffix.empty()) condition="Сайт и поддомены";
+                else if (!rule.process_name.empty()) condition="Приложение";
+                else if (!rule.ip_cidr.empty()) condition=condition.contains('/') ? "IP-сеть" : "IP-адрес";
+            }
+            if (rule.invert) condition.prepend("Кроме: ");
+            const QStringList cells{rule.name.isEmpty() ? QString("Правило %1").arg(i+1) : rule.name,
+                condition,rule.action=="route" ? routeName(rule.outboundID) : rule.action};
+            for (int c=0;c<3;++c) {
+                auto *cell=new QTableWidgetItem(cells[c]);cell->setToolTip(cells[c].left(500).toHtmlEscaped());table->setItem(i,c,cell);
+            }
+            table->item(i,0)->setData(Qt::UserRole,cells.join(' '));
+            auto *check=new QTableWidgetItem;
+            check->setFlags(Qt::ItemIsEnabled|Qt::ItemIsSelectable);
+            if (!draft->preventModifications) check->setFlags(check->flags()|Qt::ItemIsUserCheckable);
+            check->setData(Qt::AccessibleTextRole,cells[0]);check->setCheckState(rule.disabled ? Qt::Unchecked : Qt::Checked);
+            table->setItem(i,3,check);
+        }
+        filter();
+    };
+    connect(insert,&QPushButton::clicked,page,[=,this]{
+        const auto key=kind->currentData().toString();
+        const auto value=Noctwade::quickRouteValue(key,input->text());
+        const auto issue=Configs::RouteRule::check_value(key,value);
+        if (value.isEmpty() || !issue.message.isEmpty()) {
+            hint->setText(value.isEmpty() ? "Проверьте значение. Пример: "+input->placeholderText() : issue.message);input->setFocus();return;
+        }
+        auto rule=std::make_shared<Configs::RouteRule>();
+        rule->name=value;rule->outboundID=action->currentData().toInt();rule->set_field_value(key,{value});
+        for (const auto &problem:rule->validate()) if (problem.severity==Validation::Severity::Error) {hint->setText(problem.message);return;}
+        for (int i=0;i<currentRoute->Rules.size();++i) {
+            const auto &existing=currentRoute->Rules[i];
+            if (existing->type==Configs::custom && existing->name==value && existing->get_current_value_string(key)==QStringList{value}) {
+                hint->setText(QString("Уже есть правило № %1 для этого значения. Измените его в редакторе.").arg(i+1));return;
+            }
+        }
+        auto *draft=editableRoute();if(!draft)return;
+        draft->Rules.prepend(rule);quick->setChecked(false);search->clear();render();table->selectRow(0);table->scrollToTop();
+    });
+    connect(input,&QLineEdit::returnPressed,insert,&QPushButton::click);
+    const auto move=[=,this](int offset){
+        int row=table->currentRow();const int dest=row+offset;
+        if(row<0 || dest<0 || dest>=table->rowCount() || !search->text().trimmed().isEmpty())return;
+        auto *draft=editableRoute();if(!draft)return;
+        draft->Rules.move(row,dest);render();table->selectRow(dest);
+    };
+    connect(up,&QPushButton::clicked,page,[=]{move(-1);});connect(down,&QPushButton::clicked,page,[=]{move(1);});
+    const auto reload=[=,this]{
+        const QSignalBlocker block(profile);
+        profile->clear();for (const auto &p:chainList) profile->addItem(p->name);
+        profile->setCurrentIndex(chainList.indexOf(currentRoute));quick->setChecked(false);search->clear();render();
+    };
+    connect(table,&QTableWidget::itemChanged,page,[=,this](QTableWidgetItem *item){
+        if (item->column()!=3 || item->row()<0 || item->row()>=currentRoute->Rules.size()) return;
+        auto *draft=editableRoute();if (!draft) return;
+        draft->Rules[item->row()]->disabled=item->checkState()!=Qt::Checked;
+        if (!fallback->text().contains("Не сохранено"))fallback->setText(fallback->text()+"  ·  Не сохранено");
+        filter();table->viewport()->update();
+    });
+    connect(profile,&QComboBox::currentIndexChanged,page,[=,this](int index){
+        if (index<0 || index>=chainList.size()) return;
+        ui->route_profiles->item(index)->setCheckState(Qt::Checked);
+        quick->setChecked(false);search->clear();render();
+    });
+    connect(search,&QLineEdit::textChanged,page,filter);
+    connect(edit,&QPushButton::clicked,page,[=,this]{
+        ui->route_profiles->setCurrentRow(profile->currentIndex());on_edit_route_clicked();
+    });
+    connect(this,&DialogManageRoutes::profilesReloaded,page,reload);
+    ui->tabWidget->setTabText(0,"Профили");
+    ui->tabWidget->insertTab(0,page,"Правила");setupGallery();ui->tabWidget->setCurrentIndex(0);
+    connect(ui->tabWidget,&QTabWidget::currentChanged,page,[=](int index){if(index==0)reload();});
+    reload();
+}
+
 void DialogManageRoutes::reloadProfileItems() {
     if (chainList.empty()) {
         MessageBoxWarning(tr("Invalid state"), tr("The list of routing profiles is empty, this should be an unreachable state, crashes may occur now"));
@@ -258,6 +587,7 @@ void DialogManageRoutes::reloadProfileItems() {
         row->setFlags(row->flags() | Qt::ItemIsUserCheckable);
         row->setCheckState(item == currentRoute ? Qt::Checked : Qt::Unchecked);
     }
+    emit profilesReloaded();
 }
 
 // The checked profile is the one in use, so checking another moves the mark and unchecking it puts it back.
@@ -813,50 +1143,7 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
     }, nullptr, Validation::Severity::Error, ui->warp_mode_l->text());
     form->markAll();
 
-    // Leave DNS, egress and advanced profile management available behind the summary.
-    if(parent && parent->findChild<QWidget*>("desk")) {
-        auto *summary=new QWidget;
-        auto *column=new QVBoxLayout(summary);column->setContentsMargins(0,16,0,0);column->setSpacing(14);
-        auto *tools=new QHBoxLayout;column->addLayout(tools);
-        auto *profile=new QComboBox;auto *search=new QLineEdit;search->setPlaceholderText("Найти правило");
-        auto *edit=new QPushButton("Изменить правила");tools->addWidget(profile);tools->addStretch();tools->addWidget(search);tools->addWidget(edit);
-        auto *note=new QLabel("Правила проверяются сверху вниз до первого совпадения.");column->addWidget(note);
-        auto *table=new QTableWidget(0,4);column->addWidget(table,1);
-        table->setHorizontalHeaderLabels({"Название","Условие","Действие","Вкл."});table->setShowGrid(false);table->verticalHeader()->hide();table->verticalHeader()->setDefaultSectionSize(46);
-        table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);table->horizontalHeader()->setSectionResizeMode(3,QHeaderView::Fixed);table->setColumnWidth(3,60);
-        table->setEditTriggers(QAbstractItemView::NoEditTriggers);table->setSelectionBehavior(QAbstractItemView::SelectRows);
-        auto *fallback=new QLabel;fallback->setTextFormat(Qt::PlainText);column->addWidget(fallback);
-        auto routeName=[](int id)->QString{switch(id){case Configs::proxyID:return "Через прокси";case Configs::directID:return "Напрямую";case Configs::blockID:return "Блокировать";case Configs::warpBypassID:return "WARP";default:return QString("Сервер %1").arg(id);}};
-        auto render=[=,this]{
-            int idx=profile->currentIndex();if(idx<0||idx>=chainList.size())return;
-            const auto draft=chainList[idx];table->setRowCount(0);
-            note->setText(draft->isRaw?"Для этого профиля используется конфигурация JSON.":"Правила проверяются сверху вниз до первого совпадения.");
-            fallback->setText(draft->isRaw?QString():"Остальной трафик     ·     "+routeName(draft->defaultOutboundID));
-            for(int i=0;i<draft->Rules.size();++i){
-                const auto rule=draft->Rules[i];QStringList types;
-                if(rule->ip_is_private||rule->source_ip_is_private)types<<"Частные IP";
-                if(!rule->ip_cidr.empty()||!rule->source_ip_cidr.empty())types<<"IP";
-                if(!rule->domain.empty()||!rule->domain_suffix.empty()||!rule->domain_keyword.empty()||!rule->domain_regex.empty())types<<"Домены";
-                if(!rule->process_name.empty()||!rule->process_path.empty()||!rule->process_path_regex.empty())types<<"Приложения";
-                if(!rule->rule_set.empty())types<<"Наборы правил";
-                QStringList cells{rule->name.isEmpty()?QString("Правило %1").arg(i+1):rule->name,types.isEmpty()?Configs::ruleTypeToString(Configs::ruleType(rule->type)):types.join(", "),rule->action=="route"?routeName(rule->outboundID):rule->action};
-                if(!cells.join(" ").contains(search->text(),Qt::CaseInsensitive))continue;
-                int row=table->rowCount();table->insertRow(row);for(int c=0;c<3;c++)table->setItem(row,c,new QTableWidgetItem(cells[c]));
-                auto *enabled=new QCheckBox;enabled->setChecked(!rule->disabled);enabled->setAccessibleName(cells[0]);table->setCellWidget(row,3,enabled);
-                connect(enabled,&QCheckBox::toggled,this,[this,idx,i](bool on){
-                    if(idx>=chainList.size()||i>=chainList[idx]->Rules.size())return;
-                    auto copy=std::make_shared<Configs::RouteProfile>(*chainList[idx]);copy->Rules[i]->disabled=!on;
-                    if(currentRoute==chainList[idx])currentRoute=copy;chainList[idx]=copy;editedIds.insert(copy->id);
-                });
-            }
-        };
-        auto reload=[=,this]{QSignalBlocker block(profile);profile->clear();for(auto p:chainList)profile->addItem(p->name);profile->setCurrentIndex(chainList.indexOf(currentRoute));render();};
-        connect(search,&QLineEdit::textChanged,summary,render);connect(profile,&QComboBox::currentIndexChanged,summary,render);
-        connect(edit,&QPushButton::clicked,summary,[=,this]{ui->route_profiles->setCurrentRow(profile->currentIndex());on_edit_route_clicked();});
-        connect(ui->route_profiles->model(),&QAbstractItemModel::rowsInserted,summary,reload,Qt::QueuedConnection);
-        ui->tabWidget->insertTab(0,summary,"Правила");ui->tabWidget->setCurrentIndex(0);
-        connect(ui->tabWidget,&QTabWidget::currentChanged,summary,[=](int index){if(index==0)reload();});reload();
-    }
+    if (parent && parent->findChild<QWidget*>("desk")) setupSummary();
     ADD_ASTERISK(this)
     // The size it was last closed at, which the layout still grows to its minimum; else the .ui geometry, grown once a translation outgrows it.
     const QStringList savedSize = snapshot_.routing_settings_size.split('x');
@@ -1079,6 +1366,8 @@ void DialogManageRoutes::on_new_route_clicked() {
     auto newProfile = Configs::dataManager->routesRepo->NewRouteProfile();
     auto onCreated = [=, this](const std::shared_ptr<Configs::RouteProfile>& chain) {
         chainList << chain;
+        // New drafts remain local to the outer form, including edits to preset copies.
+        if (chain->id<0) {reloadProfileItems();return;}
         // Saved at once: Cancel here must not undo the editor's Save.
         if (const auto error = Engine::RouteService::Commit({chain}, {})) MessageBoxWarning(windowTitle(), error->message);
         reloadProfileItems();
@@ -1130,7 +1419,9 @@ void DialogManageRoutes::applyImportedProfile(const std::shared_ptr<Configs::Rou
         routeChainWidget->show();
         connect(routeChainWidget, &RouteItem::settingsChanged, this, [=, this](const std::shared_ptr<Configs::RouteProfile>& chain) {
             chainList << chain;
-            // Saved at once: Cancel here must not undo the editor's Save.
+            // New drafts remain local to the outer form, including edits to preset copies.
+        if (chain->id<0) {reloadProfileItems();return;}
+        // Saved at once: Cancel here must not undo the editor's Save.
             if (const auto error = Engine::RouteService::Commit({chain}, {})) MessageBoxWarning(windowTitle(), error->message);
             reloadProfileItems();
         });
@@ -1208,7 +1499,7 @@ void DialogManageRoutes::on_import_route_clicked()
 
     auto layout = new QGridLayout(w);
     auto tEdit = new QTextEdit(w);
-    tEdit->setPlaceholderText(tr("Paste a Throne route link, a remoteRoute link, a base64 blob, or a JSON rule array"));
+    tEdit->setPlaceholderText(tr("Paste a NoctWadePC route link, a remoteRoute link, a base64 blob, or a JSON rule array"));
     layout->addWidget(tEdit, 0, 0);
 
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Horizontal, w);
@@ -1262,6 +1553,8 @@ void DialogManageRoutes::on_edit_route_clicked() {
     auto onEdited = [=, this](const std::shared_ptr<Configs::RouteProfile>& chain) {
         if (currentRoute == chainList[idx]) currentRoute = chain;
         chainList[idx] = chain;
+        // New drafts remain local to the outer form, including edits to preset copies.
+        if (chain->id<0) {reloadProfileItems();return;}
         // Saved at once: Cancel here must not undo the editor's Save.
         if (const auto error = Engine::RouteService::Commit({chain}, {})) {
             editedIds.insert(chain->id);

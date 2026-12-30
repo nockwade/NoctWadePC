@@ -129,12 +129,12 @@ RawRouteItem::RawRouteItem(QWidget* parent, const std::shared_ptr<Configs::Route
 
     preventCheck = new QCheckBox(tr("Prevent modifications"), this);
     preventCheck->setChecked(chain->preventModifications);
-    preventCheck->setToolTip(tr("Use the route object as written, without Throne's DNS and Xray additions."));
+    preventCheck->setToolTip(tr("Use the route object as written, without NoctWadePC's DNS and Xray additions."));
     routeLayout->addWidget(preventCheck);
 
     jsonEdit = new RawRouteEdit(this);
     if (auto validator = JsonEdit::SingBoxValidator(JsonEdit::SingBox::Route)) {
-        // Throne writes profile ids where sing-box writes outbound tags; TranslateRawOutbounds swaps them at build time.
+        // NoctWadePC writes profile ids where sing-box writes outbound tags; TranslateRawOutbounds swaps them at build time.
         validator->AllowExtraType(QStringLiteral("outbound"), JsonEdit::ValueType::Number);
         validator->AllowExtraType(QStringLiteral("final"), JsonEdit::ValueType::Number);
         routeValidator = validator;

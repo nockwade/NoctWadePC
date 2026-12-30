@@ -48,7 +48,7 @@ namespace Configs {
             constexpr auto xrayFullConfigIn = XrayFullConfigBridgeTag;
 
             constexpr auto adblockRuleSet = adblockRuleSetTag;
-            constexpr auto privateRangesRuleSet = "throne-private-ranges";
+            constexpr auto privateRangesRuleSet = "noctwade-private-ranges";
 
             constexpr auto mainChainPrefix = "config";
             constexpr auto routeChainPrefix = "route";

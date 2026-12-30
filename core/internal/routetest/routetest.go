@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"ThroneCore/internal/rulematch"
+	"NoctWadePCCore/internal/rulematch"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/sniff"

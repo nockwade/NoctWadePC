@@ -52,8 +52,10 @@ int main(int argc, char **argv) {
         CHECK(QDir::setCurrent(before));
         return 0;
     }
-    CHECK(presets().size() == 10 && presets().first() == "Original");
+    CHECK(presets().size() == 9 && presets().first() == "Original");
     CHECK(preset("CRT Terminal").sidebar && preset("CRT Terminal").scene == Map);
+    CHECK(!presets().contains("Midnight") && canonicalTheme("midnight")=="Violet");
+    CHECK(preset("Paper").dial==SerifDial && preset("Midnight").dial==OrbitDial);
     CHECK(preset("Terminal").name == "Original");
 
     for (const auto &alias : {"Luna", "Noctwade", "Nockwade"}) {
@@ -81,7 +83,7 @@ int main(int argc, char **argv) {
         CHECK(copy.focus==builtIn.focus && copy.effect==builtIn.effect && copy.buttonPosition==builtIn.buttonPosition);
     }
     CHECK(scenes.size()==7 && shapes.size()==6);
-    CHECK(preset("Signal").effect==Waves && preset("Midnight").scene==Orbit);
+    CHECK(preset("Signal").effect==Waves && preset("Violet").scene==Orbit);
     CHECK(preset("Graphite").shape==Machined && preset("Eclipse").shape==Eclipse);
     auto waves=preset("Signal"); waves.waveSpeed=175; waves.simpleSwitches=false;
     Look restored;

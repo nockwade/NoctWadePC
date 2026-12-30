@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"unsafe"
 
-	"ThroneCore/internal/ipc"
-	"ThroneCore/internal/parentcheck"
+	"NoctWadePCCore/internal/ipc"
+	"NoctWadePCCore/internal/parentcheck"
 
 	"golang.org/x/sys/windows"
 )
@@ -39,7 +39,7 @@ var attachedChild bool
 func IsAttached() bool { return attachedChild }
 
 // RunAttach is the elevated copy the task starts as --attach <B> <arg0>: it takes over the stub's stdio, job and, in core
-// mode, Throne's IPC pipe, then calls run, which must not return.
+// mode, NoctWadePC's IPC pipe, then calls run, which must not return.
 func RunAttach(args []string, run func(Attached)) {
 	attached := attach(args)
 	attachedChild = true
@@ -97,7 +97,7 @@ func attach(args []string) Attached {
 	// Held until exit, like the stub's handle: neither pid can be reused while the watchers wait on it.
 	gui, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(req.GuiPID))
 	if err != nil {
-		c.fail("open Throne's process: %v", err)
+		c.fail("open NoctWadePC's process: %v", err)
 	}
 	if err = c.verifyGUI(gui, uint32(req.GuiPID), g.Gui); err != nil {
 		c.fail("%v", err)
@@ -230,7 +230,7 @@ func (c *child) verifyStub(core string) error {
 func (c *child) verifyGUI(gui windows.Handle, guiPID uint32, want string) error {
 	path, err := parentcheck.ImagePath(gui)
 	if err != nil {
-		return fmt.Errorf("read Throne's executable: %w", err)
+		return fmt.Errorf("read NoctWadePC's executable: %w", err)
 	}
 	if !strings.EqualFold(path, parentcheck.FinalPath(want)) {
 		return fmt.Errorf("the stub's parent is %q, not the granted %q", path, want)
@@ -361,7 +361,7 @@ func setOwnerToUser() error {
 	return windows.SetTokenInformation(token, windows.TokenOwner, (*byte)(unsafe.Pointer(&owner)), uint32(unsafe.Sizeof(owner)))
 }
 
-// takePipe adopts Throne's IPC pipe, which the stub dials only once this process is ready to serve it.
+// takePipe adopts NoctWadePC's IPC pipe, which the stub dials only once this process is ready to serve it.
 func (c *child) takePipe(scanner *bufio.Scanner, guiPID int) net.Conn {
 	line, err := scanLine(scanner, 0)
 	if err != nil {

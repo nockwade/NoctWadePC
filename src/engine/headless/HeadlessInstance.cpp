@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include "include/engine/headless/HeadlessInstance.h"
 
 #include <cstdio>
@@ -35,7 +36,7 @@ namespace Engine::HeadlessInstance {
         constexpr int kHeadlessInstanceIdleMs = 5000;
         constexpr int kHeadlessInstanceClientMs = 3000;
         constexpr qsizetype kHeadlessInstanceMaxReply = 1 << 20;
-        constexpr char kHeadlessInstanceAnswered[] = "throneHeadlessAnswered";
+        constexpr char kHeadlessInstanceAnswered[] = "noctwadeHeadlessAnswered";
         constexpr char kHeadlessInstanceForbidden[] = "ERR forbidden";
 
         QString headlessInstanceHash(const QDir &wd) {
@@ -48,14 +49,14 @@ namespace Engine::HeadlessInstance {
         // not ours alone; without create nothing is made, and a missing dir is fine (nothing listens in it).
         QString headlessInstancePrivateDir(bool create, QString *why) {
             const auto euid = ::geteuid();
-            QByteArray dir = QByteArrayLiteral("/tmp/throne-") + QByteArray::number(qulonglong(euid));
+            QByteArray dir = QByteArrayLiteral("/tmp/noctwade-") + QByteArray::number(qulonglong(euid));
             if (euid == 0) {
                 // Under a root-only parent: no user can pre-create it.
 #ifdef Q_OS_MACOS
-                dir = QByteArrayLiteral("/var/run/throne");
+                dir = QByteArrayLiteral("/var/run/noctwade");
 #else
                 struct stat run{};
-                dir = ::stat("/run", &run) == 0 && S_ISDIR(run.st_mode) ? QByteArrayLiteral("/run/throne") : QByteArrayLiteral("/var/run/throne");
+                dir = ::stat("/run", &run) == 0 && S_ISDIR(run.st_mode) ? QByteArrayLiteral("/run/noctwade") : QByteArrayLiteral("/var/run/noctwade");
 #endif
             }
             struct stat st{};
@@ -112,11 +113,11 @@ namespace Engine::HeadlessInstance {
             return out;
         }
 
-        // Scheme and the throne:// action only: the query can carry subscription tokens.
+        // Scheme and the noctwade:// action only: the query can carry subscription tokens.
         QString headlessInstanceLinkLabel(const QString &line) {
             const QUrl url(line);
             const auto scheme = url.scheme().toLower();
-            if (scheme == QLatin1String("throne") && !url.host().isEmpty()) return QStringLiteral("throne://") + headlessInstancePrintable(url.host());
+            if (Origin::isScheme(scheme) && !url.host().isEmpty()) return QStringLiteral("noctwade://") + headlessInstancePrintable(url.host());
             return scheme + QStringLiteral("://");
         }
 
@@ -126,8 +127,8 @@ namespace Engine::HeadlessInstance {
                 LOG_DEBUG(QStringLiteral("[Instance] HELLO from %1").arg(headlessInstancePrintable(line.mid(6).trimmed())));
                 return QStringLiteral("HEADLESS pid=%1 version=%2").arg(QCoreApplication::applicationPid()).arg(QStringLiteral(NKR_VERSION)).toUtf8();
             }
-            if (line.startsWith(QLatin1String("throne://"), Qt::CaseInsensitive) || line.startsWith(QLatin1String("file://"), Qt::CaseInsensitive)) {
-                LOG_WARN(QStringLiteral("[Instance] Refused a %1 link from another launch: headless Throne takes links and files through thronectl.")
+            if (Origin::isLink(line) || line.startsWith(QLatin1String("file://"), Qt::CaseInsensitive)) {
+                LOG_WARN(QStringLiteral("[Instance] Refused a %1 link from another launch: headless NoctWadePC takes links and files through noctwadectl.")
                              .arg(headlessInstanceLinkLabel(line)));
                 return QByteArrayLiteral("REJECT headless");
             }
@@ -195,10 +196,10 @@ namespace Engine::HeadlessInstance {
                 // A service's pipe admits SYSTEM and Administrators; any other headless admits only the account it runs as.
                 if (socket.error() == QLocalSocket::SocketAccessError) {
                     if (Sys::ServiceManager::RunningAsLocalSystem() || Sys::ServiceManager::SelfElevated()) {
-                        LOG_WARN(QStringLiteral("[Instance] Not talking to %1: access denied. That headless Throne admits only the "
+                        LOG_WARN(QStringLiteral("[Instance] Not talking to %1: access denied. That headless NoctWadePC admits only the "
                                                 "account it runs as.").arg(socketName));
                     } else {
-                        LOG_WARN(QStringLiteral("[Instance] Not talking to %1: access denied. A headless Throne running as a service or "
+                        LOG_WARN(QStringLiteral("[Instance] Not talking to %1: access denied. A headless NoctWadePC running as a service or "
                                                 "as LocalSystem admits only Administrators and SYSTEM (run this from an elevated prompt); "
                                                 "any other admits only the account it runs as.").arg(socketName));
                         if (denied != nullptr) *denied = true;
@@ -281,13 +282,13 @@ namespace Engine::HeadlessInstance {
         }
 
         QString headlessInstanceNoAnswerHint(const QString &where) {
-            return QStringLiteral("No headless Throne answered on %1. Pass the service's --data-dir and run as the user it runs as.")
+            return QStringLiteral("No headless NoctWadePC answered on %1. Pass the service's --data-dir and run as the user it runs as.")
                 .arg(where);
         }
 
         bool headlessInstanceRefused(const Reply &reply, const QString &where) {
             if (!reply.answered || reply.line.trimmed() != kHeadlessInstanceForbidden) return false;
-            headlessInstanceNote(QStringLiteral("The headless Throne on %1 answers only Administrators and SYSTEM: run this from an "
+            headlessInstanceNote(QStringLiteral("The headless NoctWadePC on %1 answers only Administrators and SYSTEM: run this from an "
                                                 "elevated prompt.")
                                      .arg(where));
             return true;
@@ -297,7 +298,7 @@ namespace Engine::HeadlessInstance {
     QString SocketName(const QDir &wd, bool create) {
 #ifdef Q_OS_WIN
         Q_UNUSED(create)
-        return QStringLiteral("throne-headless-") + headlessInstanceHash(wd);
+        return QStringLiteral("noctwade-headless-") + headlessInstanceHash(wd);
 #else
         // sun_path is 104 bytes on macOS and 108 on Linux.
         const auto path = QDir(wd.absoluteFilePath(QStringLiteral("config"))).absoluteFilePath(QStringLiteral(".instance"));
@@ -403,19 +404,19 @@ namespace Engine::HeadlessInstance {
         if (!api.isEmpty()) {
             const auto state = api.value(QStringLiteral("state")).toString();
             if (state == QLatin1String("off")) {
-                headlessInstanceNote(QStringLiteral("The Throne API of the running headless Throne is off."));
+                headlessInstanceNote(QStringLiteral("The NoctWadePC API of the running headless NoctWadePC is off."));
                 return ExitCode::NoInstance;
             }
             const auto error = api.value(QStringLiteral("error")).toString(state);
             // The port may belong to another process (retried quietly), or the key file holds no usable key.
             if (state == QLatin1String("failed") || state == QLatin1String("key_invalid")) {
-                headlessInstanceNote(QStringLiteral("The Throne API of the running headless Throne is not listening (%1).").arg(error));
+                headlessInstanceNote(QStringLiteral("The NoctWadePC API of the running headless NoctWadePC is not listening (%1).").arg(error));
                 return ExitCode::NoInstance;
             }
             RemoteApi::Overlay listen;
             QString why;
             if (!RemoteApi::ParseListen(api.value(QStringLiteral("listen")).toString(), &listen, &why) || !listen.port.has_value()) {
-                headlessInstanceNote(QStringLiteral("The running headless Throne reported no API address."));
+                headlessInstanceNote(QStringLiteral("The running headless NoctWadePC reported no API address."));
                 return ExitCode::NoInstance;
             }
             address = headlessInstanceConnectAddress(listen.address, *listen.port);
@@ -427,11 +428,11 @@ namespace Engine::HeadlessInstance {
             }
         } else {
             const auto defaultKeyFile = QDir(wd.absoluteFilePath(QStringLiteral("config"))).absoluteFilePath(QStringLiteral("api.key"));
-            headlessInstanceNote(reply.answered ? QStringLiteral("The headless Throne is still starting; using the flags, the environment and %1.").arg(defaultKeyFile)
-                                                : QStringLiteral("No headless Throne answered on %1; using the flags, the environment and %2.")
+            headlessInstanceNote(reply.answered ? QStringLiteral("The headless NoctWadePC is still starting; using the flags, the environment and %1.").arg(defaultKeyFile)
+                                                : QStringLiteral("No headless NoctWadePC answered on %1; using the flags, the environment and %2.")
                                                       .arg(headlessInstanceWhere(wd), defaultKeyFile));
             if (overlay.enabled.has_value() && !*overlay.enabled) {
-                headlessInstanceNote(QStringLiteral("The Throne API is turned off (--api-listen or THRONE_API_LISTEN)."));
+                headlessInstanceNote(QStringLiteral("The NoctWadePC API is turned off (--api-listen or NOCTWADE_API_LISTEN)."));
                 return ExitCode::NoInstance;
             }
             address = overlay.port.has_value() ? headlessInstanceConnectAddress(overlay.address.isNull() ? QHostAddress(QHostAddress::LocalHost) : overlay.address, *overlay.port)
@@ -440,14 +441,14 @@ namespace Engine::HeadlessInstance {
             else if (QFileInfo::exists(defaultKeyFile)) keyFile = defaultKeyFile;
         }
 
-        // Exported: eval of a bare assignment leaves it out of thronectl's environment.
-        headlessInstancePrint(stdout, (QStringLiteral("export THRONE_ADDR=") + headlessInstanceShellValue(address)).toLocal8Bit());
+        // Exported: eval of a bare assignment leaves it out of noctwadectl's environment.
+        headlessInstancePrint(stdout, (QStringLiteral("export ") + QLatin1String(Origin::legacyEnv) + QStringLiteral("ADDR=") + headlessInstanceShellValue(address)).toLocal8Bit());
         if (keyFile.isEmpty()) {
             headlessInstanceNote(QStringLiteral("The API key is not in a file (it comes from the settings, or none was created yet); "
-                                                "give thronectl THRONE_KEY or --key-file."));
+                                                "give noctwadectl NOCTWADE_KEY or --key-file."));
             return ExitCode::NoInstance;
         }
-        headlessInstancePrint(stdout, (QStringLiteral("export THRONE_KEY_FILE=") + headlessInstanceShellValue(keyFile)).toLocal8Bit());
+        headlessInstancePrint(stdout, (QStringLiteral("export ") + QLatin1String(Origin::legacyEnv) + QStringLiteral("KEY_FILE=") + headlessInstanceShellValue(keyFile)).toLocal8Bit());
         return ExitCode::Ok;
     }
 } // namespace Engine::HeadlessInstance

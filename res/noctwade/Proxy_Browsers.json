@@ -1,0 +1,39 @@
+{
+  "kind": "noctwade-route-profile",
+  "v": 1,
+  "name": "Только браузеры",
+  "default_outbound": "direct",
+  "rules": [
+    {
+      "type": "custom",
+      "name": "Локальная сеть",
+      "action": "route",
+      "outbound": "direct",
+      "ip_is_private": true,
+      "domain_suffix": [
+        "lan",
+        "local",
+        "localdomain",
+        "localhost",
+        "home.arpa"
+      ],
+      "domain_regex": [
+        "^[a-zA-Z0-9_-]+$"
+      ]
+    },
+    {
+      "type": "custom",
+      "name": "Только браузеры",
+      "action": "route",
+      "outbound": "proxy",
+      "process_name": [
+        "chrome.exe",
+        "msedge.exe",
+        "firefox.exe",
+        "opera.exe",
+        "brave.exe",
+        "browser.exe"
+      ]
+    }
+  ]
+}

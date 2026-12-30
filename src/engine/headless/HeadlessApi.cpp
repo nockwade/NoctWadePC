@@ -57,7 +57,7 @@ namespace Engine::HeadlessApi {
 
         struct HeadlessApiValue {
             QString text;
-            // "--api-listen" or "THRONE_API_LISTEN", for messages.
+            // "--api-listen" or "NOCTWADE_API_LISTEN", for messages.
             QString origin;
             RemoteApi::ConfigSource source = RemoteApi::ConfigSource::Default;
         };
@@ -123,8 +123,8 @@ namespace Engine::HeadlessApi {
             return bindAddress;
         }
 
-        // A Throne API speaks first: exactly kServerHelloSize random bytes right after the accept, then it waits for the client.
-        bool headlessApiThroneAnswers(const QHostAddress &bindAddress, quint16 port) {
+        // A NoctWadePC API speaks first: exactly kServerHelloSize random bytes right after the accept, then it waits for the client.
+        bool headlessApiNoctWadePCAnswers(const QHostAddress &bindAddress, quint16 port) {
             QTcpSocket socket;
             socket.setProxy(QNetworkProxy::NoProxy);
             socket.connectToHost(headlessApiProbeTarget(bindAddress), port);
@@ -138,9 +138,9 @@ namespace Engine::HeadlessApi {
                 const int left = int(kHeadlessApiProbeMs - clock.elapsed());
                 if (left <= 0 || !socket.waitForReadyRead(left)) break;
             }
-            const bool throne = socket.bytesAvailable() == RemoteApi::kServerHelloSize;
+            const bool noctwade = socket.bytesAvailable() == RemoteApi::kServerHelloSize;
             socket.abort();
-            return throne;
+            return noctwade;
         }
 
         // A throwaway listener, closed at once: only a free port reaches the worker, which logs every failed bind.
@@ -173,7 +173,7 @@ namespace Engine::HeadlessApi {
                      RemoteApi::Overlay *out, QString *error) {
         out->headless = true;
 
-        if (const auto listen = headlessApiLookup(parser, env, HeadlessCli::kApiListen, "THRONE_API_LISTEN")) {
+        if (const auto listen = headlessApiLookup(parser, env, HeadlessCli::kApiListen, "NOCTWADE_API_LISTEN")) {
             QString why;
             if (!RemoteApi::ParseListen(listen->text, out, &why)) {
                 *error = QStringLiteral("%1: %2").arg(listen->origin, why);
@@ -182,7 +182,7 @@ namespace Engine::HeadlessApi {
             out->listenSource = listen->source;
         }
 
-        if (const auto keyFile = headlessApiLookup(parser, env, HeadlessCli::kApiKeyFile, "THRONE_API_KEY_FILE")) {
+        if (const auto keyFile = headlessApiLookup(parser, env, HeadlessCli::kApiKeyFile, "NOCTWADE_API_KEY_FILE")) {
             if (keyFile->text.trimmed().isEmpty()) {
                 *error = QStringLiteral("%1 needs a file path").arg(keyFile->origin);
                 return ExitCode::Usage;
@@ -193,17 +193,17 @@ namespace Engine::HeadlessApi {
 
         if (parser.isSet(QString::fromLatin1(HeadlessCli::kApiAdminLan))) {
             out->adminLan = true;
-        } else if (const auto text = env.value(QStringLiteral("THRONE_API_ADMIN_LAN")); !text.isEmpty()) {
+        } else if (const auto text = env.value(QStringLiteral("NOCTWADE_API_ADMIN_LAN")); !text.isEmpty()) {
             bool on = false;
             if (!headlessApiParseBool(text, &on)) {
-                *error = QStringLiteral("THRONE_API_ADMIN_LAN: \"%1\" is not 1/true/yes/on or 0/false/no/off").arg(text);
+                *error = QStringLiteral("NOCTWADE_API_ADMIN_LAN: \"%1\" is not 1/true/yes/on or 0/false/no/off").arg(text);
                 return ExitCode::Usage;
             }
             out->adminLan = on;
         }
 
         // An empty value (an unset shell or compose variable) must not silently widen the list to every address.
-        if (const auto allow = headlessApiLookup(parser, env, HeadlessCli::kApiAllow, "THRONE_API_ALLOW", true)) {
+        if (const auto allow = headlessApiLookup(parser, env, HeadlessCli::kApiAllow, "NOCTWADE_API_ALLOW", true)) {
             QString why;
             if (!headlessApiValidAllow(allow->text, &why)) {
                 *error = QStringLiteral("%1: %2").arg(allow->origin, why);
@@ -221,7 +221,7 @@ namespace Engine::HeadlessApi {
             overlay->key = file.key;
             return ExitCode::Ok;
         }
-        *error = QStringLiteral("The API key file %1 is not usable: %2. Create one with: thronectl keygen -o %1").arg(overlay->keyFile, file.error);
+        *error = QStringLiteral("The API key file %1 is not usable: %2. Create one with: noctwadectl keygen -o %1").arg(overlay->keyFile, file.error);
         return ExitCode::Config;
     }
 
@@ -244,14 +244,14 @@ namespace Engine::HeadlessApi {
                 overlay.key = file.key;
                 if (file.replaced) {
                     LOG_WARN(QStringLiteral("[API] The key file %1 held no key (an interrupted first start?); created a new one. Clients "
-                                            "need it again: Throne --headless --print-connection").arg(overlay.defaultKeyFile));
+                                            "need it again: NoctWadePC --headless --print-connection").arg(overlay.defaultKeyFile));
                 } else if (file.created) {
-                    LOG_INFO(QStringLiteral("[API] Created the key file %1 (owner only); Throne --headless --print-connection tells "
-                                            "thronectl where to find it.").arg(overlay.defaultKeyFile));
+                    LOG_INFO(QStringLiteral("[API] Created the key file %1 (owner only); NoctWadePC --headless --print-connection tells "
+                                            "noctwadectl where to find it.").arg(overlay.defaultKeyFile));
                 }
             } else {
                 state.keyError = QStringLiteral("the key file %1 is not usable: %2; delete it to have a new key created at the next "
-                                                "start, or write one with: thronectl keygen -o %1").arg(overlay.defaultKeyFile, file.error);
+                                                "start, or write one with: noctwadectl keygen -o %1").arg(overlay.defaultKeyFile, file.error);
                 LOG_WARN(QStringLiteral("[API] Not listening: %1").arg(state.keyError));
             }
         }
@@ -278,7 +278,7 @@ namespace Engine::HeadlessApi {
                 // A key file's problem and its remedy were logged when it was read.
                 LOG_WARN(QStringLiteral("[API] Not listening on %1: the key is missing or invalid (%2)%3")
                              .arg(listen, headlessApiDescribe(effective),
-                                  effective.keyFile.isEmpty() ? QStringLiteral("; pass --api-key-file FILE (or THRONE_API_KEY_FILE)")
+                                  effective.keyFile.isEmpty() ? QStringLiteral("; pass --api-key-file FILE (or NOCTWADE_API_KEY_FILE)")
                                                               : QString()));
                 return {};
             case RemoteApi::ApplyResult::State::BindFailed:
@@ -286,15 +286,15 @@ namespace Engine::HeadlessApi {
         }
         if (!effective.explicitListen) {
             // At boot the holder is the instance that won the port; a retry could take it in that one's restart gap, for good.
-            if (result.error == QAbstractSocket::AddressInUseError && headlessApiThroneAnswers(bindAddress, config.port)) {
-                LOG_WARN(QStringLiteral("[API] Not listening on %1 (%2): another Throne instance's API holds it; give this one "
-                                        "--api-listen PORT (or THRONE_API_LISTEN)")
+            if (result.error == QAbstractSocket::AddressInUseError && headlessApiNoctWadePCAnswers(bindAddress, config.port)) {
+                LOG_WARN(QStringLiteral("[API] Not listening on %1 (%2): another NoctWadePC instance's API holds it; give this one "
+                                        "--api-listen PORT (or NOCTWADE_API_LISTEN)")
                              .arg(listen, headlessApiDescribe(effective)));
                 return {};
             }
             headlessApiState().quietRetry = true;
             LOG_WARN(QStringLiteral("[API] Not listening on %1 (%2): %3; retrying quietly every %4 s. --api-listen PORT (or "
-                                    "THRONE_API_LISTEN) picks another port")
+                                    "NOCTWADE_API_LISTEN) picks another port")
                          .arg(listen, headlessApiDescribe(effective), result.text)
                          .arg(kHeadlessApiQuietRetryMs / 1000));
             return {};
@@ -377,9 +377,9 @@ namespace Engine::HeadlessApi {
             const auto address = headlessApiBindAddress(effective.config);
             const auto port = effective.config.port;
             const auto listen = headlessApiListenText(address, port);
-            if (headlessApiThroneAnswers(address, port)) {
-                LOG_WARN(QStringLiteral("[API] Another Throne instance's API holds %1; give this one --api-listen PORT (or "
-                                        "THRONE_API_LISTEN)").arg(listen));
+            if (headlessApiNoctWadePCAnswers(address, port)) {
+                LOG_WARN(QStringLiteral("[API] Another NoctWadePC instance's API holds %1; give this one --api-listen PORT (or "
+                                        "NOCTWADE_API_LISTEN)").arg(listen));
                 stop();
                 return;
             }

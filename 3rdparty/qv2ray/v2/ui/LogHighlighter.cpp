@@ -33,7 +33,7 @@ namespace Qv2ray::ui {
             return re;
         }
 
-        const QRegularExpression &throneParts() {
+        const QRegularExpression &clientParts() {
             static const QRegularExpression re(QStringLiteral(R"re(^\[([A-Za-z][A-Za-z ]{0,20})\] )re"));
             return re;
         }
@@ -103,7 +103,7 @@ namespace Qv2ray::ui {
             if (text.isEmpty()) return p;
             const QChar first = text.front();
             if (first == u'[') {
-                const auto match = throneParts().match(text);
+                const auto match = clientParts().match(text);
                 if (match.hasMatch()) {
                     p.level = levelFromWord(match.capturedView(1));
                     p.levelWord = {0, static_cast<int>(match.capturedLength(0)) - 1};

@@ -32,7 +32,7 @@ namespace Sys::ServiceManager {
         constexpr DWORD kServiceManagerWinConsoleWaitMs = 4500;
         constexpr qint64 kServiceManagerWinMaxHintMs = 10 * 60 * 1000;
         constexpr size_t kServiceManagerWinMaxHeld = 4;
-        constexpr wchar_t kServiceManagerWinWindowClass[] = L"ThroneHeadlessWindow";
+        constexpr wchar_t kServiceManagerWinWindowClass[] = L"NoctWadePCHeadlessWindow";
         constexpr wchar_t kServiceManagerWinOwnedSddl[] = L"O:SYG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
         constexpr wchar_t kServiceManagerWinDaclSddl[] = L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
         // FOLDERID_ProgramData, spelled out so no uuid import library is needed.
@@ -506,7 +506,7 @@ namespace Sys::ServiceManager {
             if (!trusted) return QStringLiteral("owned by %1, not SYSTEM or Administrators; remove it").arg(ownerText);
 
             // A handle opened while others could write here keeps that access after the DACL changes and can still turn the empty
-            // dir into a junction, so such a dir is refused before anything is changed (Throne's own dirs never grant it).
+            // dir into a junction, so such a dir is refused before anything is changed (NoctWadePC's own dirs never grant it).
             PACL current = nullptr;
             PSECURITY_DESCRIPTOR currentSecurity = nullptr;
             if (const DWORD read = GetSecurityInfo(directory, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &current,
@@ -531,7 +531,7 @@ namespace Sys::ServiceManager {
             constexpr SECURITY_INFORMATION what = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
             if (GetSecurityDescriptorDacl(wanted, &present, &dacl, &defaulted) && present && dacl != nullptr) {
                 code = SetSecurityInfo(directory, SE_FILE_OBJECT, what, nullptr, nullptr, dacl, nullptr);
-                // By name as well: only SetNamedSecurityInfoW pushes the inheritable ACEs down to throne.db, api.key and the rest (T12).
+                // By name as well: only SetNamedSecurityInfoW pushes the inheritable ACEs down to noctwade.db, api.key and the rest (T12).
                 if (code == ERROR_SUCCESS) {
                     code = SetNamedSecurityInfoW(target.data(), SE_FILE_OBJECT, what, nullptr, nullptr, dacl, nullptr);
                 }
@@ -628,9 +628,9 @@ namespace Sys::ServiceManager {
             return;
         }
         // Top level and never shown: an HWND_MESSAGE window gets no WM_QUERYENDSESSION, WM_ENDSESSION or taskkill WM_CLOSE (T20).
-        if (CreateWindowExW(0, kServiceManagerWinWindowClass, L"Throne headless", WS_OVERLAPPED, 0, 0, 0, 0, nullptr, nullptr, instance,
+        if (CreateWindowExW(0, kServiceManagerWinWindowClass, L"NoctWadePC headless", WS_OVERLAPPED, 0, 0, 0, 0, nullptr, nullptr, instance,
                             nullptr) == nullptr) {
-            state.notes << QStringLiteral("Could not create the shutdown window (taskkill and session end will not stop Throne cleanly): %1")
+            state.notes << QStringLiteral("Could not create the shutdown window (taskkill and session end will not stop NoctWadePC cleanly): %1")
                                .arg(serviceManagerWinError(GetLastError()));
         }
     }
@@ -727,7 +727,7 @@ namespace Sys::ServiceManager {
         }
         CoTaskMemFree(raw);
         if (base.isEmpty()) return {};
-        return QDir::fromNativeSeparators(base) + QStringLiteral("/Throne");
+        return QDir::fromNativeSeparators(base) + QStringLiteral("/NoctWadePC");
     }
 
     bool SecureDataDir(const QString &path, bool created, QString *error) {
@@ -859,11 +859,11 @@ namespace Sys::ServiceManager {
         if (!GetNamedPipeServerProcessId(pipe, &pid) || pid == 0) {
             return refuse(QStringLiteral("the pipe's server process is unknown: %1").arg(serviceManagerWinError(GetLastError())));
         }
-        // An elevated or SYSTEM caller can open a real Throne service; anyone else needs a pipe no other account can serve.
+        // An elevated or SYSTEM caller can open a real NoctWadePC service; anyone else needs a pipe no other account can serve.
         const auto denied = [&refuse, closedToOthers, pid] {
             if (RunningAsLocalSystem() || serviceManagerWinSelfElevated()) {
                 return refuse(
-                    QStringLiteral("PID %1 serving the pipe cannot be inspected even by an elevated caller, unlike a Throne service")
+                    QStringLiteral("PID %1 serving the pipe cannot be inspected even by an elevated caller, unlike a NoctWadePC service")
                         .arg(QString::number(pid)));
             }
             if (!closedToOthers) {

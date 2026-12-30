@@ -1,3 +1,4 @@
+#include "Origin.hpp"
 #include "include/ui/setting/dialog_integration.h"
 
 #include <include/ui/utils/GuiUtils.hpp>
@@ -154,8 +155,7 @@ void DialogIntegration::setupApiTab()
     ui->api_admin_lan->setChecked(settings.remote_api_admin_lan);
     ui->api_key->setText(savedApiKey);
     if (ui->api_enable->isChecked() && savedApiKey.isEmpty()) ui->api_key->setText(RemoteApi::KeyToText(RemoteApi::GenerateKey()));
-    ui->api_help->setText(tr("Scripts connect with thronectl or the Throne API library.").toHtmlEscaped()
-                          + QStringLiteral("<br><a href=\"https://github.com/throneproj/Throne-api\">https://github.com/throneproj/Throne-api</a>"));
+    ui->api_help->setText(tr("Use a compatible API v1 client. Keep your key private."));
 
     auto *server = RemoteApi::Server::instance();
     ui->api_status->setText(server->statusText());
@@ -205,7 +205,9 @@ void DialogIntegration::copyForScripts()
     if (ui->api_listen->currentIndex() == 1) {
         if (const auto lan = LocalNetwork::LanAddress(); !lan.isEmpty()) host = lan.contains(':') ? "[" + lan + "]" : lan;
     }
-    QApplication::clipboard()->setText(QStringLiteral("THRONE_ADDR=%1:%2\nTHRONE_KEY=%3").arg(host, QString::number(ui->api_port->value()), ui->api_key->text()));
+    const auto prefix = QString::fromLatin1(Origin::legacyEnv);
+    QApplication::clipboard()->setText(QStringLiteral("%1ADDR=%2:%3\n%1KEY=%4")
+        .arg(prefix, host, QString::number(ui->api_port->value()), ui->api_key->text()));
 }
 
 void DialogIntegration::setupCoreApisTab()
@@ -243,7 +245,7 @@ void DialogIntegration::bindCoreApiValidation()
     const QList<PortUse> ports = {
         {ui->core_box_clash_api, tr("Clash API"), [this] { return ToInt(ui->core_box_clash_api->text()); }},
         {ui->core_box_api_port, tr("sing-box API"), [this] { return ToInt(ui->core_box_api_port->text()); }},
-        {ui->api_port, tr("Throne API"), [this]() -> std::optional<qint64> {
+        {ui->api_port, tr("NoctWadePC API"), [this]() -> std::optional<qint64> {
              if (!ui->api_enable->isChecked()) return std::nullopt;
              return ui->api_port->value();
          }},

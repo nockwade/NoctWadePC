@@ -1,0 +1,13 @@
+# Stable import formats and attribution are data, not a network dependency.
+set(origin "${CMAKE_CURRENT_LIST_DIR}/../res/origin.json")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${origin}")
+file(READ "${origin}" metadata)
+foreach(key project repository legacyScheme apiV1 backupIndex)
+    string(JSON origin_${key} GET "${metadata}" ${key})
+endforeach()
+string(TOUPPER "${origin_legacyScheme}" legacyEnv)
+set(NOCTWADE_CHECKS_URL "" CACHE STRING "Optional HTTPS feed for service check definitions")
+if(NOCTWADE_CHECKS_URL AND NOT NOCTWADE_CHECKS_URL MATCHES "^https://[a-zA-Z0-9._/-]+$")
+    message(FATAL_ERROR "Expected an HTTPS service checks URL")
+endif()
+configure_file("${CMAKE_CURRENT_LIST_DIR}/../include/global/Origin.hpp.in" "${CMAKE_CURRENT_BINARY_DIR}/Origin.hpp" @ONLY)

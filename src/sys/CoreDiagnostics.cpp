@@ -54,7 +54,7 @@ namespace {
         }
 
         QJsonObject info;
-        info["throne_version"] = QStringLiteral(NKR_VERSION);
+        info["noctwade_version"] = QStringLiteral(NKR_VERSION);
         info["qt_runtime"] = QString::fromLatin1(qVersion());
         info["qt_build"] = QStringLiteral(QT_VERSION_STR);
         info["os"] = QSysInfo::prettyProductName();

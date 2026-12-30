@@ -247,17 +247,17 @@ namespace Engine::Preflight {
             if (::kill(static_cast<pid_t>(pid), 0) != 0 && errno != EPERM) return false;
             // kill() already proved it alive; a name this OS or user cannot read does not undo that.
             const QString name = Bootstrap::ProcessName(pid);
-            return name.isEmpty() || name.contains(QLatin1String("throne"), Qt::CaseInsensitive);
+            return name.isEmpty() || name.contains(QLatin1String("noctwade"), Qt::CaseInsensitive);
 #else
             const auto name = Bootstrap::ProcessName(pid);
-            return name.contains(QLatin1String("noctwade"), Qt::CaseInsensitive) || name.contains(QLatin1String("throne"), Qt::CaseInsensitive);
+            return name.contains(QLatin1String("noctwade"), Qt::CaseInsensitive);
 #endif
         }
 
         // ---- 1. build
 
         void preflightBuild(PreflightReport &report) {
-            QStringList fields{QStringLiteral("Throne " NKR_VERSION), QStringLiteral("Qt ") + QString::fromLatin1(qVersion()),
+            QStringList fields{QStringLiteral("NoctWadePC " NKR_VERSION), QStringLiteral("Qt ") + QString::fromLatin1(qVersion()),
                                QSysInfo::prettyProductName() + QLatin1Char(' ') + QSysInfo::currentCpuArchitecture()};
 #ifdef Q_OS_UNIX
             fields << QStringLiteral("kernel ") + QSysInfo::kernelVersion();
@@ -310,7 +310,7 @@ namespace Engine::Preflight {
                     if (!preflightWritable(path)) {
                         fails << shownPath + QStringLiteral(" is not writable by this user");
 #ifdef Q_OS_UNIX
-                        fixes << QStringLiteral("run Throne (and this check) as the owner of the data dir, or: sudo chown -R %1 %2")
+                        fixes << QStringLiteral("run NoctWadePC (and this check) as the owner of the data dir, or: sudo chown -R %1 %2")
                                      .arg(user, preflightQuote(wd));
 #else
                         fixes << QStringLiteral("give this user write access to it, or pass another --data-dir");
@@ -321,15 +321,15 @@ namespace Engine::Preflight {
                     if (const QStringList open = preflightOpenToOthers(path, &owner); !open.isEmpty()) {
                         if (::geteuid() == 0) {
                             fails << shownPath + QStringLiteral(": ") + open.join(QStringLiteral("; ")) +
-                                         QStringLiteral(" (Throne refuses to run as root with it)");
+                                         QStringLiteral(" (NoctWadePC refuses to run as root with it)");
                         } else {
                             warns << shownPath + QStringLiteral(": ") + open.join(QStringLiteral("; ")) +
-                                         QStringLiteral(", so other users can change the settings that name the programs Throne starts");
+                                         QStringLiteral(", so other users can change the settings that name the programs NoctWadePC starts");
                         }
                         fixes << QStringLiteral("chmod go-w %1").arg(preflightQuote(path));
                     }
                     if (owner != ::geteuid()) {
-                        warns << QStringLiteral("%1 is owned by uid %2, who controls Throne's settings").arg(shownPath).arg(owner);
+                        warns << QStringLiteral("%1 is owned by uid %2, who controls NoctWadePC's settings").arg(shownPath).arg(owner);
                     }
 #endif
                 };
@@ -347,7 +347,7 @@ namespace Engine::Preflight {
             }
 #ifdef Q_OS_UNIX
             if (const QString home = env.value(QStringLiteral("HOME")); home.isEmpty() || QDir::cleanPath(home) == QLatin1String("/")) {
-                report.info(QStringLiteral("HOME is not set (or is /): keep naming the data dir explicitly (--data-dir, THRONE_DATA_DIR or "
+                report.info(QStringLiteral("HOME is not set (or is /): keep naming the data dir explicitly (--data-dir, NOCTWADE_DATA_DIR or "
                                            "STATE_DIRECTORY)"));
             }
 #else
@@ -408,7 +408,7 @@ namespace Engine::Preflight {
             const qint64 hello = HeadlessInstance::Hello(dataDir.wd, QStringLiteral("--check"), preflightHelloMs);
             if (hello > 0) {
                 instance.pid = hello;
-                instance.who = QStringLiteral("the headless Throne of this data dir");
+                instance.who = QStringLiteral("the headless NoctWadePC of this data dir");
                 preflightAskHealth(dataDir, &instance);
                 QString status;
                 if (instance.health) {
@@ -420,7 +420,7 @@ namespace Engine::Preflight {
                             status);
                 return instance;
             }
-            const QString answered = hello == 0 ? QStringLiteral("; something that is not a headless Throne answered on its instance socket")
+            const QString answered = hello == 0 ? QStringLiteral("; something that is not a headless NoctWadePC answered on its instance socket")
                                                 : QString();
             if (ownerPid <= 0) {
                 report.ok(QStringLiteral("instance: none") + answered);
@@ -432,11 +432,11 @@ namespace Engine::Preflight {
             }
             instance.pid = ownerPid;
             const bool gui = ownerMode == QLatin1String("gui");
-            instance.who = gui ? QStringLiteral("the Throne window that uses this data dir") : QStringLiteral("the owner of this data dir");
+            instance.who = gui ? QStringLiteral("the NoctWadePC window that uses this data dir") : QStringLiteral("the owner of this data dir");
             if (gui) {
-                report.warn(QStringLiteral("instance: the Throne window holds this data dir: %1; Throne --headless exits 3 while it runs")
+                report.warn(QStringLiteral("instance: the NoctWadePC window holds this data dir: %1; NoctWadePC --headless exits 3 while it runs")
                                 .arg(described),
-                            {QStringLiteral("quit the Throne window, or pass another --data-dir")});
+                            {QStringLiteral("quit the NoctWadePC window, or pass another --data-dir")});
             } else if (ownerMode == QLatin1String("headless")) {
                 report.info(QStringLiteral("instance: %1 holds the data dir but did not answer (still starting, or busy)").arg(described) +
                             answered);
@@ -530,12 +530,12 @@ namespace Engine::Preflight {
             Configs::SettingsValues settings;
             const QString dbFile = Configs::profileDatabase(QDir(dataDir.configDir));
             const QString shown = preflightNative(dbFile);
-            const QString advice = QStringLiteral("make %1 and its -wal and -shm files readable and writable by the user Throne runs as").arg(shown);
+            const QString advice = QStringLiteral("make %1 and its -wal and -shm files readable and writable by the user NoctWadePC runs as").arg(shown);
             const QFileInfo info(dbFile);
             if (!info.exists()) {
                 report.info(QStringLiteral("settings: no database yet (%1); the checks below use the defaults").arg(shown));
             } else if (!info.isFile()) {
-                report.fail(QStringLiteral("settings: %1 is not a regular file; Throne --headless cannot open it").arg(shown),
+                report.fail(QStringLiteral("settings: %1 is not a regular file; NoctWadePC --headless cannot open it").arg(shown),
                             {QStringLiteral("move it aside")});
             } else {
                 const auto read = preflightReadSettings(dbFile, &settings);
@@ -546,7 +546,7 @@ namespace Engine::Preflight {
                     const QString what = read.read ? QStringLiteral("read from %1").arg(shown)
                                                    : QStringLiteral("none saved yet in %1; the checks below use the defaults").arg(shown);
                     if (denied) {
-                        report.fail(QStringLiteral("settings: %1, but this user cannot write it (or its -wal and -shm files); Throne "
+                        report.fail(QStringLiteral("settings: %1, but this user cannot write it (or its -wal and -shm files); NoctWadePC "
                                                    "--headless exits 78")
                                         .arg(what),
                                     {advice});
@@ -554,12 +554,12 @@ namespace Engine::Preflight {
                         report.info(QStringLiteral("settings: ") + what);
                     }
                 } else if (denied) {
-                    report.fail(QStringLiteral("settings: this user cannot read and write %1 (or its -wal and -shm files); Throne --headless "
+                    report.fail(QStringLiteral("settings: this user cannot read and write %1 (or its -wal and -shm files); NoctWadePC --headless "
                                                "exits 78; the checks below use the defaults")
                                     .arg(shown),
                                 {advice});
                 } else if ((read.code == SQLITE_CORRUPT || read.code == SQLITE_NOTADB) && instance.pid <= 0) {
-                    report.fail(QStringLiteral("settings: %1 is unusable (%2); Throne --headless exits 78; the checks below use the defaults")
+                    report.fail(QStringLiteral("settings: %1 is unusable (%2); NoctWadePC --headless exits 78; the checks below use the defaults")
                                     .arg(shown, read.error),
                                 {QStringLiteral("move %1 and its -wal and -shm files aside to start with an empty database, or restore them "
                                                 "from a backup")
@@ -571,7 +571,7 @@ namespace Engine::Preflight {
             const QString statsFile = Configs::statsDatabase(Configs::profileDatabase(QDir(dataDir.configDir)));
             if (Configs::DbFilesDenied(statsFile)) {
                 report.warn(QStringLiteral("settings: this user cannot read and write %1 (traffic statistics)").arg(preflightNative(statsFile)),
-                            {QStringLiteral("make %1 and its -wal and -shm files readable and writable by the user Throne runs as")
+                            {QStringLiteral("make %1 and its -wal and -shm files readable and writable by the user NoctWadePC runs as")
                                  .arg(preflightNative(statsFile))});
             }
             return settings;
@@ -589,11 +589,11 @@ namespace Engine::Preflight {
             QStringList fixes;
 #ifdef Q_OS_LINUX
             fixes << QStringLiteral("install OpenSSL 3 (Debian and Ubuntu: libssl3; Fedora: openssl-libs; Alpine: libssl3), and keep the "
-                                    "release's usr/plugins/tls directory next to Throne");
+                                    "release's usr/plugins/tls directory next to NoctWadePC");
 #else
-            fixes << QStringLiteral("reinstall Throne: its TLS plugin is missing");
+            fixes << QStringLiteral("reinstall NoctWadePC: its TLS plugin is missing");
 #endif
-            report.fail(QStringLiteral("TLS: no usable TLS backend (%1); subscription updates and the other downloads Throne makes fail")
+            report.fail(QStringLiteral("TLS: no usable TLS backend (%1); subscription updates and the other downloads NoctWadePC makes fail")
                             .arg(backends.isEmpty() ? QStringLiteral("none found")
                                                     : QStringLiteral("found: ") + backends.join(QStringLiteral(", "))),
                         fixes);
@@ -603,7 +603,7 @@ namespace Engine::Preflight {
 
         struct PreflightCore {
             QString path;
-            // ThroneCore --check answered with its JSON line.
+            // NoctWadePCCore --check answered with its JSON line.
             bool reported = false;
             QJsonObject report;
         };
@@ -641,7 +641,7 @@ namespace Engine::Preflight {
             const QFileInfo info(core.path);
             if (!info.exists()) {
                 report.fail(QStringLiteral("core: %1 is missing").arg(shown),
-                            {QStringLiteral("reinstall Throne: ThroneCore must sit next to the Throne binary")});
+                            {QStringLiteral("reinstall NoctWadePC: NoctWadePCCore must sit next to the NoctWadePC binary")});
                 return core;
             }
             if (!info.isFile() || !info.isExecutable()) {
@@ -650,7 +650,7 @@ namespace Engine::Preflight {
                             {QStringLiteral("chmod +x %1").arg(preflightQuote(core.path))});
 #else
                 report.fail(QStringLiteral("core: %1 is not an executable file").arg(shown),
-                            {QStringLiteral("reinstall Throne")});
+                            {QStringLiteral("reinstall NoctWadePC")});
 #endif
                 return core;
             }
@@ -658,8 +658,8 @@ namespace Engine::Preflight {
             QProcess process;
             QProcessEnvironment childEnv = Sys::ServiceManager::ChildEnvironment(env);
             // An older core without --check would wait for this socket instead of failing at once.
-            childEnv.remove(QStringLiteral("THRONE_CORE_SOCKET"));
-            childEnv.remove(QStringLiteral("THRONE_GUARD"));
+            childEnv.remove(QStringLiteral("NOCTWADE_CORE_SOCKET"));
+            childEnv.remove(QStringLiteral("NOCTWADE_GUARD"));
             process.setProcessEnvironment(childEnv);
             process.setStandardInputFile(QProcess::nullDevice());
             Configs_sys::SetIsolatedChildren(true);
@@ -696,11 +696,11 @@ namespace Engine::Preflight {
             if (!core.reported) {
                 const int code = process.exitCode();
                 if (error.contains(QLatin1String("parent check"))) {
-                    report.fail(QStringLiteral("core: %1 refuses to run under this Throne").arg(shown) + errorSuffix,
-                                {QStringLiteral("Throne and ThroneCore must come from the same release and sit in the same directory")});
-                } else if (code == 0 || error.contains(QLatin1String("THRONE_CORE_SOCKET"))) {
-                    report.warn(QStringLiteral("core: %1 does not support --check (an older ThroneCore?)").arg(shown) + skipped,
-                                {QStringLiteral("install Throne and ThroneCore from the same release")});
+                    report.fail(QStringLiteral("core: %1 refuses to run under this NoctWadePC").arg(shown) + errorSuffix,
+                                {QStringLiteral("NoctWadePC and NoctWadePCCore must come from the same release and sit in the same directory")});
+                } else if (code == 0 || error.contains(QLatin1String("NOCTWADE_CORE_SOCKET"))) {
+                    report.warn(QStringLiteral("core: %1 does not support --check (an older NoctWadePCCore?)").arg(shown) + skipped,
+                                {QStringLiteral("install NoctWadePC and NoctWadePCCore from the same release")});
                 } else {
                     report.fail(QStringLiteral("core: %1 exited with code %2").arg(shown).arg(code) + errorSuffix, buildFix);
                 }
@@ -775,13 +775,13 @@ namespace Engine::Preflight {
             Q_UNUSED(core)
             Q_UNUSED(corePath)
             if (Configs::KnownAdmin().value_or(false)) {
-                report.ok(QStringLiteral("Tun: available (Throne runs elevated)"));
+                report.ok(QStringLiteral("Tun: available (NoctWadePC runs elevated)"));
             } else if (preflightCoreGranted()) {
                 report.ok(QStringLiteral("Tun: available (the core runs elevated through its scheduled task)"));
             } else {
-                report.warn(QStringLiteral("Tun: unavailable: neither Throne nor its core runs elevated") + preflightGrantState() + remembered,
-                            {QStringLiteral("grant the core administrator rights once from the Throne window (Tun mode asks for it), run "
-                                            "Throne from an elevated prompt, or as a Windows service (Throne --headless --service)")});
+                report.warn(QStringLiteral("Tun: unavailable: neither NoctWadePC nor its core runs elevated") + preflightGrantState() + remembered,
+                            {QStringLiteral("grant the core administrator rights once from the NoctWadePC window (Tun mode asks for it), run "
+                                            "NoctWadePC from an elevated prompt, or as a Windows service (NoctWadePC --headless --service)")});
             }
 #else
             Q_UNUSED(core)
@@ -821,7 +821,7 @@ namespace Engine::Preflight {
                 if (euid != 0) {
                     problems << QStringLiteral("the core does not run as root");
                     fixes << preflightElevationFixes(
-                        {QStringLiteral("run Throne as root (a root systemd unit), or make the core setuid root: sudo chown root:root %1 && "
+                        {QStringLiteral("run NoctWadePC as root (a root systemd unit), or make the core setuid root: sudo chown root:root %1 && "
                                         "sudo chmod u+s %1")
                              .arg(corePath)});
                     if (netAdmin == true) fixes << QStringLiteral("a unit that grants capabilities instead of root cannot use it");
@@ -867,14 +867,14 @@ namespace Engine::Preflight {
             Q_UNUSED(core)
             Q_UNUSED(corePath)
             if (Configs::KnownAdmin().value_or(false)) {
-                report.ok(QStringLiteral("kill switch: available (Throne runs elevated); ") + setting);
+                report.ok(QStringLiteral("kill switch: available (NoctWadePC runs elevated); ") + setting);
             } else if (preflightCoreGranted()) {
                 report.ok(QStringLiteral("kill switch: available (the core runs elevated through its scheduled task); ") + setting);
             } else {
-                report.warn(QStringLiteral("kill switch: unavailable: neither Throne nor its core runs elevated") + preflightGrantState() +
+                report.warn(QStringLiteral("kill switch: unavailable: neither NoctWadePC nor its core runs elevated") + preflightGrantState() +
                                 QStringLiteral("; ") + setting,
-                            {QStringLiteral("grant the core administrator rights once from the Throne window, run Throne elevated, or "
-                                            "as a Windows service (Throne --headless --service)")});
+                            {QStringLiteral("grant the core administrator rights once from the NoctWadePC window, run NoctWadePC elevated, or "
+                                            "as a Windows service (NoctWadePC --headless --service)")});
             }
 #else
             Q_UNUSED(core)
@@ -899,7 +899,7 @@ namespace Engine::Preflight {
             switch (source) {
                 case RemoteApi::ConfigSource::Settings: return QStringLiteral("from the settings");
                 case RemoteApi::ConfigSource::Flags: return QStringLiteral("from --api-listen");
-                case RemoteApi::ConfigSource::Environment: return QStringLiteral("from THRONE_API_LISTEN");
+                case RemoteApi::ConfigSource::Environment: return QStringLiteral("from NOCTWADE_API_LISTEN");
                 case RemoteApi::ConfigSource::Default: break;
             }
             return QStringLiteral("the headless default");
@@ -947,22 +947,22 @@ namespace Engine::Preflight {
             switch (api.key) {
                 case PreflightApi::Key::Settings:
                     if (RemoteApi::KeyFromText(settings.remote_api_key).isEmpty()) {
-                        report.warn(QStringLiteral("API key: remote_api_key in the settings is missing or invalid, so the Throne API will not "
+                        report.warn(QStringLiteral("API key: remote_api_key in the settings is missing or invalid, so the NoctWadePC API will not "
                                                    "listen (key_invalid)"),
-                                    {QStringLiteral("pass --api-key-file FILE (create one with: thronectl keygen -o FILE)")});
+                                    {QStringLiteral("pass --api-key-file FILE (create one with: noctwadectl keygen -o FILE)")});
                     } else {
                         report.ok(QStringLiteral("API key: from the settings (remote_api_key)"));
                     }
                     return;
                 case PreflightApi::Key::ExplicitFile: {
                     const QString source = overlay.keyFileSource == RemoteApi::ConfigSource::Flags ? QStringLiteral("--api-key-file")
-                                                                                                   : QStringLiteral("THRONE_API_KEY_FILE");
+                                                                                                   : QStringLiteral("NOCTWADE_API_KEY_FILE");
                     const auto file = RemoteApi::LoadKeyFile(api.keyFile, false);
                     if (file.error.isEmpty()) {
                         report.ok(QStringLiteral("API key: %1 (%2)").arg(shown, source));
                     } else {
-                        report.fail(QStringLiteral("API key: %1 (%2) is not usable: %3; Throne --headless exits 78").arg(shown, source, file.error),
-                                    {QStringLiteral("create one with: thronectl keygen -o %1").arg(preflightQuote(api.keyFile))});
+                        report.fail(QStringLiteral("API key: %1 (%2) is not usable: %3; NoctWadePC --headless exits 78").arg(shown, source, file.error),
+                                    {QStringLiteral("create one with: noctwadectl keygen -o %1").arg(preflightQuote(api.keyFile))});
                     }
                     return;
                 }
@@ -980,8 +980,8 @@ namespace Engine::Preflight {
                     if (file.error.isEmpty()) {
                         report.ok(QStringLiteral("API key: %1").arg(shown));
                     } else {
-                        report.warn(QStringLiteral("API key: %1 is not usable (%2), so the Throne API may not listen").arg(shown, file.error),
-                                    {QStringLiteral("delete it to have a new key created at the next start, or write one with: thronectl "
+                        report.warn(QStringLiteral("API key: %1 is not usable (%2), so the NoctWadePC API may not listen").arg(shown, file.error),
+                                    {QStringLiteral("delete it to have a new key created at the next start, or write one with: noctwadectl "
                                                     "keygen -o %1")
                                          .arg(preflightQuote(api.keyFile))});
                     }
@@ -998,9 +998,9 @@ namespace Engine::Preflight {
             // The core binds it, with its own privileges (root, or CAP_NET_BIND_SERVICE through setcap).
             bool byCore = false;
             QStringList fixes;
-            // Its address is gone at times (an explicit API address); Throne waits for it.
+            // Its address is gone at times (an explicit API address); NoctWadePC waits for it.
             bool mayWaitForAddress = false;
-            // The Throne API itself, which a running instance holds only while its HEALTH says it listens there.
+            // The NoctWadePC API itself, which a running instance holds only while its HEALTH says it listens there.
             bool api = false;
             // How to move it elsewhere, as a fix clause ("pick another: ...").
             QString change;
@@ -1087,7 +1087,7 @@ namespace Engine::Preflight {
 
         // Why a running headless owner is not the holder, for the FAIL line.
         QString preflightNotHeldNote(const PreflightInstance &instance, const PreflightListener &listener) {
-            const QString owner = QStringLiteral("; the headless Throne of this data dir (PID %1)").arg(instance.pid);
+            const QString owner = QStringLiteral("; the headless NoctWadePC of this data dir (PID %1)").arg(instance.pid);
             if (!listener.api) return owner + QStringLiteral(" runs no profile now");
             QString note;
             if (instance.apiState == QLatin1String("listening") || instance.apiState == QLatin1String("address_missing")) {
@@ -1125,7 +1125,7 @@ namespace Engine::Preflight {
             QList<PreflightListener> listeners;
             if (api.enabled) {
                 PreflightListener listener;
-                listener.label = QStringLiteral("the Throne API, ") + api.source;
+                listener.label = QStringLiteral("the NoctWadePC API, ") + api.source;
                 listener.address = api.bind;
                 listener.port = api.port;
                 listener.change = QStringLiteral("pick another: --api-listen 127.0.0.1:PORT");
@@ -1134,7 +1134,7 @@ namespace Engine::Preflight {
                 listener.api = true;
                 listeners << listener;
             } else {
-                report.info(QStringLiteral("port: the Throne API is off (%1)").arg(api.source));
+                report.info(QStringLiteral("port: the NoctWadePC API is off (%1)").arg(api.source));
             }
 
             if (settings.disable_mixed_inbound) {
@@ -1144,22 +1144,22 @@ namespace Engine::Preflight {
             } else if (const auto address = preflightListenAddress(settings.inbound_address, QStringLiteral("127.0.0.1")); !address) {
                 report.fail(QStringLiteral("port: the mixed proxy listen address \"%1\" is not an IP address, so profiles fail to start")
                                 .arg(settings.inbound_address),
-                            {QStringLiteral("thronectl settings set inbound_address=127.0.0.1")});
+                            {QStringLiteral("noctwadectl settings set inbound_address=127.0.0.1")});
             } else {
                 listeners << coreListener(QStringLiteral("the mixed proxy, inbound_port"), *address, settings.inbound_socks_port, false,
-                                          QStringLiteral("pick another: thronectl settings set inbound_port=PORT"));
+                                          QStringLiteral("pick another: noctwadectl settings set inbound_port=PORT"));
             }
 
             const QString dnsLabel = QStringLiteral("the core's DNS server, dns_in_port");
-            const QString dnsChange = QStringLiteral("pick another: thronectl settings set dns_in_port=PORT");
+            const QString dnsChange = QStringLiteral("pick another: noctwadectl settings set dns_in_port=PORT");
             listeners << coreListener(dnsLabel, QHostAddress(QHostAddress::LocalHost), settings.core_dns_in_port, false, dnsChange);
             listeners << coreListener(dnsLabel, QHostAddress(QHostAddress::LocalHost), settings.core_dns_in_port, true, dnsChange);
             if (settings.core_box_clash_api > 0) {
                 const QString clashLabel = QStringLiteral("the Clash API, clash_api_port");
                 const QString clashChange =
-                    QStringLiteral("pick another: thronectl settings set clash_api_port=PORT (0 turns the Clash API off)");
-                const QStringList clashAddressFix{QStringLiteral("thronectl settings set clash_listen_addr=127.0.0.1, or turn the Clash API "
-                                                                 "off: thronectl settings set clash_api_port=0")};
+                    QStringLiteral("pick another: noctwadectl settings set clash_api_port=PORT (0 turns the Clash API off)");
+                const QStringList clashAddressFix{QStringLiteral("noctwadectl settings set clash_listen_addr=127.0.0.1, or turn the Clash API "
+                                                                 "off: noctwadectl settings set clash_api_port=0")};
                 const QString clashName = settings.core_box_clash_listen_addr.trimmed();
                 if (const auto address = preflightListenAddress(settings.core_box_clash_listen_addr, QStringLiteral("127.0.0.1")); address) {
                     listeners << coreListener(clashLabel, *address, settings.core_box_clash_api, false, clashChange);
@@ -1179,7 +1179,7 @@ namespace Engine::Preflight {
             if (settings.core_box_api_port > 0) {
                 listeners << coreListener(QStringLiteral("the sing-box API, singbox_api_port"), QHostAddress(QHostAddress::LocalHost),
                                           settings.core_box_api_port, false,
-                                          QStringLiteral("pick another: thronectl settings set singbox_api_port=PORT (0 turns the sing-box API off)"));
+                                          QStringLiteral("pick another: noctwadectl settings set singbox_api_port=PORT (0 turns the sing-box API off)"));
             }
 
             for (qsizetype i = 0; i < listeners.size(); ++i) {
@@ -1238,7 +1238,7 @@ namespace Engine::Preflight {
                         break;
                     case PreflightBind::NoAddress:
                         if (listener.mayWaitForAddress) {
-                            report.warn(QStringLiteral("port %1 (%2): the address is not on this computer now; Throne --headless waits up "
+                            report.warn(QStringLiteral("port %1 (%2): the address is not on this computer now; NoctWadePC --headless waits up "
                                                        "to 30 s for it at start")
                                             .arg(where, listener.label));
                         } else {
@@ -1271,12 +1271,12 @@ namespace Engine::Preflight {
                     }
                 }
                 if (!carries) continue;
-                // A Throne Tun adapter is ours whatever type the OS gives it (wintun may not report a tun-like one).
-                const bool throneTun = netif.name().startsWith(QLatin1String(Sys::HostTun::kTunName), Qt::CaseInsensitive) ||
+                // A NoctWadePC Tun adapter is ours whatever type the OS gives it (wintun may not report a tun-like one).
+                const bool noctwadeTun = netif.name().startsWith(QLatin1String(Sys::HostTun::kTunName), Qt::CaseInsensitive) ||
                                        netif.humanReadableName().startsWith(QLatin1String(Sys::HostTun::kTunName), Qt::CaseInsensitive);
                 // Wifi is Ieee80211.
                 const bool lanLike = netif.type() == QNetworkInterface::Ethernet || netif.type() == QNetworkInterface::Wifi;
-                return !throneTun && lanLike ? netif.humanReadableName() : QString();
+                return !noctwadeTun && lanLike ? netif.humanReadableName() : QString();
             }
             return {};
         }
@@ -1290,14 +1290,14 @@ namespace Engine::Preflight {
 #endif
             if (const auto other = Sys::HostPresence::OtherHeadless(); other.has_value()) {
                 if (QDir::cleanPath(other->dataDir).compare(QDir::cleanPath(dataDir.wd.absolutePath()), pathCase) == 0) {
-                    report.info(QStringLiteral("host: the headless Throne of this data dir runs (PID %1)").arg(other->pid));
+                    report.info(QStringLiteral("host: the headless NoctWadePC of this data dir runs (PID %1)").arg(other->pid));
                 } else {
-                    report.info(QStringLiteral("host: another headless Throne runs on this computer (PID %1, data dir %2, version %3); only "
-                                               "one Throne can run Tun at a time")
+                    report.info(QStringLiteral("host: another headless NoctWadePC runs on this computer (PID %1, data dir %2, version %3); only "
+                                               "one NoctWadePC can run Tun at a time")
                                     .arg(QString::number(other->pid), preflightNative(other->dataDir), other->version));
                 }
             } else {
-                report.info(QStringLiteral("host: no other headless Throne on this computer"));
+                report.info(QStringLiteral("host: no other headless NoctWadePC on this computer"));
             }
             const QString conflict = Sys::HostTun::Conflict(settings.vpn_tun_ipv4_cidr, 0);
             if (conflict.isEmpty()) {
@@ -1312,13 +1312,13 @@ namespace Engine::Preflight {
                 report.info(QStringLiteral("Tun owner: %1 (perhaps %2, PID %3)").arg(conflict, instance.who, QString::number(instance.pid)));
             } else if (!lanOwner.isEmpty()) {
                 report.warn(QStringLiteral("Tun owner: %1").arg(conflict),
-                            {QStringLiteral("%1 is a LAN, bridge or container network (such as Docker's), not a VPN: thronectl settings set "
+                            {QStringLiteral("%1 is a LAN, bridge or container network (such as Docker's), not a VPN: noctwadectl settings set "
                                             "tun_ipv4_cidr=CIDR with a range no network interface here uses")
                                  .arg(lanOwner)});
             } else {
                 report.warn(QStringLiteral("Tun owner: %1").arg(conflict),
-                            {QStringLiteral("stop the other Throne or VPN before turning Tun on; when it only holds the Tun address, "
-                                            "thronectl settings set tun_ipv4_cidr=CIDR also works")});
+                            {QStringLiteral("stop the other NoctWadePC or VPN before turning Tun on; when it only holds the Tun address, "
+                                            "noctwadectl settings set tun_ipv4_cidr=CIDR also works")});
             }
         }
 
@@ -1354,19 +1354,19 @@ namespace Engine::Preflight {
             if (options.service) {
                 parts << QStringLiteral("the Windows SCM (--service: start progress, RUNNING and the exit code are reported)");
                 mode = HeadlessCli::RestartMode::Exit;
-                why = QStringLiteral("--service: the service's recovery actions start Throne again (sc failure, sc failureflag 1)");
+                why = QStringLiteral("--service: the service's recovery actions start NoctWadePC again (sc failure, sc failureflag 1)");
             } else if (parts.isEmpty()) {
-                parts << QStringLiteral("none (Throne --headless --service runs under the Windows SCM, where a restart request exits with 75 "
+                parts << QStringLiteral("none (NoctWadePC --headless --service runs under the Windows SCM, where a restart request exits with 75 "
                                         "for the service's recovery actions)");
             }
-            const QString execText = QStringLiteral("starts Throne again as a new process, which waits for this one to exit");
+            const QString execText = QStringLiteral("starts NoctWadePC again as a new process, which waits for this one to exit");
 #else
             if (parts.isEmpty()) parts << QStringLiteral("no service manager detected");
-            const QString execText = QStringLiteral("re-executes Throne in place");
+            const QString execText = QStringLiteral("re-executes NoctWadePC in place");
 #endif
             const QString restart = mode == HeadlessCli::RestartMode::Exec
                                         ? execText
-                                        : QStringLiteral("exits with 75 for the service manager to start Throne again");
+                                        : QStringLiteral("exits with 75 for the service manager to start NoctWadePC again");
             report.info(QStringLiteral("supervisor: %1; a restart request %2 (restart mode %3: %4)")
                             .arg(parts.join(QStringLiteral(", ")), restart, HeadlessCli::RestartModeName(mode), why));
         }

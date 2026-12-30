@@ -34,7 +34,7 @@ func CheckParentProcess() {
 		return
 	}
 
-	if parentDir != selfDir || parentBase != "Throne" {
+	if parentDir != selfDir || parentBase != "NoctWadePC" {
 		log.Fatalf("parent check failed: unexpected parent %q, selfPath is %q", parentPath, selfPath)
 	}
 }

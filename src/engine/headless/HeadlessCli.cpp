@@ -52,9 +52,9 @@ namespace Engine::HeadlessCli {
 #ifndef Q_OS_WIN
         QString headlessCliRootDefault() {
 #if defined(Q_OS_LINUX)
-            if (::geteuid() == 0) return QStringLiteral("/var/lib/throne");
+            if (::geteuid() == 0) return QStringLiteral("/var/lib/noctwade");
 #elif defined(Q_OS_MACOS)
-            if (::geteuid() == 0) return QStringLiteral("/Library/Application Support/Throne");
+            if (::geteuid() == 0) return QStringLiteral("/Library/Application Support/NoctWadePC");
 #endif
             return {};
         }
@@ -65,7 +65,7 @@ namespace Engine::HeadlessCli {
             return QString::fromLocal8Bit(std::strerror(error));
         }
 
-        // Every missing component is created 0700 at once, so no other user can slip a config/ or throne.db in first.
+        // Every missing component is created 0700 at once, so no other user can slip a config/ or noctwade.db in first.
         bool headlessCliMakeDirs(const QString &path, QString *error) {
             QStringList missing;
             QString current = path;
@@ -124,7 +124,7 @@ namespace Engine::HeadlessCli {
             return QString("group gid %1").arg(gid);
         }
 
-        // The dir holds the settings that name the programs Throne starts: root refuses one other users can write. Another owner is
+        // The dir holds the settings that name the programs NoctWadePC starts: root refuses one other users can write. Another owner is
         // only warned about, since a bind mount or a sudo run on one's own dir is owned by the invoking user.
         bool headlessCliVetDir(const QString &path, QString *error) {
             const QByteArray encoded = QFile::encodeName(path);
@@ -149,17 +149,17 @@ namespace Engine::HeadlessCli {
                 writable << headlessCliGroupName(st.st_gid) + QStringLiteral(" can write to it");
             }
             if (euid == 0 && !writable.isEmpty()) {
-                *error = QString("refusing to run as root with %1: %2. It holds the settings that name the programs Throne starts, "
+                *error = QString("refusing to run as root with %1: %2. It holds the settings that name the programs NoctWadePC starts, "
                                  "so only its owner may write to it (chmod go-w it, or pass another --data-dir)")
                              .arg(path, writable.join("; "));
                 return false;
             }
             if (!writable.isEmpty()) {
-                LOG_WARN(QString("%1: %2, so other users can change Throne's settings, which name the programs it starts")
+                LOG_WARN(QString("%1: %2, so other users can change NoctWadePC's settings, which name the programs it starts")
                              .arg(path, writable.join("; ")));
             }
             if (st.st_uid != euid) {
-                LOG_WARN(QString("%1 is owned by uid %2, who controls Throne's settings, which name the programs it starts%3")
+                LOG_WARN(QString("%1 is owned by uid %2, who controls NoctWadePC's settings, which name the programs it starts%3")
                              .arg(path, QString::number(st.st_uid), euid == 0 ? QStringLiteral(" as root") : QString()));
             }
             return true;
@@ -182,7 +182,7 @@ namespace Engine::HeadlessCli {
             }
 #endif
             // A fresh random name, created exclusively: a planted link or file is never followed or truncated.
-            QTemporaryFile probe(QDir(path).absoluteFilePath(".throne-write-test-XXXXXX"));
+            QTemporaryFile probe(QDir(path).absoluteFilePath(".noctwade-write-test-XXXXXX"));
             if (!probe.open()) {
                 *error = QString("%1 is not writable: %2").arg(QDir::toNativeSeparators(path), probe.errorString());
                 return false;
@@ -218,7 +218,7 @@ namespace Engine::HeadlessCli {
         // Before any option: the default compacted mode would split -appdata or -headless into single letters.
         parser.setSingleDashWordOptionMode(QCommandLineParser::ParseAsLongOptions);
         parser.setApplicationDescription(
-            "Throne without a window, driven through the Throne API (thronectl). One or two dashes both work for every option.");
+            "NoctWadePC without a window, driven through the NoctWadePC API (noctwadectl). One or two dashes both work for every option.");
         parser.addHelpOption();
         parser.addVersionOption();
 
@@ -228,59 +228,59 @@ namespace Engine::HeadlessCli {
 
 #ifdef Q_OS_WIN
         parser.addOption({{kDataDir, "appdata"},
-                          "Data directory (THRONE_DATA_DIR). Default: %ProgramData%\\Throne with --service or as LocalSystem, "
-                          "else the per-user configuration directory (%LOCALAPPDATA%\\Throne). A portable desktop install keeps "
+                          "Data directory (NOCTWADE_DATA_DIR). Default: %ProgramData%\\NoctWadePC with --service or as LocalSystem, "
+                          "else the per-user configuration directory (%LOCALAPPDATA%\\NoctWadePC). A portable desktop install keeps "
                           "its data next to the program: pass --data-dir <program directory> to share it.",
                           "DIR"});
 #else
         parser.addOption({{kDataDir, "appdata"},
-                          "Data directory (THRONE_DATA_DIR). Default: $STATE_DIRECTORY, then /var/lib/throne as root on Linux "
-                          "(/Library/Application Support/Throne on macOS), else the per-user configuration directory (such as "
-                          "~/.config/Throne). A portable desktop install keeps its data next to the program: pass --data-dir "
+                          "Data directory (NOCTWADE_DATA_DIR). Default: $STATE_DIRECTORY, then /var/lib/noctwade as root on Linux "
+                          "(/Library/Application Support/NoctWadePC on macOS), else the per-user configuration directory (such as "
+                          "~/.config/NoctWadePC). A portable desktop install keeps its data next to the program: pass --data-dir "
                           "<program directory> to share it.",
                           "DIR"});
 #endif
         parser.addOption({kRestartMode,
-                          "What a restart request (exit code 75) does: exit leaves it to the service manager, exec re-runs Throne "
-                          "in place (on Windows: starts a new Throne process), auto picks exit under systemd, launchd, a container "
-                          "init or as a Windows service and exec otherwise (THRONE_RESTART_MODE). Default: auto.",
+                          "What a restart request (exit code 75) does: exit leaves it to the service manager, exec re-runs NoctWadePC "
+                          "in place (on Windows: starts a new NoctWadePC process), auto picks exit under systemd, launchd, a container "
+                          "init or as a Windows service and exec otherwise (NOCTWADE_RESTART_MODE). Default: auto.",
                           "MODE"});
-        parser.addOption({kNoResume, "Do not reconnect the last profile at start (THRONE_RESUME=0)."});
+        parser.addOption({kNoResume, "Do not reconnect the last profile at start (NOCTWADE_RESUME=0)."});
         parser.addOption({kNoKillSwitch,
                           "Keep the kill switch off for this run even when the settings turn it on; profiles stay refused "
-                          "until kill_switch is turned off (THRONE_KILL_SWITCH=0)."});
+                          "until kill_switch is turned off (NOCTWADE_KILL_SWITCH=0)."});
         parser.addOption({kLogFormat,
-                          "Log format on stderr: auto, journal (systemd priority prefixes) or plain (THRONE_LOG_FORMAT). "
+                          "Log format on stderr: auto, journal (systemd priority prefixes) or plain (NOCTWADE_LOG_FORMAT). "
                           "Default: auto.",
                           "FORMAT"});
         parser.addOption({kApiListen,
-                          "Throne API listener: PORT, IPv4:PORT, [IPv6]:PORT, *:PORT, or off (THRONE_API_LISTEN). Default: "
+                          "NoctWadePC API listener: PORT, IPv4:PORT, [IPv6]:PORT, *:PORT, or off (NOCTWADE_API_LISTEN). Default: "
                           "127.0.0.1:9095, unless the settings enable the API.",
                           "LISTEN"});
         parser.addOption({kApiKeyFile,
-                          "Throne API key file; it must exist (create it with: thronectl keygen -o FILE) "
-                          "(THRONE_API_KEY_FILE). Default: <data dir>/config/api.key, created on the first start.",
+                          "NoctWadePC API key file; it must exist (create it with: noctwadectl keygen -o FILE) "
+                          "(NOCTWADE_API_KEY_FILE). Default: <data dir>/config/api.key, created on the first start.",
                           "FILE"});
         parser.addOption({kApiAdminLan,
                           "Accept management requests from the local network, not only from this device "
-                          "(THRONE_API_ADMIN_LAN=1)."});
+                          "(NOCTWADE_API_ADMIN_LAN=1)."});
         parser.addOption({kApiAllow,
                           "Addresses or subnets allowed to use a non-local API listener, separated by commas or spaces "
-                          "(THRONE_API_ALLOW). An empty value, or one with only separators, exits 64; leave THRONE_API_ALLOW "
+                          "(NOCTWADE_API_ALLOW). An empty value, or one with only separators, exits 64; leave NOCTWADE_API_ALLOW "
                           "unset to allow every address.",
                           "LIST"});
         parser.addOption({kHealth,
                           "Ask the running instance for its health and print one JSON line; exit 0 healthy, 1 not healthy "
                           "or starting, 2 no answer."});
         parser.addOption({kPrintConnection,
-                          "Print \"export THRONE_ADDR=...\" and \"export THRONE_KEY_FILE=...\" lines for thronectl: "
-                          "eval \"$(Throne --print-connection)\"."});
-        parser.addOption({kCheck, "Check whether this host can run Throne headless (data dir, TLS, core, Tun, kill switch, ports) "
+                          "Print address and key-file exports for a compatible API v1 client: "
+                          "eval \"$(NoctWadePC --print-connection)\"."});
+        parser.addOption({kCheck, "Check whether this host can run NoctWadePC headless (data dir, TLS, core, Tun, kill switch, ports) "
                                   "and print one line per item."});
         // Registered everywhere so that Parse can name the platform instead of reporting an unknown option.
         QCommandLineOption service(kService,
                                    "Run as a Windows service, started by the Service Control Manager (install-service.bat); started "
-                                   "any other way it exits 64. The data directory defaults to %ProgramData%\\Throne, and a restart "
+                                   "any other way it exits 64. The data directory defaults to %ProgramData%\\NoctWadePC, and a restart "
                                    "request exits 75 for the service's recovery actions.");
 #ifndef Q_OS_WIN
         service.setFlags(QCommandLineOption::HiddenFromHelp);
@@ -306,7 +306,7 @@ namespace Engine::HeadlessCli {
         if (parser.isSet(QStringLiteral("help")) || parser.isSet(QStringLiteral("help-all"))) return ParseOutcome::Help;
         if (parser.isSet(QStringLiteral("version"))) return ParseOutcome::Version;
         if (const auto positional = parser.positionalArguments(); !positional.isEmpty()) {
-            *message = QString("unexpected argument \"%1\": links and files are imported with thronectl").arg(positional.first());
+            *message = QString("unexpected argument \"%1\": links and files are imported with noctwadectl").arg(positional.first());
             return ParseOutcome::Usage;
         }
 
@@ -336,15 +336,15 @@ namespace Engine::HeadlessCli {
         }
 #else
         if (parser.isSet(kService)) {
-            *message = "--service is for Windows only (it runs Throne under the Windows Service Control Manager); here a systemd "
-                       "unit, a launchd plist or a container runs Throne headless";
+            *message = "--service is for Windows only (it runs NoctWadePC under the Windows Service Control Manager); here a systemd "
+                       "unit, a launchd plist or a container runs NoctWadePC headless";
             return ParseOutcome::Usage;
         }
 #endif
         out->trigger = out->client != ClientMode::None ? QStringLiteral("client mode")
                        : parser.isSet(QStringLiteral("headless")) ? QStringLiteral("--headless")
                        : out->service                             ? QStringLiteral("--service")
-                                                                  : QStringLiteral("THRONE_HEADLESS");
+                                                                  : QStringLiteral("NOCTWADE_HEADLESS");
 
         if (parser.isSet(kDataDir)) {
             const QString value = parser.value(kDataDir);
@@ -360,28 +360,28 @@ namespace Engine::HeadlessCli {
                 *message = QString("--restart-mode must be auto, exit or exec, not \"%1\"").arg(parser.value(kRestartMode));
                 return ParseOutcome::Usage;
             }
-        } else if (const QString value = env.value("THRONE_RESTART_MODE"); !value.isEmpty()) {
+        } else if (const QString value = env.value("NOCTWADE_RESTART_MODE"); !value.isEmpty()) {
             if (!headlessCliParseRestartMode(value, &out->restartMode)) {
-                *message = QString("THRONE_RESTART_MODE must be auto, exit or exec, not \"%1\"").arg(value);
+                *message = QString("NOCTWADE_RESTART_MODE must be auto, exit or exec, not \"%1\"").arg(value);
                 return ParseOutcome::Usage;
             }
         }
 
         out->resume = !parser.isSet(kNoResume);
-        if (const QString value = env.value("THRONE_RESUME"); !value.isEmpty()) {
+        if (const QString value = env.value("NOCTWADE_RESUME"); !value.isEmpty()) {
             const int resume = headlessCliParseBool(value);
             if (resume < 0) {
-                *message = QString("THRONE_RESUME must be 1, true, yes, on, 0, false, no or off, not \"%1\"").arg(value);
+                *message = QString("NOCTWADE_RESUME must be 1, true, yes, on, 0, false, no or off, not \"%1\"").arg(value);
                 return ParseOutcome::Usage;
             }
             if (resume == 0) out->resume = false;
         }
 
         out->noKillSwitch = parser.isSet(kNoKillSwitch);
-        if (const QString value = env.value("THRONE_KILL_SWITCH"); !value.isEmpty()) {
+        if (const QString value = env.value("NOCTWADE_KILL_SWITCH"); !value.isEmpty()) {
             const int killSwitch = headlessCliParseBool(value);
             if (killSwitch < 0) {
-                *message = QString("THRONE_KILL_SWITCH must be 1, true, yes, on, 0, false, no or off, not \"%1\"").arg(value);
+                *message = QString("NOCTWADE_KILL_SWITCH must be 1, true, yes, on, 0, false, no or off, not \"%1\"").arg(value);
                 return ParseOutcome::Usage;
             }
             if (killSwitch == 0) out->noKillSwitch = true;
@@ -392,9 +392,9 @@ namespace Engine::HeadlessCli {
                 *message = QString("--log-format must be auto, journal or plain, not \"%1\"").arg(parser.value(kLogFormat));
                 return ParseOutcome::Usage;
             }
-        } else if (const QString value = env.value("THRONE_LOG_FORMAT"); !value.isEmpty()) {
+        } else if (const QString value = env.value("NOCTWADE_LOG_FORMAT"); !value.isEmpty()) {
             if (!headlessCliParseLogFormat(value, &out->logFormat)) {
-                *message = QString("THRONE_LOG_FORMAT must be auto, journal or plain, not \"%1\"").arg(value);
+                *message = QString("NOCTWADE_LOG_FORMAT must be auto, journal or plain, not \"%1\"").arg(value);
                 return ParseOutcome::Usage;
             }
         }
@@ -408,28 +408,28 @@ namespace Engine::HeadlessCli {
         QString text = parser.helpText() + QStringLiteral(
             "\n"
             "Environment:\n"
-            "  THRONE_HEADLESS=1   run headless without --headless\n"
+            "  NOCTWADE_HEADLESS=1   run headless without --headless\n"
             "  Every option above names its variable; a flag wins over its variable.\n"
             "\n"
             "Exit codes:\n"
-            "  0   stopped (SIGTERM, SIGINT, Ctrl+C, a service stop, thronectl shutdown); --health: healthy; --check:\n"
+            "  0   stopped (SIGTERM, SIGINT, Ctrl+C, a service stop, noctwadectl shutdown); --health: healthy; --check:\n"
             "      nothing failed\n"
             "  1   start failed (data dir lock, instance socket, database (transient), core IPC listener, API address\n"
             "      never appeared); --health: not healthy or still starting; --check: an item failed\n"
             "  2   --health: no instance answered; --print-connection: the API is off or not listening, or its key is not\n"
             "      in a file\n"
-            "  3   the data directory is in use by another Throne\n"
+            "  3   the data directory is in use by another NoctWadePC\n"
             "  64  bad option, option value or environment value; --service not started by the Windows service manager\n"
-            "  70  the core kept failing and Throne gave up, or it was not usable for 60 s (see Recovery)\n"
+            "  70  the core kept failing and NoctWadePC gave up, or it was not usable for 60 s (see Recovery)\n"
             "  71  the progress watchdog found the engine stuck (a profile connecting for 180 s or stopping for 90 s)\n"
-            "  75  restart requested (thronectl restart, SIGHUP, backup restore) with --restart-mode exit, or as a\n"
+            "  75  restart requested (noctwadectl restart, SIGHUP, backup restore) with --restart-mode exit, or as a\n"
             "      Windows service\n"
             "  78  configuration error (data directory, API key file, API listener, unusable database file)\n"
             "\n"
             "Recovery:\n"
-            "  If saved settings keep Throne unreachable (kill switch, Tun), start it once with --no-resume\n"
-            "  --no-kill-switch: no profile starts and the kill switch stays off for that run, so thronectl on this host\n"
-            "  can change the settings. After three boots in a row without a working core, Throne stays up (degraded\n"
+            "  If saved settings keep NoctWadePC unreachable (kill switch, Tun), start it once with --no-resume\n"
+            "  --no-kill-switch: no profile starts and the kill switch stays off for that run, so noctwadectl on this host\n"
+            "  can change the settings. After three boots in a row without a working core, NoctWadePC stays up (degraded\n"
             "  core_gave_up) instead of exiting 70 or 71, so the API stays reachable.\n");
 #ifdef Q_OS_WIN
         text += QStringLiteral(
@@ -448,10 +448,10 @@ namespace Engine::HeadlessCli {
         if (!options->dataDir.isEmpty()) {
             path = options->dataDir;
             options->dataDirSource = QStringLiteral("--data-dir");
-        } else if (const QString value = env.value("THRONE_DATA_DIR"); !value.isEmpty()) {
+        } else if (const QString value = env.value("NOCTWADE_DATA_DIR"); !value.isEmpty()) {
             // Still the launch CWD: RunHeadless resolves the dir before OpenDataDir moves it.
             path = QDir::current().absoluteFilePath(value);
-            options->dataDirSource = QStringLiteral("THRONE_DATA_DIR");
+            options->dataDirSource = QStringLiteral("NOCTWADE_DATA_DIR");
 #ifdef Q_OS_WIN
         } else if (path = Sys::ServiceManager::SystemDataDir(options->service); !path.isEmpty()) {
             options->dataDirSource = QStringLiteral("ProgramData default");
@@ -465,7 +465,7 @@ namespace Engine::HeadlessCli {
 #endif
         } else {
 #ifdef Q_OS_UNIX
-            // Without a home, AppConfigLocation becomes /.config/Throne.
+            // Without a home, AppConfigLocation becomes /.config/NoctWadePC.
             const QString home = QDir::cleanPath(env.value("HOME"));
 #ifdef Q_OS_LINUX
             const bool xdgConfig = QDir::isAbsolutePath(env.value("XDG_CONFIG_HOME"));
@@ -473,7 +473,7 @@ namespace Engine::HeadlessCli {
             const bool xdgConfig = false;
 #endif
             if (!xdgConfig && (home.isEmpty() || home == "/")) {
-                *error = "HOME is not set (or is /), so there is no per-user data directory; pass --data-dir DIR or set THRONE_DATA_DIR";
+                *error = "HOME is not set (or is /), so there is no per-user data directory; pass --data-dir DIR or set NOCTWADE_DATA_DIR";
                 return ExitCode::Config;
             }
 #endif
@@ -494,7 +494,7 @@ namespace Engine::HeadlessCli {
             if (!headlessCliPrepareDir(path, error) || !headlessCliPrepareDir(configDir, error)) return ExitCode::Config;
 #ifdef Q_OS_WIN
             if (const QString who = Sys::ServiceManager::UsersCanWriteDataDir(path); !systemDefault && !who.isEmpty()) {
-                LOG_WARN(QString("%1: %2 can write to it, so other users can change Throne's settings, which name the programs it starts")
+                LOG_WARN(QString("%1: %2 can write to it, so other users can change NoctWadePC's settings, which name the programs it starts")
                              .arg(QDir::toNativeSeparators(path), who));
             }
 #endif
@@ -531,15 +531,15 @@ namespace Engine::HeadlessCli {
             *why = "Windows service";
             return RestartMode::Exit;
         }
-        *why = "not a Windows service; a new Throne process starts";
+        *why = "not a Windows service; a new NoctWadePC process starts";
         return RestartMode::Exec;
 #else
         // Set by the image that exec'd us: the launching shell may be gone and our new parent says nothing about a supervisor.
-        if (env.value("THRONE_RESTART_INHERITED") == "exec") {
+        if (env.value("NOCTWADE_RESTART_INHERITED") == "exec") {
             *why = "inherited from the previous image";
             return RestartMode::Exec;
         }
-        // getppid() is 0 when Throne itself is PID 1 in a container without an init.
+        // getppid() is 0 when NoctWadePC itself is PID 1 in a container without an init.
         if (bootParentPid <= 1) {
             *why = "parent is PID 1 (system manager, container init) or we are PID 1";
             return RestartMode::Exit;

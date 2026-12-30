@@ -13,7 +13,7 @@ namespace Configs
         public:
         // Empty means udp.
         QString transport;
-        // Throne-only: the one method Build() emits, the core refuses more than one.
+        // NoctWadePC-only: the one method Build() emits, the core refuses more than one.
         QString auth = kIKEv2AuthEapMschapv2;
         QString pre_shared_key;
         QString username;
@@ -39,7 +39,7 @@ namespace Configs
         QString ike_lifetime;
         QString child_lifetime;
 
-        // Throne-only, never sent to the core.
+        // NoctWadePC-only, never sent to the core.
         bool only_advertised_routes = true;
         QString tunnel_dns = kTunnelDnsPrefer;
 

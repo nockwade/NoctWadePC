@@ -289,7 +289,7 @@ void ReportMistyped(Mistyped& mistyped) {
 bool ReportTlsWrapper(const Proxies& p, const char* protocol) {
     const auto name = QString::fromLatin1(protocol);
     if (p.has_shadow_tls_opts) {
-        Configs::ParseDiag::Error("shadow-tls-opts", QCoreApplication::translate("Validation", "Throne runs %1 over ShadowTLS as a chain: add a ShadowTLS profile for this server, then a chain with that profile first and a %1 profile with TLS off second.").arg(name));
+        Configs::ParseDiag::Error("shadow-tls-opts", QCoreApplication::translate("Validation", "NoctWadePC runs %1 over ShadowTLS as a chain: add a ShadowTLS profile for this server, then a chain with that profile first and a %1 profile with TLS off second.").arg(name));
         return true;
     }
     const auto refuse = [&name](const char* field, const char* wrapper) {
@@ -644,7 +644,7 @@ void from_node(const fkyaml::node& node, Proxies& p) {
     load_opt(node, "reality-opts", p.reality_opts);
     load_opt(node, "auth-str", p.auth_str);
     load_spelling(node, "auth_str", p.auth_str1, "auth-str", p.auth_str);
-    // The spelling Throne has always read wins over mihomo's own, disable-mtu-discovery, which matches by folding.
+    // The spelling NoctWadePC has always read wins over mihomo's own, disable-mtu-discovery, which matches by folding.
     load_opt(node, "disable_mtu_discovery", p.disable_mtu_discovery);
     load_opt(node, "down", p.down);
     load_opt(node, "fast-open", p.fast_open);

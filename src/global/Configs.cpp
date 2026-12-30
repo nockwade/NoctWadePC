@@ -72,13 +72,13 @@ namespace Configs {
     QString FindCoreRealPath() {
 #ifdef NKR_CORE_IN_PATH
         // Packaged installs may launch the core through a privilege wrapper on PATH (NixOS security wrappers).
-        const auto wrapped = QStandardPaths::findExecutable("ThroneCore");
+        const auto wrapped = QStandardPaths::findExecutable("NoctWadePCCore");
         if (!wrapped.isEmpty()) return wrapped;
 #endif
 #ifdef Q_OS_WIN
         auto fn = QCoreApplication::applicationDirPath() + "/NoctWadePCCore.exe";
 #else
-        auto fn = QCoreApplication::applicationDirPath() + "/ThroneCore";
+        auto fn = QCoreApplication::applicationDirPath() + "/NoctWadePCCore";
 #endif
         auto fi = QFileInfo(fn);
         QString path;
@@ -115,7 +115,7 @@ namespace Configs {
         if (isAdminCache >= 0 && !forceRenew) return isAdminCache;
 
 #ifdef Q_OS_WIN
-        // The core inherits an elevated Throne's token.
+        // The core inherits an elevated NoctWadePC's token.
         if (Windows_IsInAdmin()) {
             isAdminCache = 1;
             return true;

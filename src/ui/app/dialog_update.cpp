@@ -14,7 +14,7 @@ DialogUpdate::DialogUpdate(const QString &version, bool preRelease, const QStrin
                            bool canUpdate, const QString &notice, QWidget *parent) : QDialog(parent) {
     setWindowTitle(preRelease ? tr("Update (Pre-release)") : tr("Update"));
 
-    auto *heading = new QLabel(tr("Throne %1 is available, you are using %2.").arg(version, QStringLiteral(NKR_VERSION)), this);
+    auto *heading = new QLabel(tr("NoctWadePC %1 is available, you are using %2.").arg(version, QStringLiteral(NKR_VERSION)), this);
     heading->setTextFormat(Qt::PlainText);
     heading->setWordWrap(true);
 

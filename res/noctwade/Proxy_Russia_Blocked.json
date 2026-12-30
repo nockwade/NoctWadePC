@@ -1,0 +1,28 @@
+{
+  "default_outbound": "direct",
+  "kind": "noctwade-route-profile",
+  "name": "Proxy Russia Blocked",
+  "rules": [
+    {
+      "action": "route",
+      "name": "Sites blocked in Russia",
+      "outbound": "proxy",
+      "rule_set": [
+        "geoip-ru-blocked",
+        "geosite-ru-blocked"
+      ],
+      "type": "custom"
+    },
+    {
+      "action": "route",
+      "ip_cidr": [
+        "66.22.192.0/18",
+        "138.128.140.240/28"
+      ],
+      "name": "Discord voice servers",
+      "outbound": "proxy",
+      "type": "custom"
+    }
+  ],
+  "v": 1
+}

@@ -1,3 +1,4 @@
+#include "include/ui/utils/ChoiceMenu.hpp"
 #include "include/ui/utils/MotionTrack.hpp"
 #include "include/ui/utils/PageTurn.hpp"
 #include "include/ui/utils/SmoothWheel.hpp"
@@ -62,7 +63,7 @@ public:
         QPushButton::leaveEvent(e);
         Noctwade::retarget(highlight,hover,0.,155,this);
     }
-    void paintEvent(QPaintEvent *event) override {
+    void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
         const bool keyboard=hasFocus() && window()->testAttribute(Qt::WA_KeyboardFocusChange);
@@ -88,8 +89,11 @@ public:
             const qreal half=(height()-12)*.5*active;
             p.drawRoundedRect(QRectF(x-1.5,y-half,3,2*half),1.5,1.5);
         }
-        p.end();
-        QPushButton::paintEvent(event);
+        // Native pressed offsets and changing font weights move the label by a pixel.
+        p.setOpacity(1.);
+        p.setPen(isChecked() ? accent : palette().color(hover>0 || keyboard ? QPalette::Text : QPalette::PlaceholderText));
+        const auto textBox=rect().adjusted(34,0,-3,0);
+        p.drawText(textBox,Qt::AlignVCenter|Qt::AlignLeft,fontMetrics().elidedText(text(),Qt::ElideRight,textBox.width()));
     }
 };
 
@@ -170,7 +174,7 @@ public:
             return QColor::fromRgbF(a.redF()*(1-value)+b.redF()*value,
                 a.greenF()*(1-value)+b.greenF()*value,a.blueF()*(1-value)+b.blueF()*value);
         };
-        p.setBrush(mix(palette().mid().color(),palette().link().color()));p.drawRoundedRect(QRectF(2,3,38,20),10,10);
+        p.setBrush(mix(palette().placeholderText().color(),palette().link().color()));p.drawRoundedRect(QRectF(2,3,38,20),10,10);
         p.setBrush(mix(palette().text().color(),palette().window().color()));p.drawEllipse(QPointF(12+18*value,13),7.,7.);
         if(hasFocus()){p.setPen(palette().link().color());p.setBrush(Qt::NoBrush);p.drawRoundedRect(QRectF(0,1,41,24),12,12);}
     }
@@ -221,6 +225,8 @@ void MainWindow::openScreen(Screen page, int category){
     navScroll->setObjectName("deskSections");scroll->setObjectName("deskScroll");
     for(auto *area:{scroll,navScroll}) {
         area->setFrameShape(QFrame::NoFrame);
+        // Reserve the gutter before measuring wrapped labels, even on short pages.
+        area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
         area->verticalScrollBar()->setSingleStep(30);
         new Noctwade::SmoothWheel(area);
     }
@@ -234,7 +240,7 @@ void MainWindow::openScreen(Screen page, int category){
         #deskRail QPushButton:checked{background:palette(highlight);color:palette(link);font-weight:600;}
         #deskRail QPushButton[subsetting="true"]{padding:0px 3px 0px 34px;font-size:13px;color:palette(placeholder-text);background:transparent;}
         #deskRail QPushButton[subsetting="true"]:hover{color:palette(text);}
-        #deskRail QPushButton[subsetting="true"]:checked{color:palette(link);background:transparent;font-weight:600;}
+        #deskRail QPushButton[subsetting="true"]:checked{color:palette(link);background:transparent;font-weight:400;}
         #desk QScrollBar {margin:0;background:transparent;border:none;}
         #desk QScrollBar:vertical {width:9px;}
         #desk QScrollBar:horizontal {height:9px;}
@@ -242,22 +248,49 @@ void MainWindow::openScreen(Screen page, int category){
         #desk QScrollBar::handle:vertical {min-height:32px;margin:0px 1px;}
         #desk QScrollBar::handle:horizontal {min-width:32px;margin:1px 0px;}
         #desk QScrollBar::handle:hover {background:palette(placeholder-text);}
+        #desk QScrollBar::handle:disabled {background:transparent;}
         #desk QScrollBar::add-line,#desk QScrollBar::sub-line {height:0;width:0;border:none;background:transparent;}
         #desk QScrollBar::add-page,#desk QScrollBar::sub-page {background:transparent;}
-        #desk QGroupBox{border:none;margin-top:22px;padding:5px 0px;background:transparent;font-size:15px;font-weight:600;}
-        #desk QGroupBox QCheckBox {font-weight:400;}
-        #desk QCheckBox::indicator:unchecked {border:1px solid palette(placeholder-text);border-radius:4px;width:14px;height:14px;}
-        #desk QCheckBox::indicator:unchecked:hover {border-color:palette(link);}
-        #desk QComboBox,#desk QLineEdit {border-radius:7px;min-height:21px;padding:5px 9px;}
-        #desk QComboBox QLineEdit {padding:0px;}
-        #desk QScrollArea::corner {background:transparent;}
-        #desk QGroupBox::title{subcontrol-origin:margin;subcontrol-position:top left;padding:0px;font-size:16px;font-weight:600;color:palette(text);}
-        #desk QTabWidget::pane,#desk QTableWidget{background:transparent;border:none;}
-        #desk QHeaderView::section{border:none;border-bottom:1px solid palette(midlight);padding:8px;background:transparent;}
+        #desk QGroupBox{font-size:15px;font-weight:600;border:1px solid palette(midlight);border-radius:11px;
+            margin:5px 0px;padding:36px 12px 12px;background:palette(window);}
+        #desk QGroupBox::title{subcontrol-origin:margin;subcontrol-position:top left;left:20px;top:17px;
+            font-size:16px;font-weight:600;color:palette(text);}
+        #desk QGroupBox QGroupBox{border:none;margin:0px;padding:27px 0px 4px;}
+        #desk QGroupBox QGroupBox::title{left:6px;top:4px;}
+        #desk QGroupBox > QLabel {font-size:14px;}
+        #desk QCheckBox{spacing:8px;min-height:26px;font-size:14px;font-weight:400;}
+        #desk QCheckBox::indicator{width:16px;height:16px;}
+        #desk QCheckBox::indicator:unchecked{border:1px solid palette(placeholder-text);border-radius:4px;}
+        #desk QCheckBox::indicator:unchecked:hover{border-color:palette(link);}
+        #desk QCheckBox:hover{color:palette(link);}
+        #desk QComboBox,#desk QLineEdit,#desk QAbstractSpinBox{min-height:24px;border:1px solid palette(midlight);
+            border-radius:8px;padding:5px 9px;font-size:14px;background:palette(base);}
+        #desk QComboBox{padding-right:28px;}
+        #desk QPushButton:disabled,#desk QComboBox:disabled{color:palette(placeholder-text);}
+        #desk QComboBox:hover,#desk QLineEdit:hover,#desk QAbstractSpinBox:hover{border-color:palette(mid);}
+        #desk QLineEdit:focus,#desk QComboBox:focus,#desk QAbstractSpinBox:focus{border-color:palette(link);}
+        #desk QComboBox QLineEdit,#desk QAbstractSpinBox QLineEdit{border:none;padding:0;min-height:0;background:transparent;}
+        #desk QTableView,#desk QListWidget,#desk QTreeWidget,#desk QPlainTextEdit,#desk QTextEdit{
+            border:1px solid palette(midlight);border-radius:9px;background:palette(base);padding:4px;}
+        #desk QHeaderView::section{border:none;border-bottom:1px solid palette(midlight);padding:8px 4px;font-weight:600;}
         #desk QTableWidget::item{border-bottom:1px solid palette(midlight);padding:4px;}
+        #desk QTabWidget::pane{background:transparent;border:none;}
+        #desk QTabBar::tab{min-height:24px;padding:5px 12px;margin:2px 3px;border-radius:7px;}
+        #desk QTabBar::tab:selected{color:palette(link);background:palette(highlight);}
+        #desk QTabBar::tab:hover:!selected{background:palette(base);}
+        #desk QScrollArea::corner {background:transparent;}
+        #desk QFrame#routePanel,#desk QFrame#routeEmpty{border:1px solid palette(midlight);border-radius:12px;background:palette(window);}
+        #desk QFrame#routeEmpty{background:palette(base);font-size:15px;padding:12px;}
+        #desk QLabel#routeHeading{font-size:17px;font-weight:600;}
+        #desk QComboBox#activeRoute{font-size:15px;font-weight:600;}
+        #desk QPushButton#routeQuick,#desk QPushButton#addRoutePreset,#desk QPushButton#routeInsert{
+            background:palette(highlight);color:palette(link);border:1px solid palette(link);font-size:14px;font-weight:600;padding:0 12px;border-radius:8px;}
+        #desk QPushButton#routeQuick:hover,#desk QPushButton#addRoutePreset:hover,#desk QPushButton#routeInsert:hover{border:1px solid palette(text);}
+        #desk QPushButton#routeBrowse,#desk QPushButton#openRouteGallery{color:palette(link);font-weight:600;}
+        #desk QTableWidget#routeRules QHeaderView::section{font-size:13px;font-weight:600;}
         #desk QPushButton#primary{background:palette(link);color:palette(window);border:none;padding:7px 18px;font-weight:600;border-radius:8px;}
         #desk QLineEdit#deskFind{padding:8px 12px;border-radius:8px;min-width:215px;}
-        #desk QFrame#settingRow{border:none;border-bottom:1px solid palette(midlight);}
+        #desk QFrame#settingRow{border:none;}
     )");
     QDialog *dialog=nullptr;
     if(page==Screen::Settings)dialog=new Noctwade::ReturningPage<DialogBasicSettings>(shell,this);
@@ -268,7 +301,9 @@ void MainWindow::openScreen(Screen page, int category){
     dialog->setParent(panel,Qt::Widget);dialog->setMinimumSize(0,0);
     const auto finish=[this,workspace,shell]{
         m_leaveEditor={};
-        shell->hide();shell->deleteLater();workspace->show();setDialogInUse(false);
+        shell->hide();shell->deleteLater();
+        if (!shell->property("changingSection").toBool()) workspace->show();
+        setDialogInUse(false);
         Noctwade::PageTurn::raiseOver(centralWidget());
     };
     connect(dialog,&QDialog::finished,shell,finish);
@@ -296,13 +331,17 @@ void MainWindow::openScreen(Screen page, int category){
         };
     }
     m_leaveEditor=[this,shell,dialog,dirty](std::function<void()> next) {
+        auto response=QMessageBox::Discard;
         if (dirty()) {
-            const auto response=QMessageBox::question(this,"Настройки","Сохранить изменения перед переходом?",QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel);
+            response=QMessageBox::question(this,"Настройки","Сохранить изменения перед переходом?",QMessageBox::Save|QMessageBox::Discard|QMessageBox::Cancel);
             if(response==QMessageBox::Cancel)return;
-            if(response==QMessageBox::Save)dialog->accept();else dialog->reject();
-        }else dialog->reject();
-        // Validation may have refused to close the old editor.
+        }
+        // Keep the home page out of an editor-to-editor transition. Validation
+        // can still keep this page open, in which case restore normal Back.
+        shell->setProperty("changingSection",true);
+        if(response==QMessageBox::Save)dialog->accept();else dialog->reject();
         if(shell->isHidden()) QTimer::singleShot(0,this,std::move(next));
+        else shell->setProperty("changingSection",false);
     };
     const auto navigate=[this,page](Screen next,int i=0){
         if(next!=page)openScreen(next,i);
@@ -325,7 +364,7 @@ void MainWindow::openScreen(Screen page, int category){
         auto *langGrid=qobject_cast<QGridLayout*>(iface->layout());langGrid->setColumnStretch(0,1);langGrid->setAlignment(lang,Qt::AlignRight);
         auto *animations=dialog->findChild<QCheckBox*>("ui_animations");langGrid->addWidget(animations,1,0,1,2);
         auto *window=dialog->findChild<QGroupBox*>("window_box");window->setTitle("Окно и область уведомлений");
-        dialog->findChild<QCheckBox*>("url_scheme_auto_register")->setText("Ссылки throne:// при запуске");
+        dialog->findChild<QCheckBox*>("url_scheme_auto_register")->setText("Ссылки noctwade:// при запуске");
         dialog->findChild<QCheckBox*>("file_assoc_auto_register")->setText("Файлы конфигурации при запуске");
         auto *advanced=new QWidget;auto *moreLayout=new QVBoxLayout(advanced);
         for(auto name:{"groupBox_network","url_scheme_box"})moreLayout->addWidget(dialog->findChild<QGroupBox*>(name));
@@ -348,14 +387,20 @@ void MainWindow::openScreen(Screen page, int category){
         auto *suggest=new QCompleter(index.keys(),find);suggest->setFilterMode(Qt::MatchContains);suggest->setCaseSensitivity(Qt::CaseInsensitive);find->setCompleter(suggest);
         const auto choose=[tabs,scroll](int index){
             if(index==tabs->currentIndex())return;
-            Noctwade::PageTurn::from(scroll->viewport(),{0,index>tabs->currentIndex()?-5:5});
+            // Commit the new tab and its scroll position together, without
+            // replaying an outgoing page snapshot on rapid navigation.
+            scroll->setUpdatesEnabled(false);
             tabs->setCurrentIndex(index);
+            scroll->horizontalScrollBar()->setValue(0);
+            scroll->setUpdatesEnabled(true);
         };
         connect(suggest,qOverload<const QString&>(&QCompleter::activated),shell,[=](const QString &key){choose(index.value(key));find->clear();});
         connect(group,&QButtonGroup::idClicked,tabs,choose);
         auto select=[=](int i){if(auto *b=group->button(i)){
             title->setText(b->text());b->setChecked(true);scroll->verticalScrollBar()->setValue(0);
-            navScroll->ensureWidgetVisible(b,0,4);
+            // Do not nudge the list when a visible button is close to an edge.
+            if (!navScroll->viewport()->rect().contains(QRect(b->mapTo(navScroll->viewport(),QPoint()),b->size())))
+                navScroll->ensureWidgetVisible(b,0,0);
         }};
         connect(tabs,&QTabWidget::currentChanged,shell,select);
         tabs->setCurrentIndex(qBound(0,category,tabs->count()-1));select(tabs->currentIndex());
@@ -369,7 +414,7 @@ void MainWindow::openScreen(Screen page, int category){
                 auto *line=new QFrame;line->setObjectName("settingRow");auto *lineRow=new QHBoxLayout(line);lineRow->setContentsMargins(0,9,0,9);
                 const QMap<QString,QString> names{{"ui_animations","Анимации"},{"start_minimal","Запускать свёрнутым"},{"disable_tray","Сворачивать в трей при закрытии"},{"skip_delete_confirm","Спрашивать перед удалением профиля"}};
                 const bool inverse=c->objectName()=="disable_tray"||c->objectName()=="skip_delete_confirm";
-                auto *text=Desk::label(names.value(c->objectName(),c->text().replace("Throne","NoctWade PC")),15);text->setWordWrap(true);
+                auto *text=Desk::label(names.value(c->objectName(),c->text().replace("NoctWadePC","NoctWade PC")),15);text->setWordWrap(true);
                 auto *captions=new QVBoxLayout;lineRow->addLayout(captions,1);captions->addWidget(text);
                 if(c==animations||c->objectName()=="disable_tray"){
                     auto *hint=Desk::label(c==animations?"Плавные переходы, прокрутка и эффекты тем.":"Клиент продолжит работать в фоновом режиме.",13);hint->setForegroundRole(QPalette::PlaceholderText);captions->addWidget(hint);
@@ -381,7 +426,7 @@ void MainWindow::openScreen(Screen page, int category){
         }
         for(int i=0;i<tabs->count();++i)
             if(auto *layout=tabs->widget(i)->layout())layout->setContentsMargins(0,6,0,0);
-        if(general)general->setSpacing(13);
+        if(general)general->setSpacing(4);
         if(general && dialog->findChild<QCheckBox*>("switch_skip_delete_confirm")){
             auto *profiles=new QGroupBox("Профили");auto *layout=new QVBoxLayout(profiles);layout->addWidget(dialog->findChild<QCheckBox*>("switch_skip_delete_confirm")->parentWidget());general->insertWidget(2,profiles);
         }
@@ -389,7 +434,7 @@ void MainWindow::openScreen(Screen page, int category){
         for (auto *combo:tabs->findChildren<QComboBox*>()) {
             if(combo==lang) continue;
             combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-            combo->setMinimumContentsLength(8);
+            combo->setMinimumContentsLength(combo->objectName()=="ntp_interval" ? 3 : 8);
             combo->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
         }
         for(auto *l:tabs->findChildren<QLabel*>()) if(l->text().size()>32) l->setWordWrap(true);
@@ -405,6 +450,9 @@ void MainWindow::openScreen(Screen page, int category){
         nav->addSpacing(14);link("Маршрутизация",Screen::Routes,"toRoutes");
         if(ui->actionTraffic_Stats->isVisible())link("Статистика",Screen::Traffic,"toStats");
         link("Журнал событий",Screen::Journal,"toJournal");link("Обновления",Screen::Updates,"toUpdates");
+        auto *about=Desk::action(ui->actionAbout->text(),"toAbout");
+        side->addWidget(about);
+        connect(about,&QPushButton::clicked,ui->actionAbout,&QAction::trigger);
         side->addWidget(Desk::label(QString("NoctWade PC   ·   %1").arg(NKR_VERSION),12));
     }
     if(page==Screen::Routes)title->setText("Маршрутизация");
@@ -477,6 +525,7 @@ void MainWindow::openScreen(Screen page, int category){
     }
     shell->main=main;shell->side=side;
     if(page!=Screen::Groups)shell->rail=rail;
+    Noctwade::styleChoices(shell);
     shell->show();
     const QString target = page==Screen::Settings ? "category"+QString::number(category) :
         page==Screen::Routes ? "toRoutes" : page==Screen::Journal ? "toJournal" : page==Screen::Traffic ? "toStats" : "toUpdates";

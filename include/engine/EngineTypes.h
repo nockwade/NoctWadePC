@@ -87,7 +87,7 @@ namespace Engine {
         Service,
     };
 
-    // The topics of the Throne API's GET /v1/events, in the order it lists them.
+    // The topics of the NoctWadePC API's GET /v1/events, in the order it lists them.
     enum class ChangeTopic {
         Status = 0x1,
         Groups = 0x2,

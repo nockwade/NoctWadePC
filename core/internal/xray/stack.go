@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"ThroneCore/internal/xraydns"
+	"NoctWadePCCore/internal/xraydns"
 
 	"github.com/xtls/xray-core/core"
 	xinternet "github.com/xtls/xray-core/transport/internet"

@@ -71,7 +71,7 @@ namespace Stats
         // Selects the 1 Hz vs relaxed poll cadence; switching to visible wakes the loop at once.
         void SetInView(bool inView);
 
-        // The Throne API's watch, independent of the window: polls at 1 Hz and feeds the API sink; switching on wakes the loop.
+        // The NoctWadePC API's watch, independent of the window: polls at 1 Hz and feeds the API sink; switching on wakes the loop.
         void SetApiWatch(bool watch);
 
         // Open rows first, then the recently closed ones, each newest first; at most kSnapshotMaxRows. polledAtMs: epoch ms.

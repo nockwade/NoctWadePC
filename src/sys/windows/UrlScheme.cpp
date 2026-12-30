@@ -26,7 +26,7 @@ static QString exeName() {
 
 // None of these is keyed by install path, so two portable copies write the same keys and the last launched one wins.
 static QStringList commandKeys(Association a) {
-    if (a == Association::Links) return {kClasses + "\\throne"};
+    if (a == Association::Links) return {kClasses + "\\noctwade"};
     return {kClasses + "\\" + kProgId, kClasses + "\\Applications\\" + exeName()};
 }
 
@@ -54,8 +54,8 @@ bool UrlScheme_IsCurrent(Association a) {
 }
 
 static void applyLinks(const QString &command) {
-    QSettings scheme(kClasses + "\\throne", QSettings::NativeFormat);
-    scheme.setValue("Default", "URL:Throne Protocol");
+    QSettings scheme(kClasses + "\\noctwade", QSettings::NativeFormat);
+    scheme.setValue("Default", "URL:NoctWadePC Protocol");
     scheme.setValue("URL Protocol", "");
     scheme.setValue("shell/open/command/Default", command);
 }
@@ -96,7 +96,7 @@ void UrlScheme_Remove(Association a) {
     // Removing from the parent key drops the whole subtree; QSettings::remove("") would only empty it and leave the node behind.
     QSettings classes(kClasses, QSettings::NativeFormat);
     if (a == Association::Links) {
-        classes.remove("throne");
+        classes.remove("noctwade");
     } else {
         classes.remove(kProgId);
         classes.remove("Applications/" + exeName());

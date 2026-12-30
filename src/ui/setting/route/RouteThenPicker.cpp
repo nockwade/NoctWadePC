@@ -266,7 +266,7 @@ namespace {
             list->clear();
 
             QList<Then> others;
-            // Throne already sniffs and hijacks DNS before the profile's rules, so these are offered only to a rule that has one.
+            // NoctWadePC already sniffs and hijacks DNS before the profile's rules, so these are offered only to a rule that has one.
             if (current == Then::HijackDns || current == Then::Sniff) others.append(current);
             others << Then::Resolve << Then::RouteOptions;
             if (offerBypass) others.append(Then::Bypass);

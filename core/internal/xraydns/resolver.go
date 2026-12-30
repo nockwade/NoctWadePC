@@ -49,14 +49,14 @@ func (r *resolver) LookupIP(domain string, option dnsfeature.IPOption) ([]net.IP
 	}
 	ctx := r.provider()
 	if ctx == nil {
-		return nil, 0, E.New("throne-dns: sing-box instance is not up yet")
+		return nil, 0, E.New("noctwade-dns: sing-box instance is not up yet")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
 	router := service.FromContext[adapter.DNSRouter](ctx)
 	if router == nil {
-		return nil, 0, E.New("throne-dns: sing-box DNS router is not registered")
+		return nil, 0, E.New("noctwade-dns: sing-box DNS router is not registered")
 	}
 	addresses, err := router.Lookup(ctx, domain, adapter.DNSQueryOptions{
 		Transport: r.directTransport(ctx),

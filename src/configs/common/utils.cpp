@@ -279,7 +279,7 @@ namespace Configs
     // TODO add setting items and use them here
     bool useXrayVless(const VlessTraits& traits) {
         const auto& transport = traits.transport;
-        // Throne's Xray stream refuses any other network, which sing-box VLESS may still carry (http, quic), but it would drop the Xray-only values.
+        // NoctWadePC's Xray stream refuses any other network, which sing-box VLESS may still carry (http, quic), but it would drop the Xray-only values.
         if (!transport.isEmpty() && !XrayNetworks.contains(transport)) return traits.xrayOnly;
         // sing-box has no mKCP, so even a profile Xray refuses goes there to get Xray's reason.
         if (transport == "kcp") return true;

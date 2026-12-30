@@ -187,7 +187,7 @@ namespace Configs {
         if (auto muxObj = object["mux"].toObject(); !muxObj.isEmpty()) {
             multiplex->ParseFromJson(muxObj);
         }
-        // Xray now reads only settings.multiplex and ignores the old top-level mux, which stays Throne's storage.
+        // Xray now reads only settings.multiplex and ignores the old top-level mux, which stays NoctWadePC's storage.
         if (const auto multiplexObj = object["settings"].toObject().value("multiplex"); multiplexObj.isObject()) {
             multiplex->ParseFromMultiplex(multiplexObj.toObject());
         }

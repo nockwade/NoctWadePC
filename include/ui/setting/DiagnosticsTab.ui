@@ -50,7 +50,7 @@
          <string>Logs contain visited domains and server addresses.</string>
         </property>
         <property name="text">
-         <string>Include Throne logs</string>
+         <string>Include NoctWadePC logs</string>
         </property>
        </widget>
       </item>
@@ -128,7 +128,7 @@
       <item>
        <widget class="QLabel" name="logsIntro">
         <property name="text">
-         <string>Saves the Throne log of this session as one file, including the core output shown in the Logs tab.</string>
+         <string>Saves the NoctWadePC log of this session as one file, including the core output shown in the Logs tab.</string>
         </property>
         <property name="wordWrap">
          <bool>true</bool>

@@ -25,7 +25,7 @@ namespace API {
         std::optional<bool> killSwitch;
         // The first failing reason, plain English; empty when nothing failed.
         QString detail;
-        // The answering core's own pid; on Windows the elevated core, not the stub Throne started. 0 = an older core.
+        // The answering core's own pid; on Windows the elevated core, not the stub NoctWadePC started. 0 = an older core.
         qint64 corePid = 0;
     };
 

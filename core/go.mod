@@ -1,4 +1,4 @@
-module ThroneCore
+module NoctWadePCCore
 
 go 1.27
 
@@ -27,15 +27,15 @@ require (
 	google.golang.org/protobuf v1.36.12
 )
 
-replace github.com/xtls/xray-core => github.com/throneproj/xray-core v1.251015.1-0.20261210041922-72744fb93cbd
+replace github.com/xtls/xray-core => ../3rdparty/go/xray-core
 
-replace github.com/sagernet/sing-box => github.com/throneproj/sing-box v1.11.16-0.20261216060554-fa289a3b5448
+replace github.com/sagernet/sing-box => ../3rdparty/go/sing-box
 
-replace github.com/sagernet/wireguard-go => github.com/throneproj/wireguard-go v0.0.0-20261216045236-4761b007e6a6
+replace github.com/sagernet/wireguard-go => ../3rdparty/go/wireguard-go
 
-replace github.com/sagernet/sing => github.com/throneproj/sing v0.9.4-0.20261216045219-ebb6ef6d4610
+replace github.com/sagernet/sing => ../3rdparty/go/sing
 
-replace github.com/metacubex/utls => github.com/throneproj/utls v0.0.0-20261122110438-55d28d9fd9a0
+replace github.com/metacubex/utls => ../3rdparty/go/utls
 
 require (
 	filippo.io/bigmod v0.1.0 // indirect
@@ -218,9 +218,4 @@ require (
 	zombiezen.com/go/capnproto2 v2.18.2+incompatible // indirect
 )
 
-// Built by github.com/throneproj/cronet-go with parhelia512's macOS 10.15 patch; script/build_go.sh checks it against the binding's headers.
-replace github.com/sagernet/cronet-go/lib/darwin_amd64 => github.com/throneproj/cronet-go/lib/darwin_amd64 v0.0.0-20261216064614-1e98680990ee
-
-replace github.com/sagernet/cronet-go/lib/darwin_arm64 => github.com/throneproj/cronet-go/lib/darwin_arm64 v0.0.0-20261216064614-1e98680990ee
-
-replace github.com/sagernet/sing-openvpn => github.com/throneproj/sing-openvpn v0.1.1-0.20261216050236-625d83a3d5c1
+replace github.com/sagernet/sing-openvpn => ../3rdparty/go/sing-openvpn

@@ -6,7 +6,7 @@ import (
 
 	"github.com/sagernet/sing-box/adapter"
 
-	"ThroneCore/internal/servicecheck"
+	"NoctWadePCCore/internal/servicecheck"
 )
 
 var ServiceReporter resultBuffer[ServiceTestResult]

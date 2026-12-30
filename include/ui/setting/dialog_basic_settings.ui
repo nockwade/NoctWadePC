@@ -175,14 +175,14 @@
              <string>Send subscription updates and downloads through the proxy.</string>
             </property>
             <property name="text">
-             <string>Send Throne's own requests through the proxy</string>
+             <string>Send NoctWadePC's own requests through the proxy</string>
             </property>
            </widget>
           </item>
           <item row="2" column="0">
            <widget class="QCheckBox" name="net_insecure">
             <property name="text">
-             <string>Ignore TLS errors in Throne's own requests</string>
+             <string>Ignore TLS errors in NoctWadePC's own requests</string>
             </property>
            </widget>
           </item>
@@ -198,10 +198,10 @@
           <item row="0" column="0">
            <widget class="QCheckBox" name="url_scheme_auto_register">
             <property name="toolTip">
-             <string>Make Throne the throne:// link handler at every start.</string>
+             <string>Make NoctWadePC the noctwade:// link handler at every start.</string>
             </property>
             <property name="text">
-             <string>Register throne:// links at startup</string>
+             <string>Register noctwade:// links at startup</string>
             </property>
            </widget>
           </item>
@@ -238,7 +238,7 @@
           <item row="0" column="4">
            <widget class="QPushButton" name="url_scheme_uninstall">
             <property name="toolTip">
-             <string>Remove the throne:// handler Throne registered.</string>
+             <string>Remove the noctwade:// handler NoctWadePC registered.</string>
             </property>
             <property name="text">
              <string>Uninstall</string>
@@ -248,7 +248,7 @@
           <item row="1" column="0">
            <widget class="QCheckBox" name="file_assoc_auto_register">
             <property name="toolTip">
-             <string>Add Throne to Open with for JSON and YAML config files at every start.</string>
+             <string>Add NoctWadePC to Open with for JSON and YAML config files at every start.</string>
             </property>
             <property name="text">
              <string>Register config files at startup</string>
@@ -275,7 +275,7 @@
           <item row="1" column="4">
            <widget class="QPushButton" name="file_assoc_uninstall">
             <property name="toolTip">
-             <string>Remove the config file associations Throne added.</string>
+             <string>Remove the config file associations NoctWadePC added.</string>
             </property>
             <property name="text">
              <string>Uninstall</string>
@@ -1579,7 +1579,7 @@
           <item row="0" column="0">
            <widget class="QCheckBox" name="kill_switch">
             <property name="toolTip">
-             <string>Block all traffic outside Throne while it runs, even with no profile on.</string>
+             <string>Block all traffic outside NoctWadePC while it runs, even with no profile on.</string>
             </property>
             <property name="text">
              <string>Kill switch</string>

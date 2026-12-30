@@ -1,0 +1,25 @@
+{
+  "kind": "noctwade-route-profile",
+  "v": 1,
+  "name": "Домашняя сеть",
+  "default_outbound": "proxy",
+  "rules": [
+    {
+      "type": "custom",
+      "name": "Локальная сеть",
+      "action": "route",
+      "outbound": "direct",
+      "ip_is_private": true,
+      "domain_suffix": [
+        "lan",
+        "local",
+        "localdomain",
+        "localhost",
+        "home.arpa"
+      ],
+      "domain_regex": [
+        "^[a-zA-Z0-9_-]+$"
+      ]
+    }
+  ]
+}

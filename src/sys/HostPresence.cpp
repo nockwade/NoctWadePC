@@ -37,16 +37,16 @@ namespace Sys::HostPresence {
 
         QString hostPresenceRootDir() {
 #ifdef Q_OS_LINUX
-            return QStringLiteral("/run/throne");
+            return QStringLiteral("/run/noctwade");
 #else
-            return QStringLiteral("/var/run/throne");
+            return QStringLiteral("/var/run/noctwade");
 #endif
         }
 
         QString hostPresenceUserDir() {
             const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
             if (runtime.isEmpty() || !QDir::isAbsolutePath(runtime)) return {};
-            return QDir(runtime).absoluteFilePath(QStringLiteral("throne"));
+            return QDir(runtime).absoluteFilePath(QStringLiteral("noctwade"));
         }
 
         QString hostPresenceFile(const QString &dir) {
@@ -203,7 +203,7 @@ namespace Sys::HostPresence {
                 const auto holder = hostPresenceParse(hostPresenceRead(fd));
                 const QString who = holder.pid > 0 ? QStringLiteral("PID %1, data dir %2").arg(holder.pid).arg(holder.dataDir)
                                                    : QStringLiteral("its PID is unknown");
-                LOG_WARN(QStringLiteral("host presence: another headless Throne (%1) already publishes %2; a GUI on this computer sees "
+                LOG_WARN(QStringLiteral("host presence: another headless NoctWadePC (%1) already publishes %2; a GUI on this computer sees "
                                         "that one, not this one")
                              .arg(who, path));
             } else {

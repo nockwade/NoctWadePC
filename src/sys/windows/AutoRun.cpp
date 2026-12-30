@@ -68,7 +68,7 @@ static QString userTaskName(const QString &exePath = QCoreApplication::applicati
     return autoRunTaskName(autoRunExeKey(exePath) + "|" + autoRunUserSid());
 }
 
-// With a current core elevation grant Throne itself starts as a standard user.
+// With a current core elevation grant NoctWadePC itself starts as a standard user.
 static bool autoRunElevated() {
     return Windows_IsInAdmin() && !Configs::dataManager->settingsRepo->disable_run_admin
         && Sys::CoreElevation::CurrentStatus() != Sys::CoreElevation::Status::Granted;

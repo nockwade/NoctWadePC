@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"ThroneCore/internal/pfctl"
+	"NoctWadePCCore/internal/pfctl"
 )
 
 const pfTamperedMessage = "pf was disabled or the kill switch rules were removed by another program"
@@ -100,8 +100,8 @@ func (b *pfBackend) arm() error {
 	if err = checkMainRuleset(); err != nil {
 		return err
 	}
-	// pf states bypass rule evaluation; a replacing guard keeps them (the API pass's and Throne's flows) only if its predecessor
-	// never stopped blocking. A flush also ends Throne's live TCP flows, since S/SA never picks a connection up mid-stream.
+	// pf states bypass rule evaluation; a replacing guard keeps them (the API pass's and NoctWadePC's flows) only if its predecessor
+	// never stopped blocking. A flush also ends NoctWadePC's live TCP flows, since S/SA never picks a connection up mid-stream.
 	if !b.cfg.KeepStates || !liveGuardAnchor(b.id) {
 		if _, err = pfctl.Run(nil, "-F", "states"); err != nil {
 			return newError(CodeInternal, "flush the pf states: %w", err)

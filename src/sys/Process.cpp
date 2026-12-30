@@ -123,16 +123,16 @@ namespace Configs_sys {
         auto env = Sys::ServiceManager::ChildEnvironment();
         Sys::CoreElevation::ApplyEnvironment(env);
         through_grant = env.contains(QString::fromLatin1(Sys::CoreElevation::kTaskEnv));
-        env.insert("THRONE_CORE_SOCKET", m_socketName);
+        env.insert("NOCTWADE_CORE_SOCKET", m_socketName);
         // Turns an unrecovered Go panic into a real abort, so all goroutine stacks are dumped and WER captures the core too.
         env.insert("GOTRACEBACK", "crash");
-        if (m_debugMode) env.insert("THRONE_CORE_DEBUG", "1");
+        if (m_debugMode) env.insert("NOCTWADE_CORE_DEBUG", "1");
         // Points Xray's asset loader at our writable config dir, so a geoip.dat/geosite.dat downloaded later is found with no core restart.
         env.insert("XRAY_LOCATION_ASSET", Configs::GetBasePath());
         // Never inherited: only guard_identity decides, or an identity exit would repeat with the flag already handled.
-        env.remove("THRONE_GUARD");
+        env.remove("NOCTWADE_GUARD");
         guard_identity = Configs::dataManager->settingsRepo->kill_switch && !Sys::KillSwitch::instance()->identityUnsupported();
-        if (guard_identity) env.insert("THRONE_GUARD", "1");
+        if (guard_identity) env.insert("NOCTWADE_GUARD", "1");
         setProcessEnvironment(env);
         IsolateChild(this);
         start(program, {});

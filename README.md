@@ -7,6 +7,7 @@
 
 [![Скачать ZIP](https://img.shields.io/badge/Скачать_для_Windows_x64-1.4.7--beta.2-c7fa79?style=for-the-badge&labelColor=182321)](https://github.com/nockwade/NoctWadePC/releases/download/1.4.7-beta.2/NoctWadePC-1.4.7-beta.2-win64.zip)
 [![GPLv3](https://img.shields.io/badge/GPL-v3-9bc5ff?style=for-the-badge&labelColor=182321)](LICENSE)
+[![Telegram-канал NOCTWADE](https://img.shields.io/badge/Telegram-NOCTWADE-26A5E4?style=for-the-badge&logo=telegram&logoColor=white&labelColor=182321)](https://t.me/NOCTWADE)
 
 [Все выпуски](https://github.com/nockwade/NoctWadePC/releases) · [Beta.2 и SHA-256](https://github.com/nockwade/NoctWadePC/releases/tag/1.4.7-beta.2) · [Установка](#установка) · [Темы](#темы) · [Сборка](NOCTWADE.md) · [Сообщить об ошибке](https://github.com/nockwade/NoctWadePC/issues/new/choose)
 
@@ -16,7 +17,11 @@ NoctWadePC — независимый форк [Throne](https://github.com/thron
 
 Это не официальный выпуск Throne. Код, интерфейс и документация форка создавались с помощью ИИ. Сборка тестовая, без цифровой подписи издателя. Для подключения нужны собственные профили или подписка.
 
-![NoctWadePC 1.4.7-beta.2 — тема Original и локальные тестовые профили](docs/noctwade/desktop.png)
+**Предпросмотр 1.4.7-beta.3** · На снимках — тестовая версия. Кнопка скачивания ведёт на beta.2.
+
+![Главное окно NoctWadePC в теме Paper](docs/noctwade/home-beta3.png)
+
+[Настройки маршрутизации](docs/noctwade/routes-beta3.png) · [Готовые шаблоны](docs/noctwade/templates-beta3.png) · [Правила для приложений, сетей и сайтов](docs/noctwade/rules-beta3.png)
 
 ## Новое в 1.4.7-beta.2
 
@@ -25,7 +30,7 @@ NoctWadePC — независимый форк [Throne](https://github.com/thron
 - **Разворачиванием окна** управляет Windows. Быстрое повторное нажатие возвращает прежний размер, а прокрутка не перескакивает на нескольких шагах колеса подряд.
 - **Отправка HWID** по умолчанию выключена. При первом запуске клиент объясняет, какие сведения получит провайдер. Выбор можно изменить для отдельной подписки.
 
-[Посмотреть настройки](docs/noctwade/settings-beta2.png) · [Список с фильтрами](docs/noctwade/filters-beta2.png) · [Все изменения с beta.1](https://github.com/nockwade/NoctWadePC/compare/1.4.7-beta.1...1.4.7-beta.2)
+[Все изменения с beta.1](https://github.com/nockwade/NoctWadePC/compare/1.4.7-beta.1...1.4.7-beta.2)
 
 ## Что изменилось по сравнению с Throne
 
@@ -53,7 +58,7 @@ NoctWadePC — независимый форк [Throne](https://github.com/thron
 
 Откройте **«Студию тем»** в верхней панели или нажмите `Ctrl+Shift+T`. Выберите тему, посмотрите результат и нажмите **«Применить»**. Своё оформление можно экспортировать в файл `.nwtheme`.
 
-![Студия тем в beta.2: оформление Midnight и галерея тем](docs/noctwade/studio-beta2.png)
+![Тема Violet в настройках маршрутизации: выбор шаблона в beta.3](docs/noctwade/templates-beta3.png)
 
 ## Версии и поддержка
 
@@ -91,10 +96,6 @@ NoctWadePC — независимый форк [Throne](https://github.com/thron
 **NoctWadePC** можно поддержать, [сообщив об ошибке или предложив улучшение](https://github.com/nockwade/NoctWadePC/issues).
 
 **Throne** — исходный проект, на котором основан NoctWadePC. [Поддержать разработчиков Throne](https://github.com/throneproj/Throne/blob/dev/.github/donate/Donate.md) можно отдельно. Эта поддержка предназначена команде Throne, а не автору NoctWadePC.
-
-## Telegram-канал
-
-[Подписаться на канал NOCTWADE](https://t.me/NOCTWADE)
 
 ## Благодарности
 

@@ -66,3 +66,39 @@ NoctWadePC — независимый форк [Throne](https://github.com/thron
 Спасибо [разработчикам Throne](https://github.com/throneproj/Throne/graphs/contributors), Nekoray и авторам сторонних компонентов. Названия исходных проектов используются для указания происхождения. Разработчики Throne не отвечают за изменения форка.
 
 [GNU GPLv3](LICENSE) · [Уведомления и лицензии компонентов](NOTICE.txt) · [Исходники беты](https://github.com/nockwade/NoctWadePC/tree/1.4.7-beta.2) · [Отличия от оригинала](https://github.com/nockwade/NoctWadePC/compare/1df394dec86d7c166abdd79baf39d14a1dc0c54a...1.4.7-beta.2)
+
+## Поддерживаемые протоколы
+
+| Тип подключения | Доступные варианты |
+| --- | --- |
+| Прокси | SOCKS4, SOCKS4a, SOCKS5, HTTP(S), Shadowsocks, Trojan, VMess, VLESS |
+| Транспорты и туннели | TUIC, Hysteria, Hysteria2, AnyTLS, Mieru, Snell, NaïveProxy, TrustTunnel, ShadowTLS, SSH |
+| VPN и частные сети | WireGuard, AmneziaWG, OpenVPN, OpenConnect, IKEv2, Tailscale |
+| MASQUE | Cloudflare WARP, MASQUE IP (CONNECT-IP) |
+| DNS-туннели | DNSTT, VayDNS, MasterDNS |
+| Xray | VLESS с транспортами XHTTP и XDRIVE |
+
+Для sing-box и Xray можно задать собственный исходящий узел (**Custom Outbound**) или полную конфигурацию (**Custom Config**). Также доступны цепочки подключений, автоматический выбор сервера и подключение внешнего ядра (**Extra Core**).
+
+## Форматы подписок
+
+Скопируйте ссылку на подписку или профиль и нажмите `Ctrl` + `V` в главном окне. Клиент также распознаёт списки ссылок в открытом виде и в Base64, в том числе в формате v2rayN, и JSON-конфигурации sing-box и Xray. Поддержка отдельных вариантов Shadowsocks и Clash YAML частичная: не все параметры переносятся при импорте.
+
+Чтобы открывать ссылки из браузера, включите их регистрацию в разделе **Настройки → Интеграция**. В версии 1.4.7-beta.2 используется схема `throne://`, в 1.4.7-beta.3 — `noctwade://`. Перед добавлением подписки проверьте адрес её источника.
+
+## Поддержать проект
+
+**NoctWadePC** можно поддержать, [сообщив об ошибке или предложив улучшение](https://github.com/nockwade/NoctWadePC/issues).
+
+**Throne** — исходный проект, на котором основан NoctWadePC. [Поддержать разработчиков Throne](https://github.com/throneproj/Throne/blob/dev/.github/donate/Donate.md) можно отдельно. Эта поддержка предназначена команде Throne, а не автору NoctWadePC.
+
+## Telegram-канал
+
+[Подписаться на канал NOCTWADE](https://t.me/NOCTWADE)
+
+## Благодарности
+
+- [Throne](https://github.com/throneproj/Throne), Nekoray и [Qv2ray](https://github.com/Qv2ray/Qv2ray) — основа клиента и компоненты интерфейса.
+- [SagerNet/sing-box](https://github.com/SagerNet/sing-box) и [XTLS/Xray-core](https://github.com/XTLS/Xray-core) — сетевые ядра.
+- [Qt](https://www.qt.io/), [simple-protobuf](3rdparty/simple-protobuf/), [fkYAML](3rdparty/fkYAML/), [quirc](3rdparty/quirc/) и [SQLiteCpp](https://github.com/SRombauts/SQLiteCpp) — библиотеки клиента.
+- Значки сервисов в исходном проекте: [Simple Icons](https://simpleicons.org/), theSVG и [selfh.st/icons](https://selfh.st/icons/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).

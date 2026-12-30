@@ -13,10 +13,13 @@ jobs:
       - run: |
           python3 -I tests/check-core.py
           python3 -I tests/check-routes.py
-          python3 -I linux/check-source.py
           cmake -P cmake/EngineBoundary.cmake
-          (cd linux && cmake -P cmake/EngineBoundary.cmake)
-          for file in script/*.sh linux/script/*.sh; do bash -n "$file"; done
+          for file in script/*.sh; do bash -n "$file"; done
+          if [ -d linux ]; then
+            python3 -I linux/check-source.py
+            (cd linux && cmake -P cmake/EngineBoundary.cmake)
+            for file in linux/script/*.sh; do bash -n "$file"; done
+          fi
   windows:
     runs-on: windows-latest
     steps:

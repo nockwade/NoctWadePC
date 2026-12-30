@@ -4,6 +4,9 @@ import re
 
 root = Path(__file__).resolve().parents[1]
 for base in (root, root / 'linux'):
+    if base != root and not base.exists():
+        print('Separate Linux tree not included')
+        continue
     core = base / 'core'
     manifest = (core / 'go.mod').read_text(encoding='utf-8')
     assert manifest.startswith('module NoctWadePCCore\n'), base

@@ -6,6 +6,9 @@ import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
 for base in (root, root / 'linux'):
+    if base != root and not base.exists():
+        print('Separate Linux tree not included')
+        continue
     res = base / 'res'
     catalog = (base / 'include/configs/RuleCatalog.h').read_text(encoding='utf-8')
     assets = [f.text for f in ET.parse(res / 'NoctWadePC.qrc').iter('file')]

@@ -19,6 +19,10 @@ var localePL = &Locale{
 	VPNConnecting:           "Łączenie",
 	VPNAuthentication:       "Wymagane uwierzytelnienie",
 	VPNConnected:            "Połączono",
+	VPNSuspended:            "Wstrzymano",
 	VPNError:                "Błąd",
+	VPNUsername:             "Nazwa użytkownika",
+	VPNPassword:             "Hasło",
+	VPNResponse:             "Odpowiedź",
 	Unknown:                 "Nieznane",
 }

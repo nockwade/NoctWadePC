@@ -21,6 +21,10 @@ var localeZHHans = &Locale{
 	VPNConnecting:           "正在连接",
 	VPNAuthentication:       "需要认证",
 	VPNConnected:            "已连接",
+	VPNSuspended:            "已暂停",
 	VPNError:                "错误",
+	VPNUsername:             "用户名",
+	VPNPassword:             "密码",
+	VPNResponse:             "响应",
 	Unknown:                 "未知",
 }

@@ -66,7 +66,6 @@ type Endpoint struct {
 	deviceStarted      bool
 	statusAccess       sync.Mutex
 	statusUpdated      chan struct{}
-	terminalError      string
 	hotpCounter        atomic.Uint64
 	scope              *adapter.Scope
 	startOnce          sync.Once
@@ -83,7 +82,7 @@ type clientState struct {
 	routeSet         *netipx.IPSet
 	preferredDomains map[string]bool
 	configuration    openconnecttransport.Configuration
-	tunnelInfo       adapter.OpenConnectTunnelInfo
+	tunnelInfo       adapter.VPNTunnelInfo
 }
 
 func NewEndpoint(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.OpenConnectEndpointOptions) (adapter.Endpoint, error) {
@@ -128,9 +127,9 @@ func NewEndpoint(ctx context.Context, router adapter.Router, logger log.ContextL
 		cancelLoop:      cancelLoop,
 		dnsRouter:       service.FromContext[adapter.DNSRouter](ctx),
 		outboundManager: service.FromContext[adapter.OutboundManager](ctx),
-		detour:          options.Detour,
-		statusUpdated:   make(chan struct{}),
+		detour:          options.Detour.Tag,
 		onDemand:        options.OnDemand,
+		statusUpdated:   make(chan struct{}),
 	}
 	openConnectEndpoint.state.Store(new(clientState))
 	success := false
@@ -352,7 +351,7 @@ func (e *Endpoint) buildClientOptions(options option.OpenConnectEndpointOptions,
 		},
 		FormEntries:           formEntries,
 		Dialer:                outboundDialer,
-		ProxiedDialer:         options.Detour != "",
+		ProxiedDialer:         options.Detour.Tag != "",
 		Logger:                e.logger,
 		OnTunnelConfiguration: e.handleTunnelConfiguration,
 	}, nil
@@ -385,20 +384,17 @@ func (e *Endpoint) handleTunnelConfiguration(event openconnect.TunnelConfigurati
 		e.deviceStarted = true
 	}
 	preferredDomains := buildPreferredDomains(configuration)
+	e.dnsTransportAccess.Lock()
+	dnsTransport := e.dnsTransport
+	e.dnsTransportAccess.Unlock()
+	if dnsTransport != nil {
+		dnsTransport.updateConfiguration(configuration)
+	}
 	searchDomains := make([]string, 0, len(preferredDomains))
 	for domain := range preferredDomains {
 		searchDomains = append(searchDomains, domain)
 	}
 	slices.Sort(searchDomains)
-	var ipv4Addresses []netip.Prefix
-	var ipv6Addresses []netip.Prefix
-	for _, address := range configuration.Addresses {
-		if address.Addr().Is4() {
-			ipv4Addresses = append(ipv4Addresses, address)
-		} else if address.Addr().Is6() {
-			ipv6Addresses = append(ipv6Addresses, address)
-		}
-	}
 	e.updateState(func(state *clientState) {
 		connectedSince := state.tunnelInfo.ConnectedSince
 		if event.Reason == openconnect.TunnelConfigurationEventInitial ||
@@ -411,12 +407,10 @@ func (e *Endpoint) handleTunnelConfiguration(event openconnect.TunnelConfigurati
 		state.routeSet = routeSet
 		state.preferredDomains = preferredDomains
 		state.configuration = configuration
-		state.tunnelInfo = adapter.OpenConnectTunnelInfo{
+		state.tunnelInfo = adapter.VPNTunnelInfo{
 			Server:    e.server,
 			Flavor:    e.flavor,
 			Transport: state.tunnelInfo.Transport,
-			IPv4:      ipv4Addresses,
-			IPv6:      ipv6Addresses,
 			Routes: common.Map(configuration.Routes, func(route openconnecttransport.Route) netip.Prefix {
 				return route.Prefix
 			}),
@@ -428,13 +422,8 @@ func (e *Endpoint) handleTunnelConfiguration(event openconnect.TunnelConfigurati
 			MTU:            configuration.MTU,
 			ConnectedSince: connectedSince,
 		}
+		state.tunnelInfo.SetAddresses(configuration.Addresses)
 	})
-	e.dnsTransportAccess.Lock()
-	dnsTransport := e.dnsTransport
-	e.dnsTransportAccess.Unlock()
-	if dnsTransport != nil {
-		dnsTransport.updateConfiguration(configuration)
-	}
 	return nil
 }
 
@@ -496,6 +485,9 @@ func (e *Endpoint) ensureStarted() error {
 			e.startErr = net.ErrClosed
 			return
 		}
+		if e.onDemand {
+			e.SetKeepIdleConnections(false)
+		}
 		err := e.client.Start()
 		if err != nil {
 			e.startErr = err
@@ -511,7 +503,7 @@ func (e *Endpoint) ensureStarted() error {
 			e.readLoop(e.scope.Context())
 		})
 		e.loopGroup.Go(func() {
-			e.watchAuthForms(e.scope.Context())
+			e.watchClient(e.scope.Context())
 		})
 		e.loopGroup.Go(func() {
 			e.watchActiveTransport(e.scope.Context())
@@ -546,11 +538,9 @@ func (e *Endpoint) readLoop(ctx context.Context) {
 				return
 			}
 			e.logger.Error(E.Cause(err, "client terminated"))
-			e.setTerminalError(err)
 			return
 		}
 		err = e.device.WriteInboundBuffers(packetBuffers)
-		buf.ReleaseMulti(packetBuffers)
 		if err != nil {
 			if E.IsCanceled(err) || ctx.Err() != nil {
 				return
@@ -577,70 +567,38 @@ func (e *Endpoint) SetKeepIdleConnections(keep bool) {
 }
 
 func (e *Endpoint) waitReady(ctx context.Context) error {
-	if !e.onDemand {
-		return e.waitFirstReady(ctx)
-	}
-	e.client.Resume()
-	waitCtx, cancel := context.WithTimeout(ctx, C.TCPTimeout)
-	defer cancel()
-	err := e.client.WaitReady(waitCtx)
-	if err != nil {
-		return err
-	}
+	var timeout <-chan time.Time
 	for {
-		e.statusAccess.Lock()
-		statusUpdated := e.statusUpdated
-		terminalError := e.terminalError
-		e.statusAccess.Unlock()
-		if terminalError != "" {
-			return E.New(terminalError)
-		}
-		if e.ready() {
-			return nil
-		}
-		select {
-		case <-waitCtx.Done():
-			return waitCtx.Err()
-		case <-statusUpdated:
-		}
-	}
-}
-
-// Until the tunnel has been up once, a dial waits for it instead of failing; after that it fails fast as before.
-func (e *Endpoint) waitFirstReady(ctx context.Context) error {
-	if e.ready() && e.client.Ready() {
-		e.everReady.Store(true)
-		return nil
-	}
-	if e.everReady.Load() {
-		return E.New("endpoint is not ready yet")
-	}
-	timer := time.NewTimer(C.TCPTimeout)
-	defer timer.Stop()
-	for {
-		// Taken before the check, so an update between the two cannot be missed.
 		updated := e.StatusUpdated()
-		if e.ready() && e.client.Ready() {
+		status := e.client.Status()
+		if status.Suspended {
+			return endpoint.ErrSuspended
+		}
+		if status.Ready && e.ready() {
 			e.everReady.Store(true)
 			return nil
 		}
-		e.statusAccess.Lock()
-		terminalError := e.terminalError
-		e.statusAccess.Unlock()
-		if terminalError != "" {
-			return E.New("endpoint failed: ", terminalError)
+		if status.TerminalError != nil {
+			return status.TerminalError
 		}
 		if e.client.PendingAuthChallenge() != nil {
-			return E.New("endpoint is waiting for authentication")
+			return endpoint.ErrLoginRequired
+		}
+		// Until the tunnel has been up once, a dial waits for it instead of failing.
+		if !e.onDemand && e.everReady.Load() {
+			return endpoint.ErrNotReady
+		}
+		if timeout == nil {
+			timeout = time.After(C.TCPTimeout)
 		}
 		select {
-		case <-updated:
 		case <-ctx.Done():
-			return E.Cause(ctx.Err(), "endpoint is not ready yet")
+			return ctx.Err()
 		case <-e.scope.Context().Done():
 			return net.ErrClosed
-		case <-timer.C:
-			return E.New("endpoint is not ready yet")
+		case <-timeout:
+			return context.DeadlineExceeded
+		case <-updated:
 		}
 	}
 }
@@ -693,23 +651,17 @@ func (e *Endpoint) WritePackets(packets [][]byte) error {
 	if err := e.ensureStarted(); err != nil {
 		return err
 	}
-	if e.onDemand {
-		e.client.Resume()
-	}
 	if !e.ready() {
-		return E.New("endpoint is not ready yet")
+		return endpoint.ErrNotReady
 	}
 	err := e.client.WriteDataPackets(packets)
 	if E.IsMulti(err, openconnect.ErrDataChannelNotReady) {
-		return E.New("endpoint is not ready yet")
+		return endpoint.ErrNotReady
 	}
 	return err
 }
 
 func (e *Endpoint) writePacketBuffers(packetBuffers []*buf.Buffer) error {
-	if e.onDemand {
-		e.client.Resume()
-	}
 	if !e.ready() {
 		buf.ReleaseMulti(packetBuffers)
 		return nil

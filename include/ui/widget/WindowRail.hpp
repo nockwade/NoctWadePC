@@ -197,8 +197,11 @@ public:
         host->setWindowFlag(Qt::FramelessWindowHint);
         native = new NativeFrame(host);
         new WindowOutline(host);
-        logo->setCursor(Qt::PointingHandCursor);logo->setToolTip(QCoreApplication::translate("MainWindow","Menu"));
-        logo->installEventFilter(this);bar->installEventFilter(this);
+        if (logo) {
+            logo->setCursor(Qt::PointingHandCursor);logo->setToolTip(QCoreApplication::translate("MainWindow","Menu"));
+            logo->installEventFilter(this);
+        }
+        bar->installEventFilter(this);
         auto *minimize=new CaptionButton(0,bar), *maximize=new CaptionButton(1,bar), *close=new CaptionButton(2,bar);
         for(auto *b:{minimize,maximize,close})layout->addWidget(b);
         connect(minimize,&QToolButton::clicked,host,&QWidget::showMinimized);
@@ -214,7 +217,7 @@ public:
     bool eventFilter(QObject *obj,QEvent *event) override {
         if(event->type()!=QEvent::MouseButtonPress && event->type()!=QEvent::MouseButtonDblClick)return false;
         auto *mouse=static_cast<QMouseEvent*>(event);
-        if(mouse->button()==Qt::RightButton || (obj==logo && mouse->button()==Qt::LeftButton)) {
+        if(menu && (mouse->button()==Qt::RightButton || (obj==logo && mouse->button()==Qt::LeftButton))) {
             menu->popup(obj==logo?logo->mapToGlobal(QPoint(0,logo->height()+6)):mouse->globalPosition().toPoint());return true;
         }
         if(mouse->button()!=Qt::LeftButton)return false;

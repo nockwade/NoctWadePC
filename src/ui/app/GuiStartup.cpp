@@ -137,13 +137,7 @@ namespace {
 #ifdef Q_OS_WIN
     // Flags carry over; the deeplink and files go last as absolute paths, since the working directory has moved since launch.
     QStringList ElevatedRelaunchArguments(const QStringList &arguments, const QString &deeplink, const QStringList &files) {
-        QStringList out;
-        for (qsizetype i = 1; i < arguments.size(); i++) {
-            const auto &arg = arguments.at(i);
-            if (!arg.startsWith('-')) continue;
-            out << arg;
-            if (arg == "-appdata" && i + 1 < arguments.size() && !arguments.at(i + 1).startsWith('-')) out << arguments.at(++i);
-        }
+        QStringList out = LaunchArgs_WithoutPayload(arguments).mid(1);
         out << QString("-wait_pid=%1").arg(QCoreApplication::applicationPid());
         if (!deeplink.isEmpty()) out << deeplink;
         return out + files;
@@ -226,14 +220,20 @@ namespace GuiStartup {
             if (!launchDeeplink.isEmpty() && !pendingDeeplink.isEmpty()) LOG_WARN("dropped the handed-off deeplink: " + pendingDeeplink);
             const auto elevatedArguments = ElevatedRelaunchArguments(arguments, launchDeeplink.isEmpty() ? pendingDeeplink : launchDeeplink,
                                                                      launchFiles + pendingFiles);
-            if (WinCommander::runProcessElevated(QApplication::applicationFilePath(), elevatedArguments, "", 1, false) == 0) return true;
+            if (WinCommander::runProcessElevated(QApplication::applicationFilePath(), elevatedArguments, "", 1, false) == 0) {
+                settings->windows_set_admin = true;
+                settings->Save();
+                return true;
+            }
             if (!server.listen()) LOG_WARN("could not restart the instance server: " + server.errorString());
             Deeplink_Submit(pendingDeeplink);
             LaunchFiles_Submit(pendingFiles);
         }
-        // An elevated session is remembered, so the next start elevates again (or grants the core in its place).
-        if (const bool elevated = Windows_IsInAdmin(); settings->windows_set_admin != elevated) {
-            settings->windows_set_admin = elevated;
+        // An elevated session is remembered, so the next start elevates again (or grants the core in its place). One the user ran
+        // as administrator beside a working grant is not: only NoctWadePC's own elevated restarts set the flag then.
+        const bool remember = Windows_IsInAdmin() && (settings->windows_set_admin || elevationStatus != Sys::CoreElevation::Status::Granted);
+        if (settings->windows_set_admin != remember) {
+            settings->windows_set_admin = remember;
             settings->Save();
         }
         return false;
@@ -252,6 +252,8 @@ namespace GuiStartup {
                 return "ru_RU";
             case 5:
                 return "ar_SA";
+            case 6:
+                return "pt_BR";
             default:
                 break;
         }
@@ -268,6 +270,8 @@ namespace GuiStartup {
                 return "ru_RU";
             case QLocale::Arabic:
                 return "ar_SA";
+            case QLocale::Portuguese:
+                return "pt_BR";
             default:
                 return {};
         }

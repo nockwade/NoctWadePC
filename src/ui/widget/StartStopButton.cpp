@@ -385,17 +385,8 @@ void StartStopButton::paintEvent(QPaintEvent *) {
             p.setPen(QPen(glyph,qMax(1.7,r*.19),Qt::SolidLine,Qt::RoundCap));
             p.drawArc(QRectF(-r,-r,r*2,r*2),0,254*16);
         } else {
-            const auto morph = m_lunar || m_shape==Command ? 0. : m_morph;
-            p.setOpacity(m_dim*(1-morph));
-            drawSymbol(p,m_symbol,r*(1+.06*m_hover),glyph);
-            if (morph>0) {
-                p.setOpacity(m_dim*m_morph);
-                p.scale(.7+.3*m_morph,.7+.3*m_morph);
-                p.setPen(QPen(glyph,qMax(1.2,r*.12),Qt::SolidLine,Qt::RoundCap));
-                p.drawArc(QRectF(-r,-r,2*r,2*r),90*16,qRound(5760*m_morph));
-                p.setPen(QPen(glyph,qMax(1.6,r*.19),Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-                p.drawPolyline(QPolygonF{{-.52*r,0},{-.13*r,.36*r},{.53*r,-.38*r}});
-            }
+            p.setOpacity(m_dim);
+            drawSymbol(p,m_symbol,r*(1+.06*m_hover+.04*m_morph),glyph);
         }
         p.restore();
     }

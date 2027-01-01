@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "include/configs/AutoSelectorPlan.h"
 #include "include/configs/generate.h"
@@ -50,14 +51,16 @@ namespace Configs {
             constexpr auto adblockRuleSet = adblockRuleSetTag;
             constexpr auto privateRangesRuleSet = "noctwade-private-ranges";
 
+            constexpr auto httpDefault = "http-default";
+
             constexpr auto mainChainPrefix = "config";
             constexpr auto routeChainPrefix = "route";
             constexpr auto auxEndpointPrefix = "aux";
             constexpr auto poolChainPrefix = "pool";
             constexpr auto selectorUpstreamPrefix = "upstream";
+            constexpr auto handshakePrefix = "handshake";
             constexpr auto chainSelector = "auto-selector";
             constexpr auto testChainPrefix = "proxy";
-            constexpr auto testXrayFullPrefix = "xrayfull";
             constexpr auto bridgePrefix = "bridge";
         }
 
@@ -78,17 +81,15 @@ namespace Configs {
         // ---------------------------------------------------------- build state
 
         struct DNSDeps {
-            bool needDirectDnsRules = false;
-            DomainSelectors direct;
-            bool needProxyDnsRules = false;
-            DomainSelectors proxy;
-            // The direct / proxy rules that hold only on some Wi-Fi networks, in rule order.
-            struct Conditional {
-                QString server;
+            // The routing profile's sites in rule order; neighbours with the same server and conditions share an entry.
+            struct Sites {
+                bool direct;
                 QJsonObject conditions;
                 DomainSelectors selectors;
             };
-            QList<Conditional> conditional;
+            QList<Sites> sites;
+            // The default DNS server "auto" stands for.
+            bool autoDirect = false;
         };
 
         struct TunDeps {
@@ -106,6 +107,8 @@ namespace Configs {
                 QList<int> hopIDs;
                 std::shared_ptr<Profile> chainWrapper;
                 std::shared_ptr<Profile> profile;
+                // Of its first tag; the hops take one each.
+                int suffix = 0;
             };
             QList<RouteOutboundGroup> routeOutboundGroups;
             struct AuxEndpointGroup {
@@ -155,6 +158,16 @@ namespace Configs {
             QList<Bridge> items_;
         };
 
+        // A probe frees its port before the core binds it, so a later probe can be dealt the same one.
+        class BridgePorts {
+        public:
+            // Never the same port twice; 0 when none can be reserved.
+            int take();
+
+        private:
+            QSet<int> taken_;
+        };
+
         enum class BuildPurpose { Run, Test };
         // What a test build leaves out or does differently; the bean-facing environment (OTP, VPN challenge) is not here.
         struct BuildPolicy { bool listeners, controlPlane, fullRouting, fullDns, dnsAsIfTun, reportBadDns, ntpViaProxy; };
@@ -178,13 +191,16 @@ namespace Configs {
             QMap<QString, QString> echResolvers;     // insert; a tag always names one resolver
             // DNS tunnel domains; a loopback stub resolver forwarding them back through the Tun must not reach dns-remote.
             QStringList dnsTunnelDomains;            // append-unique
-            // tag -> "openvpn" | "openconnect" | "ikev2", which is also its DNS server type.
+            // tag -> "openvpn" | "openconnect" | "ikev2" | "sstp" | "tailscale" | "netbird", which is also its DNS server type.
             QMap<QString, QString> vpnEndpointTags;  // insert, last wins
             // The main-profile tunnel set to Strict tunnel DNS; its resolvers take every remote query.
             QString vpnStrictTag;                    // last non-empty writer wins
             QList<QString> vpnGateTags;              // append, duplicates kept
             void merge(const HopNeeds &later);
         };
+
+        // Profile id and the outbound it dials through -> tag and profile, of tunnels that paths dial first.
+        using FirstTunnels = QHash<std::pair<int, QString>, std::pair<QString, std::shared_ptr<Profile>>>;
 
         struct BuildContext {
             BuildPolicy policy = PolicyFor(BuildPurpose::Run);
@@ -208,9 +224,17 @@ namespace Configs {
             // The outbounds stage's accumulators; DNS and route take them as arguments.
             HopNeeds needs;
             QList<QString> vpnAuxTags;
+            // The DNS server of the Tailscale node the path ends in, empty when it ends elsewhere.
+            QJsonObject tailscaleDns;
             BridgeSet bridges;
-            // Filled by selectorPlan(): a selector is planned once per build, so the prerequisites and its group agree on members.
-            QHash<int, AutoSelectorPlan> selectorPlans;
+            // Mutable: a chain only reads the context, but takes its ports from here.
+            mutable BridgePorts ports;
+            // For later paths to share.
+            FirstTunnels tunnels;
+            // Profile id -> tag, of the outbounds that carry handshakes.
+            QHash<int, QString> carriers;
+            // Filled by selectorPlan(): a selector is planned once per build and use, so the prerequisites and its group agree on members.
+            QHash<std::pair<int, bool>, AutoSelectorPlan> selectorPlans;
             std::shared_ptr<BuildConfigResult> result = std::make_shared<BuildConfigResult>();
         };
 
@@ -257,11 +281,9 @@ namespace Configs {
             bool includeProxy = false;
             bool link = true;
             int startSuffix = 0;
-            // Pre-probed bridge ports; -1 lets the chain probe its own.
-            int singToXrayPort = -1;
-            int xrayToSingPort = -1;
-            int xrayFullConfigPort = -1;
-            // The full config runs beside other Xray instances, whose ports and process-wide services it would clash with.
+            // Built for its error alone: takes no ports.
+            bool trial = false;
+            // A custom Xray full config runs isolated in an instance of its own instead of taking the build's one Xray slot.
             bool sideXrayInstance = false;
             bool warpWrap = false;
             bool auxiliary = false;
@@ -277,8 +299,12 @@ namespace Configs {
             QList<Bridge> bridges;
             // The user's Xray full config, when the chain exits through one.
             QJsonObject xrayFullConfig;
+            bool sideXrayInstance = false;
             std::optional<TrafficChainGroup> traffic;
-            QMap<QString, int> vpnEndpointProfiles;
+            // VPN and Tailscale hops with their tags, exit first.
+            QList<std::pair<QString, std::shared_ptr<Profile>>> vpnHops;
+            FirstTunnels tunnels;
+            QHash<int, QString> carriers;
             HopNeeds needs;
             QString error;
         };
@@ -286,7 +312,6 @@ namespace Configs {
         void buildLogSection(BuildContext &ctx);
         void buildNTPSection(BuildContext &ctx);
         void buildCertificateSection(BuildContext &ctx);
-        QSet<int> invalidProfileIDs(const QList<int> &ids);
 
         QString hopTag(const QString &prefix, int index);
         std::shared_ptr<Profile> generateEndpointLive(const std::shared_ptr<Profile> &ent);
@@ -304,10 +329,10 @@ namespace Configs {
         QString scanCloneBlocker(const std::shared_ptr<Profile> &profile);
         std::shared_ptr<Profile> scanDeepClone(const std::shared_ptr<Profile> &base);
 
-        std::shared_ptr<Profile> chainSelectorHop(const std::shared_ptr<Profile> &ent);
-        AutoSelectorPlan selectorPlan(BuildContext &ctx, const std::shared_ptr<Profile> &selectorEnt);
+        // A ScopedOfflineValidation is alive on this thread.
+        bool offlineValidation();
+        AutoSelectorPlan selectorPlan(BuildContext &ctx, const std::shared_ptr<Profile> &selectorEnt, bool forRule = false);
         void calculatePrerequisites(BuildContext &ctx);
-        QList<int> unwrapChain(int entID);
 
         bool isCanonicalDecimal(const QString &text, int maxDigits);
         bool isCanonicalIPv4(const QString &text);
@@ -316,26 +341,25 @@ namespace Configs {
         QJsonObject directDomainResolver();
         // The user's DNS object stands in for the whole section, so none of the servers hops name exist (run builds only).
         bool customDnsObject(const BuildContext &ctx);
-        QJsonObject echResolverServer(BuildContext &ctx, const QString &tag, const QString &resolver);
-        // For a DNS section written before the chains: adds the dns-ech servers it lacks.
-        void addEchResolverServers(BuildContext &ctx, const HopNeeds &needs);
-        void buildDNSSection(BuildContext &ctx, const HopNeeds &needs, const QList<QString> &vpnAuxTags, bool useDnsObj = true);
+        void buildDNSSection(BuildContext &ctx, const HopNeeds &needs, const QList<QString> &vpnAuxTags);
 
         QString missingHopError(const BuildContext &ctx, int id);
         bool resolvesHostnamesViaDnsRules(const Profile &hop);
         QString echResolverTag(const QString &resolver);
-        // Records the dns-ech server the hop's ECH resolver needs, if it has one.
-        void collectEchQueryName(HopNeeds &needs, const Profile &hop);
-        ChainOutput buildOutboundChain(const BuildContext &ctx, const ChainBuildRequest &req);
-        // Never touches traffic or xrayFullConfig: each caller decides about those.
+        ChainOutput buildOutboundChain(const BuildContext &ctx, ChainBuildRequest req);
+        // Never touches traffic: each caller decides about that.
         void absorbChain(BuildContext &ctx, const ChainOutput &out);
 
         void buildOutboundsSection(BuildContext &ctx);
 
         QString routeExcludePrefix(const QString &range);
+        // The ranges with the holes cut out, as sing-tun cannot take an address back from an excluded range. One that no hole touches stays as written.
+        QStringList rangesWithout(const QStringList &ranges, const QStringList &holes);
         void buildInboundSection(BuildContext &ctx);
         void buildRouteSection(BuildContext &ctx, const HopNeeds &needs, const QList<QString> &vpnAuxTags);
 
+        // Drops what would clash with another Xray instance or outlive the config in the core's process; routing, balancers and observatories stay.
+        void isolateXrayConfig(QJsonObject &config);
         QJsonObject xraySocksInbound(const QString &tag, const BridgeEndpoint &bridge);
         QJsonObject socksBridgeOutbound(const BridgeEndpoint &bridge);
         void buildXrayConfig(BuildContext &ctx);

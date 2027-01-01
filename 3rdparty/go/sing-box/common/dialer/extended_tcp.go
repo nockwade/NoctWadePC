@@ -1,6 +1,5 @@
 // hiddify: TCP dialer with optional anti-DPI features (TCP Fast Open or TLS
-// fragmentation). Replaces the bare tfo.Dialer so the egress can fragment the
-// TLS ClientHello when `tls_fragment` is enabled on the outbound dialer.
+// fragmentation), for dialers built outside DefaultDialer.
 package dialer
 
 import (
@@ -18,13 +17,6 @@ type ExtendedTCPDialer struct {
 	net.Dialer
 	DisableTFO  bool
 	TLSFragment *TLSFragment
-}
-
-// tcpDialer is the concrete TCP dialer stored on DefaultDialer.
-type tcpDialer = ExtendedTCPDialer
-
-func newTCPDialer(dialer net.Dialer, tfoEnabled bool, tlsFragment *TLSFragment) (tcpDialer, error) {
-	return tcpDialer{Dialer: dialer, DisableTFO: !tfoEnabled, TLSFragment: tlsFragment}, nil
 }
 
 func (d *ExtendedTCPDialer) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
@@ -53,14 +45,6 @@ func (d *ExtendedTCPDialer) DialContext(ctx context.Context, network string, des
 		return fragmentConn, nil
 	}
 	// Create a TFO dialer
-	dialCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	return &slowOpenConn{
-		dialer:      &tfo.Dialer{Dialer: d.Dialer, DisableTFO: d.DisableTFO},
-		ctx:         dialCtx,
-		cancel:      cancel,
-		network:     network,
-		destination: destination,
-		create:      make(chan struct{}),
-		done:        make(chan struct{}),
-	}, nil
+	slowOpenDialer := &DefaultDialer{dialer: tfo.Dialer{Dialer: d.Dialer}}
+	return slowOpenDialer.newSlowOpenConn(ctx, network, destination), nil
 }

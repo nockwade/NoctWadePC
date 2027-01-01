@@ -18,6 +18,8 @@ namespace Ui {
 }
 QT_END_NAMESPACE
 
+class HandshakePicker;
+
 class EditMasque : public QWidget, public ProfileEditor {
     Q_OBJECT
 
@@ -32,14 +34,13 @@ public:
 
     void bindValidation(Validation::Form &form) override;
 
-    bool retarget(const std::shared_ptr<Configs::Profile> &profile) override;
-
     // The core dials 443 when the port is 0.
     bool serverPortOptional() override { return true; }
 
 private:
     Ui::EditMasque *ui;
     std::shared_ptr<Configs::Profile> ent;
+    HandshakePicker *handshake;
 
     void generateWarpIdentity();
 

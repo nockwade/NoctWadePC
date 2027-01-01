@@ -51,7 +51,7 @@ DialogAbout::DialogAbout(QWidget *parent) : QDialog(parent) {
     versions->addRow(QStringLiteral("Qt:"), valueLabel(QString::fromLatin1(qVersion())));
     versions->addRow(QStringLiteral("Go:"), goVersion);
 
-    auto *description = valueLabel(tr("Independent fork of %1 1.4.7 · GNU GPLv3").arg(QLatin1String(Origin::project)));
+    auto *description = valueLabel(tr("Independent fork of %1 1.5.0 · GNU GPLv3").arg(QLatin1String(Origin::project)));
     auto *thanks = valueLabel(tr("Thank you to the %1 team for the project and to the Nekoray contributors for their work.")
                                   .arg(QLatin1String(Origin::project)));
     thanks->setWordWrap(true);

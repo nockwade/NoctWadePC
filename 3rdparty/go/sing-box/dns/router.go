@@ -5,7 +5,6 @@ import (
 	"errors"
 	"maps"
 	"net/netip"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,7 +28,6 @@ import (
 	"github.com/sagernet/sing/service"
 
 	mDNS "github.com/miekg/dns"
-	"golang.org/x/crypto/cryptobyte"
 )
 
 var (
@@ -48,7 +46,6 @@ type Router struct {
 	rules                 []adapter.DNSRule
 	defaultDomainStrategy C.DomainStrategy
 	dnsReverseMapping     *freelru.Cache[netip.Addr, string]
-	dnsECHPublicNames     *freelru.Cache[string, string]
 	platformInterface     adapter.PlatformInterface
 	legacyDNSMode         bool
 	rulesAccess           sync.RWMutex
@@ -118,11 +115,6 @@ func NewRouter(ctx context.Context, logFactory log.Factory, options option.DNSOp
 	})
 	if options.ReverseMapping {
 		router.dnsReverseMapping = common.Must1(freelru.New[netip.Addr, string](1024, maphash.NewHasher[netip.Addr]().Hash32, true))
-	}
-	if options.ReverseMapping || slices.ContainsFunc(options.Servers, func(it option.DNSServerOptions) bool {
-		return it.Type == C.DNSTypeFakeIP
-	}) {
-		router.dnsECHPublicNames = common.Must1(freelru.New[string, string](1024, maphash.NewHasher[string]().Hash32, true))
 	}
 	return router, nil
 }
@@ -468,7 +460,9 @@ type dnsEvaluatedFuture struct {
 	done      chan struct{}
 	response  *mDNS.Msg
 	err       error
-	settled   bool
+	// Only the rule walker sets settled. A closed done channel alone does
+	// not guarantee the answer is in the walker's namedResponses yet.
+	settled bool
 }
 
 func (f *dnsEvaluatedFuture) resolved() bool {
@@ -597,14 +591,14 @@ func (r *Router) walkDNSRules(ctx context.Context, rules []adapter.DNSRule, mess
 				)
 				for _, responseTag := range currentRule.MatchResponseTags() {
 					future := state.namedFutures[responseTag]
-					if future != nil && !future.resolved() {
+					if future != nil && !future.settled {
 						pendingFutures = append(pendingFutures, future)
 					}
 				}
 				bindsAnonymous := currentRule.MatchResponseAnonymous()
 				if bindsAnonymous {
 					anonymousFuture = state.anonymousFuture
-					if anonymousFuture != nil && !anonymousFuture.resolved() {
+					if anonymousFuture != nil && !anonymousFuture.settled {
 						pendingFutures = append(pendingFutures, anonymousFuture)
 					}
 				}
@@ -634,13 +628,13 @@ func (r *Router) walkDNSRules(ctx context.Context, rules []adapter.DNSRule, mess
 			var awaitFuture *dnsEvaluatedFuture
 			for _, responseTag := range currentRule.MatchResponseTags() {
 				future := state.namedFutures[responseTag]
-				if future != nil && !future.resolved() {
+				if future != nil && !future.settled {
 					awaitFuture = future
 					break
 				}
 			}
 			if awaitFuture == nil && currentRule.MatchResponseAnonymous() {
-				if future := state.anonymousFuture; future != nil && !future.resolved() {
+				if future := state.anonymousFuture; future != nil && !future.settled {
 					awaitFuture = future
 				}
 			}
@@ -818,7 +812,7 @@ func (r *Router) sweepArmedDNSRules(ctx context.Context, message *mDNS.Msg, stat
 		armed := state.armedRules[index]
 		ready := true
 		for _, future := range armed.futures {
-			if !future.resolved() {
+			if !future.settled {
 				ready = false
 				break
 			}
@@ -1127,89 +1121,33 @@ func (r *Router) prepareExchange(ctx context.Context, message *mDNS.Msg) (*dnsEx
 }
 
 func (r *Router) recordReverseMapping(message *mDNS.Msg, response *mDNS.Msg, transport adapter.DNSTransport) {
-	if r.dnsECHPublicNames == nil || len(message.Question) == 0 || response == nil || response.Rcode != mDNS.RcodeSuccess {
+	if r.dnsReverseMapping == nil || len(message.Question) == 0 || response == nil || response.Rcode != mDNS.RcodeSuccess {
 		return
 	}
 	if transport != nil && transport.Type() == C.DNSTypeFakeIP {
 		return
 	}
-	question := message.Question[0]
-	domain := FqdnToDomain(question.Name)
-	if port, origin, found := strings.Cut(domain, "._https."); found && question.Qtype == mDNS.TypeHTTPS && strings.HasPrefix(port, "_") {
-		domain = origin
-	}
-	var (
-		addresses       []netip.Addr
-		foundPublicName bool
-	)
+	domain := FqdnToDomain(message.Question[0].Name)
 	for _, answer := range response.Answer {
+		var address netip.Addr
+		switch record := answer.(type) {
+		case *mDNS.A:
+			address = M.AddrFromIP(record.A)
+		case *mDNS.AAAA:
+			address = M.AddrFromIP(record.AAAA)
+		default:
+			continue
+		}
+		if !address.IsValid() {
+			continue
+		}
 		lifetime := time.Duration(max(answer.Header().Ttl, 1)) * time.Second
-		if record, isHTTPS := answer.(*mDNS.HTTPS); isHTTPS {
-			publicName := echPublicName(record)
-			if publicName != "" {
-				foundPublicName = true
-				publicNameLifetime := max(lifetime, C.DefaultDNSTTL*time.Second)
-				mappedName, expireAt, loaded := r.dnsECHPublicNames.GetWithLifetime(domain)
-				if !loaded || mappedName != publicName || time.Until(expireAt) < publicNameLifetime {
-					r.dnsECHPublicNames.AddWithLifetime(domain, publicName, publicNameLifetime)
-				}
-			}
-		}
-		if r.dnsReverseMapping == nil {
+		mappedDomain, expireAt, loaded := r.dnsReverseMapping.GetWithLifetime(address)
+		if loaded && mappedDomain == domain && time.Until(expireAt) >= lifetime {
 			continue
 		}
-		addresses = adapter.AppendDNSRecordAddresses(addresses[:0], answer)
-		for _, address := range addresses {
-			mappedDomain, expireAt, loaded := r.dnsReverseMapping.GetWithLifetime(address)
-			if loaded && mappedDomain == domain && time.Until(expireAt) >= lifetime {
-				continue
-			}
-			r.dnsReverseMapping.AddWithLifetime(address, domain, lifetime)
-		}
+		r.dnsReverseMapping.AddWithLifetime(address, domain, lifetime)
 	}
-	if question.Qtype == mDNS.TypeHTTPS && !foundPublicName {
-		r.dnsECHPublicNames.Remove(domain)
-	}
-}
-
-func echPublicName(record *mDNS.HTTPS) string {
-	const extensionEncryptedClientHello = 0xfe0d
-	for _, value := range record.Value {
-		echConfig, isECHConfig := value.(*mDNS.SVCBECHConfig)
-		if !isECHConfig {
-			continue
-		}
-		configList := cryptobyte.String(echConfig.ECH)
-		var configs cryptobyte.String
-		if !configList.ReadUint16LengthPrefixed(&configs) {
-			return ""
-		}
-		for !configs.Empty() {
-			var (
-				version           uint16
-				contents          cryptobyte.String
-				configID          uint8
-				kemID             uint16
-				publicKey         cryptobyte.String
-				cipherSuites      cryptobyte.String
-				maximumNameLength uint8
-				publicName        cryptobyte.String
-			)
-			if !configs.ReadUint16(&version) || !configs.ReadUint16LengthPrefixed(&contents) {
-				return ""
-			}
-			if version == extensionEncryptedClientHello &&
-				contents.ReadUint8(&configID) &&
-				contents.ReadUint16(&kemID) &&
-				contents.ReadUint16LengthPrefixed(&publicKey) &&
-				contents.ReadUint16LengthPrefixed(&cipherSuites) &&
-				contents.ReadUint8(&maximumNameLength) &&
-				contents.ReadUint8LengthPrefixed(&publicName) {
-				return string(publicName)
-			}
-		}
-	}
-	return ""
 }
 
 func (r *Router) exchangeLegacy(ctx context.Context, exchangeCtx *dnsExchangeContext, message *mDNS.Msg, options adapter.DNSQueryOptions) (*mDNS.Msg, adapter.DNSTransport, error) {
@@ -1469,9 +1407,6 @@ func (r *Router) ClearCache() {
 	if r.dnsReverseMapping != nil {
 		r.dnsReverseMapping.Purge()
 	}
-	if r.dnsECHPublicNames != nil {
-		r.dnsECHPublicNames.Purge()
-	}
 }
 
 func (r *Router) LookupReverseMapping(ip netip.Addr) (string, bool) {
@@ -1480,14 +1415,6 @@ func (r *Router) LookupReverseMapping(ip netip.Addr) (string, bool) {
 	}
 	domain, loaded := r.dnsReverseMapping.Get(ip)
 	return domain, loaded
-}
-
-func (r *Router) LookupECHPublicName(domain string) string {
-	if r.dnsECHPublicNames == nil {
-		return ""
-	}
-	publicName, _ := r.dnsECHPublicNames.Get(domain)
-	return publicName
 }
 
 func (r *Router) ResetNetwork() {
@@ -1500,7 +1427,7 @@ func defaultRuleNeedsLegacyDNSModeFromAddressFilter(rule option.DefaultDNSRule) 
 	if rule.RuleSetIPCIDRAcceptEmpty { //nolint:staticcheck
 		return true
 	}
-	return !rule.MatchResponse.IsEnabled() && (rule.IPAcceptAny || len(rule.IPCIDR) > 0 || rule.IPIsPrivate)
+	return !rule.MatchResponse.IsEnabled() && !rule.IPMatchPTR && (rule.IPAcceptAny || len(rule.IPCIDR) > 0 || rule.IPIsPrivate)
 }
 
 func hasResponseMatchFields(rule option.DefaultDNSRule) bool {
@@ -1512,6 +1439,7 @@ func hasResponseMatchFields(rule option.DefaultDNSRule) bool {
 
 func defaultRuleDisablesLegacyDNSMode(rule option.DefaultDNSRule) bool {
 	return rule.MatchResponse.IsEnabled() ||
+		rule.IPMatchPTR ||
 		hasResponseMatchFields(rule) ||
 		rule.Action == C.RuleActionTypeEvaluate ||
 		rule.Action == C.RuleActionTypeRespond ||
@@ -1733,14 +1661,21 @@ func validateLegacyDNSModeDisabledRuleTree(router adapter.Router, rule option.DN
 }
 
 func validateLegacyDNSModeDisabledDefaultRule(router adapter.Router, rule option.DefaultDNSRule, metadataOverrides map[string]adapter.RuleSetMetadata) (dnsRuleResponseUse, error) {
+	if rule.IPMatchPTR && rule.MatchResponse.IsEnabled() {
+		return dnsRuleResponseUse{}, E.New("`ip_match_ptr` and `match_response` are mutually exclusive")
+	}
+	if rule.IPMatchPTR && rule.RuleSetIPCIDRMatchSource {
+		return dnsRuleResponseUse{}, E.New("`ip_match_ptr` and `rule_set_ip_cidr_match_source` are mutually exclusive")
+	}
 	hasResponseRecords := hasResponseMatchFields(rule)
-	if (hasResponseRecords || len(rule.IPCIDR) > 0 || rule.IPIsPrivate || rule.IPAcceptAny) && !rule.MatchResponse.IsEnabled() {
+	hasAddressFields := !rule.IPMatchPTR && (len(rule.IPCIDR) > 0 || rule.IPIsPrivate || rule.IPAcceptAny)
+	if (hasResponseRecords || hasAddressFields) && !rule.MatchResponse.IsEnabled() {
 		return dnsRuleResponseUse{}, E.New("Response Match Fields (ip_cidr, ip_is_private, ip_accept_any, response_rcode, response_answer, response_ns, response_extra) require match_response to be enabled")
 	}
 	// rule_set entries are only rejected when every referenced set is pure-IP;
 	// mixed sets still fall through because their non-IP branches remain matchable
 	// before a DNS response is available.
-	if !rule.MatchResponse.IsEnabled() && len(rule.RuleSet) > 0 {
+	if !rule.MatchResponse.IsEnabled() && !rule.IPMatchPTR && !rule.RuleSetIPCIDRMatchSource && len(rule.RuleSet) > 0 {
 		for _, tag := range rule.RuleSet {
 			metadata, err := lookupDNSRuleSetMetadata(router, tag, metadataOverrides)
 			if err != nil {

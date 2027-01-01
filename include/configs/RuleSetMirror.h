@@ -1,4 +1,7 @@
 #pragma once
+#include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -39,5 +42,30 @@ namespace Configs
             return result;
         }
         return link;
+    }
+
+    // A file script/fetch_rulesets.sh put into the package; empty when this build has none.
+    inline QString bundled_preset_file(const QString &name)
+    {
+#ifdef Q_OS_MACOS
+        const QFileInfo file(QCoreApplication::applicationDirPath() + "/../Resources/rule-sets/" + name);
+#else
+        const QFileInfo file(QCoreApplication::applicationDirPath() + "/rule-sets/" + name);
+#endif
+        return file.isFile() ? file.absoluteFilePath() : QString();
+    }
+
+    inline constexpr auto routeProfilesUrl = "https://raw.githubusercontent.com/throneproj/routeprofiles/profile/";
+
+    // The five upstream presets are part of NoctWadePC.qrc, not loose files next to the executable.
+    inline QString bundled_route_profile(const QString &url)
+    {
+        const QString base(routeProfilesUrl);
+        if (!url.startsWith(base)) return {};
+        const QString name = url.mid(base.size());
+        static const QStringList presets{"Bypass_China", "Proxy_China_Blocked", "Bypass_Iran", "Bypass_Russia", "Proxy_Russia_Blocked"};
+        if (!presets.contains(name)) return {};
+        QFile file(QStringLiteral(":/noctwade/") + name + QStringLiteral(".json"));
+        return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
     }
 }

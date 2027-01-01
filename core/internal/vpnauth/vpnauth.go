@@ -1,5 +1,7 @@
-// Package vpnauth reads the openvpn/openconnect/ikev2 endpoints of a started box and answers the sign-in challenges
-// the first two park on, for the desktop's VPN status RPCs and the mobile instance alike. JSON keys follow libcore.proto.
+// Package vpnauth reads the openvpn/openconnect/ikev2/sstp/tailscale/netbird endpoints of a started box and answers the
+// sign-in challenges openvpn, openconnect and netbird park on, for the desktop's VPN status RPCs and the mobile instance
+// alike. Tailscale's sign-in is only shown: its control server ends it.
+// JSON keys follow libcore.proto.
 package vpnauth
 
 import (
@@ -11,23 +13,27 @@ import (
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
+	C "github.com/sagernet/sing-box/constant"
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/service"
 )
 
-// All three protocols spell their terminal failure the same way.
-const StateError = adapter.OpenVPNStateError
+const StateError = adapter.VPNStateError
 
-// sing-openvpn and sing-openconnect both export ErrAuthenticationFailed with this text.
-const authFailureText = "authentication failed"
+// sing-openvpn and sing-openconnect ErrAuthenticationFailed, sing-ikev2 ErrClientAuthenticationFailed, sing-sstp
+// ErrAuthenticationFailed.
+var authFailureTexts = []string{"authentication failed", "IKEv2 client authentication failed", "PPP authentication failed"}
 
-// sing-ikev2 ErrClientAuthenticationFailed.
-const ikev2AuthFailureText = "IKEv2 client authentication failed"
-
-// Openconnect has no kind of its own; these stand in for the two shapes it raises.
+// OpenVPN's kinds are rebuilt from its form, which the GUI prompts for in its own way; form and browser are openconnect's
+// shapes, login is netbird's and tailscale's.
 const (
-	KindForm    = "form"
-	KindBrowser = "browser"
+	KindCredentials = "credentials"
+	KindSecret      = "secret"
+	KindMessage     = "message"
+	KindOpenURL     = "open-url"
+	KindForm        = "form"
+	KindBrowser     = "browser"
+	KindLogin       = "login"
 )
 
 type Choice struct {
@@ -49,13 +55,16 @@ type Field struct {
 type Challenge struct {
 	EndpointTag string `json:"endpoint_tag"`
 	ID          string `json:"id"`
-	// openvpn: credentials|secret|message|open-url   openconnect: form|browser
+	// openvpn: credentials|secret|message|open-url   openconnect: form|browser   netbird, tailscale: login
 	Kind     string `json:"kind,omitempty"`
 	Username string `json:"username,omitempty"`
 	Message  string `json:"message,omitempty"`
 	Banner   string `json:"banner,omitempty"`
 	Error    string `json:"error,omitempty"`
-	URL      string `json:"url,omitempty"`
+	// login: changes while the challenge lasts, and is empty once a device code has expired.
+	URL string `json:"url,omitempty"`
+	// login: the device code to confirm at URL.
+	UserCode string `json:"user_code,omitempty"`
 	// false => the answer is a secret and must be masked.
 	Echo bool `json:"echo,omitempty"`
 	// Unix seconds, 0 = none.
@@ -63,7 +72,7 @@ type Challenge struct {
 	Fields   []Field `json:"fields,omitempty"`
 }
 
-// Status is one openvpn/openconnect/ikev2 endpoint's tunnel state; the tunnel fields are present only while it has one.
+// Status is one VPN endpoint's tunnel state; the tunnel fields are present only while it has one.
 type Status struct {
 	Tag string `json:"tag"`
 	// connecting | auth-pending | connected | error
@@ -88,7 +97,7 @@ type Status struct {
 }
 
 // Answer to a challenge: openvpn reads username/password/secret, openconnect form_values keyed by submission_key. An
-// empty answer acknowledges.
+// empty answer acknowledges, and asks netbird for a new device code.
 type Answer struct {
 	Username   string            `json:"username,omitempty"`
 	Password   string            `json:"password,omitempty"`
@@ -121,13 +130,9 @@ func unixSecondsOrZero(t time.Time) int64 {
 
 // Whole-segment match: keeps "tls-crypt-v2 client key authentication failed" out.
 func errorIsAuthFailure(text string) bool {
-	return errorHasSegment(text, authFailureText)
-}
-
-func errorHasSegment(text string, want string) bool {
 	for _, joined := range strings.Split(text, " | ") {
 		for _, segment := range strings.Split(joined, ": ") {
-			if strings.TrimLeft(segment, "(") == want {
+			if slices.Contains(authFailureTexts, strings.TrimLeft(segment, "(")) {
 				return true
 			}
 		}
@@ -144,33 +149,49 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-func openVPNChallenge(tag string, challenge *adapter.OpenVPNChallenge) *Challenge {
-	return &Challenge{
-		EndpointTag: tag,
-		ID:          challenge.ID,
-		Kind:        challenge.Kind,
-		Username:    challenge.Username,
-		// Never both: SecretMessage prompts a `credentials` challenge, Message every other kind.
-		Message:  firstNonEmpty(challenge.Message, challenge.SecretMessage),
-		Error:    challenge.PreviousError,
-		URL:      challenge.URL,
-		Echo:     challenge.Echo,
-		Deadline: unixSecondsOrZero(challenge.Deadline),
-	}
-}
-
-func openConnectChallenge(tag string, challenge *adapter.OpenConnectAuthChallenge) *Challenge {
+func challengeOf(tag string, protocol string, challenge *adapter.VPNAuthChallenge) *Challenge {
 	out := &Challenge{
 		EndpointTag: tag,
 		ID:          challenge.ID,
-		Banner:      challenge.Banner,
+		Username:    challenge.Username,
 		Message:     challenge.Message,
+		Banner:      challenge.Banner,
 		Error:       challenge.Error,
+		Deadline:    unixSecondsOrZero(challenge.Deadline),
 	}
 	switch {
 	case challenge.Browser != nil:
 		out.Kind = KindBrowser
-		out.URL = firstNonEmpty(challenge.Browser.URL, challenge.Browser.FinalURL)
+		out.URL = challenge.Browser.URL
+		if out.URL == "" && challenge.Browser.Cookies != nil {
+			out.URL = challenge.Browser.Cookies.FinalURL
+		}
+	case protocol == C.VPNNetBird:
+		out.Kind = KindLogin
+		if challenge.Links != nil && len(challenge.Links.URLs) > 0 {
+			link := challenge.Links.URLs[0]
+			out.URL = link.URL
+			out.UserCode = link.Code
+			out.Deadline = unixSecondsOrZero(link.Deadline)
+		}
+	case challenge.Links != nil && len(challenge.Links.URLs) > 0:
+		out.Kind = KindOpenURL
+		out.URL = challenge.Links.URLs[0].URL
+	case protocol == C.VPNOpenVPN && challenge.Form == nil:
+		out.Kind = KindMessage
+	case protocol == C.VPNOpenVPN:
+		out.Kind = KindSecret
+		for _, field := range challenge.Form.Fields {
+			switch field.SubmissionKey {
+			case C.VPNFieldUsername:
+				out.Kind = KindCredentials
+				out.Username = field.Value
+			case C.VPNFieldSecret:
+				out.Echo = field.Kind == C.VPNFieldKindText
+				// Never both: a static challenge's prompt comes with credentials, a dynamic one's as the message.
+				out.Message = firstNonEmpty(out.Message, field.Label)
+			}
+		}
 	case challenge.Form != nil:
 		out.Kind = KindForm
 		out.Fields = make([]Field, 0, len(challenge.Form.Fields))
@@ -191,13 +212,15 @@ func openConnectChallenge(tag string, challenge *adapter.OpenConnectAuthChalleng
 	return out
 }
 
-func openVPNStatus(tag string, status adapter.OpenVPNStatus) *Status {
+func statusOf(tag string, status adapter.VPNStatus) *Status {
+	state := status.State()
 	out := &Status{
-		Tag:        tag,
-		State:      status.State,
-		Error:      status.Error,
-		Connected:  status.State == adapter.OpenVPNStateConnected && status.TunnelInfo != nil,
-		AuthFailed: status.State == StateError && errorIsAuthFailure(status.Error),
+		Tag:   tag,
+		State: state,
+		// While connecting, LastError carries the last failed attempt: IKEv2 and SSTP keep retrying.
+		Error:      firstNonEmpty(status.Error, status.LastError),
+		Connected:  state == adapter.VPNStateConnected,
+		AuthFailed: state == StateError && errorIsAuthFailure(status.Error),
 	}
 	if info := status.TunnelInfo; info != nil {
 		out.IPv4 = prefixStrings(info.IPv4)
@@ -206,71 +229,54 @@ func openVPNStatus(tag string, status adapter.OpenVPNStatus) *Status {
 		out.MTU = int32(info.MTU)
 		out.ConnectedSince = unixSecondsOrZero(info.ConnectedSince)
 		out.Server = info.Server
-		out.Network = info.Network
+		out.Network = firstNonEmpty(info.Network, info.Transport)
 		out.Cipher = info.Cipher
 		out.Routes = prefixStrings(info.Routes)
 		out.ExcludedRoutes = prefixStrings(info.ExcludedRoutes)
 		out.SearchDomains = slices.Clone(info.SearchDomains)
 	}
-	if status.Challenge != nil {
-		out.Challenge = openVPNChallenge(tag, status.Challenge)
-	}
-	return out
-}
-
-func openConnectStatus(tag string, status adapter.OpenConnectStatus) *Status {
-	out := &Status{
-		Tag:        tag,
-		State:      status.State,
-		Error:      status.Error,
-		Connected:  status.State == adapter.OpenConnectStateConnected && status.TunnelInfo != nil,
-		AuthFailed: status.State == StateError && errorIsAuthFailure(status.Error),
-	}
-	if info := status.TunnelInfo; info != nil {
-		out.IPv4 = prefixStrings(info.IPv4)
-		out.IPv6 = prefixStrings(info.IPv6)
-		out.DNS = addrStrings(info.DNS)
-		out.MTU = int32(info.MTU)
-		out.ConnectedSince = unixSecondsOrZero(info.ConnectedSince)
-		out.Server = info.Server
-		out.Network = info.Transport
-		out.Routes = prefixStrings(info.Routes)
-		out.ExcludedRoutes = prefixStrings(info.ExcludedRoutes)
-		out.SearchDomains = slices.Clone(info.SearchDomains)
-	}
 	if status.AuthChallenge != nil {
-		out.Challenge = openConnectChallenge(tag, status.AuthChallenge)
+		out.Challenge = challengeOf(tag, status.ProtocolName, status.AuthChallenge)
 	}
 	return out
 }
 
-// While connecting, Error carries the last failed attempt: sing-ikev2 keeps retrying and has no other way to say why.
-func ikev2Status(tag string, status adapter.IKEv2Status) *Status {
-	out := &Status{
-		Tag:        tag,
-		State:      status.State,
-		Error:      firstNonEmpty(status.Error, status.LastError),
-		Connected:  status.State == adapter.IKEv2StateConnected && status.TunnelInfo != nil,
-		AuthFailed: status.State == StateError && errorHasSegment(status.Error, ikev2AuthFailureText),
+// source is what the endpoint types that report a state have in common.
+type source interface {
+	snapshot(tag string) *Status
+	// Closes on the next status change, or once ctx is done.
+	updated(ctx context.Context) <-chan struct{}
+}
+
+// sourceOf returns nil for an endpoint that reports no state.
+func sourceOf(found adapter.Endpoint) source {
+	switch endpoint := found.(type) {
+	case adapter.VPNEndpoint:
+		return vpnSource{endpoint}
+	case adapter.TailscaleEndpoint:
+		return tailscaleSource{endpoint}
 	}
-	if info := status.TunnelInfo; info != nil {
-		out.IPv4 = prefixStrings(info.IPv4)
-		out.IPv6 = prefixStrings(info.IPv6)
-		out.DNS = addrStrings(info.DNS)
-		out.MTU = int32(info.MTU)
-		out.ConnectedSince = unixSecondsOrZero(info.ConnectedSince)
-		out.Server = info.Server
-		out.Network = info.Transport
-	}
-	return out
+	return nil
+}
+
+type vpnSource struct {
+	endpoint adapter.VPNEndpoint
+}
+
+func (s vpnSource) snapshot(tag string) *Status {
+	return statusOf(tag, s.endpoint.VPNStatus())
+}
+
+func (s vpnSource) updated(context.Context) <-chan struct{} {
+	return s.endpoint.StatusUpdated()
 }
 
 func notVPNEndpoint(tag string) error {
-	return E.New("endpoint is not an openvpn/openconnect/ikev2 client: " + tag)
+	return E.New("endpoint is not a VPN client: " + tag)
 }
 
 func noChallenges(tag string) error {
-	return E.New("ikev2 endpoint raises no sign-in challenges: " + tag)
+	return E.New("endpoint raises no sign-in challenges: " + tag)
 }
 
 // Lookup finds endpoint tag of the box whose service context is boxCtx.
@@ -286,19 +292,19 @@ func Lookup(boxCtx context.Context, tag string) (adapter.Endpoint, error) {
 	return found, nil
 }
 
-// Endpoint is an openvpn/openconnect/ikev2 endpoint seen through its status.
+// Endpoint is a VPN endpoint seen through its status.
 type Endpoint struct {
-	updated  func() <-chan struct{}
-	snapshot func() *Status
+	tag    string
+	source source
 }
 
-// Updated closes on the endpoint's next status change.
-func (e *Endpoint) Updated() <-chan struct{} {
-	return e.updated()
+// Updated closes on the endpoint's next status change, or once ctx is done.
+func (e *Endpoint) Updated(ctx context.Context) <-chan struct{} {
+	return e.source.updated(ctx)
 }
 
 func (e *Endpoint) Snapshot() *Status {
-	return e.snapshot()
+	return e.source.snapshot(e.tag)
 }
 
 func Resolve(boxCtx context.Context, tag string) (*Endpoint, error) {
@@ -306,24 +312,11 @@ func Resolve(boxCtx context.Context, tag string) (*Endpoint, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch typed := found.(type) {
-	case adapter.OpenVPNEndpoint:
-		return &Endpoint{
-			updated:  typed.StatusUpdated,
-			snapshot: func() *Status { return openVPNStatus(tag, typed.OpenVPNStatus()) },
-		}, nil
-	case adapter.OpenConnectEndpoint:
-		return &Endpoint{
-			updated:  typed.StatusUpdated,
-			snapshot: func() *Status { return openConnectStatus(tag, typed.OpenConnectStatus()) },
-		}, nil
-	case adapter.IKEv2Endpoint:
-		return &Endpoint{
-			updated:  typed.StatusUpdated,
-			snapshot: func() *Status { return ikev2Status(tag, typed.IKEv2Status()) },
-		}, nil
+	source := sourceOf(found)
+	if source == nil {
+		return nil, notVPNEndpoint(tag)
 	}
-	return nil, notVPNEndpoint(tag)
+	return &Endpoint{tag: tag, source: source}, nil
 }
 
 // A challenge parks the endpoint on a human, so it is as terminal for the wait as connected/error.
@@ -336,11 +329,13 @@ func Await(ctx context.Context, endpoint *Endpoint, timeout time.Duration) *Stat
 	if timeout <= 0 {
 		return endpoint.Snapshot()
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	for {
 		// Subscribed before the snapshot, so a change in between still wakes us.
-		updated := endpoint.Updated()
+		updated := endpoint.Updated(ctx)
 		status := endpoint.Snapshot()
 		if settled(status) {
 			return status
@@ -355,7 +350,7 @@ func Await(ctx context.Context, endpoint *Endpoint, timeout time.Duration) *Stat
 	}
 }
 
-// Tags lists the box's openvpn/openconnect/ikev2 endpoints, sorted.
+// Tags lists the box's VPN endpoints, sorted.
 func Tags(boxCtx context.Context) []string {
 	endpoints := service.FromContext[adapter.EndpointManager](boxCtx)
 	if endpoints == nil {
@@ -363,8 +358,7 @@ func Tags(boxCtx context.Context) []string {
 	}
 	var tags []string
 	for _, found := range endpoints.Endpoints() {
-		switch found.(type) {
-		case adapter.OpenVPNEndpoint, adapter.OpenConnectEndpoint, adapter.IKEv2Endpoint:
+		if sourceOf(found) != nil {
 			tags = append(tags, found.Tag())
 		}
 	}
@@ -406,32 +400,38 @@ func Submit(boxCtx context.Context, tag string, id string, answer Answer) error 
 	if err != nil {
 		return err
 	}
-	switch typed := found.(type) {
-	case adapter.OpenVPNEndpoint:
-		err = typed.CompleteChallenge(id, adapter.OpenVPNChallengeResponse{
-			Username: answer.Username,
-			Password: answer.Password,
-			Secret:   answer.Secret,
-		})
-	case adapter.OpenConnectEndpoint:
-		challenge := typed.OpenConnectStatus().AuthChallenge
-		// A browser challenge only accepts a BrowserResult; a form response would answer it with nothing.
-		if challenge != nil && challenge.ID == id && challenge.Browser != nil {
-			return E.New("openconnect browser (SSO) authentication is not supported")
-		}
-		values := answer.FormValues
-		if values == nil {
-			values = make(map[string]string)
-		}
-		err = typed.CompleteAuthChallenge(id, adapter.OpenConnectAuthResponse{
-			Form: &adapter.OpenConnectAuthFormResponse{Values: values},
-		})
-	case adapter.IKEv2Endpoint:
-		return noChallenges(tag)
-	default:
+	if sourceOf(found) == nil {
 		return notVPNEndpoint(tag)
 	}
+	if requester, requests := found.(adapter.VPNDeviceCodeRequester); requests {
+		ctx, cancel := context.WithTimeout(boxCtx, C.TCPTimeout)
+		defer cancel()
+		return challengeError("submit", tag, id, requester.RequestDeviceCode(ctx, id))
+	}
+	endpoint, answers := found.(adapter.VPNAuthResponder)
+	if !answers {
+		return noChallenges(tag)
+	}
+	challenge := endpoint.VPNStatus().AuthChallenge
+	// A browser challenge only accepts a BrowserResult; a form response would answer it with nothing.
+	if challenge != nil && challenge.ID == id && challenge.Browser != nil {
+		return E.New("browser (SSO) authentication is not supported")
+	}
+	values := make(map[string]string, len(answer.FormValues)+3)
+	for key, value := range answer.FormValues {
+		values[key] = value
+	}
+	for key, value := range map[string]string{C.VPNFieldUsername: answer.Username, C.VPNFieldPassword: answer.Password, C.VPNFieldSecret: answer.Secret} {
+		if value != "" {
+			values[key] = value
+		}
+	}
+	err = endpoint.CompleteAuthChallenge(id, adapter.VPNAuthResponse{Form: &adapter.VPNAuthFormResponse{Values: values}})
 	return challengeError("submit", tag, id, err)
+}
+
+type challengeCanceler interface {
+	CancelAuthChallenge(challengeID string) error
 }
 
 // Cancel gives up challenge id on endpoint tag.
@@ -440,15 +440,12 @@ func Cancel(boxCtx context.Context, tag string, id string) error {
 	if err != nil {
 		return err
 	}
-	switch typed := found.(type) {
-	case adapter.OpenVPNEndpoint:
-		err = typed.CancelChallenge(id)
-	case adapter.OpenConnectEndpoint:
-		err = typed.CancelAuthChallenge(id)
-	case adapter.IKEv2Endpoint:
-		return noChallenges(tag)
-	default:
+	if sourceOf(found) == nil {
 		return notVPNEndpoint(tag)
 	}
-	return challengeError("cancel", tag, id, err)
+	endpoint, answers := found.(challengeCanceler)
+	if !answers {
+		return noChallenges(tag)
+	}
+	return challengeError("cancel", tag, id, endpoint.CancelAuthChallenge(id))
 }

@@ -19,6 +19,10 @@ var localeTR = &Locale{
 	VPNConnecting:           "Bağlanıyor",
 	VPNAuthentication:       "Kimlik doğrulama gerekli",
 	VPNConnected:            "Bağlandı",
+	VPNSuspended:            "Askıya alındı",
 	VPNError:                "Hata",
+	VPNUsername:             "Kullanıcı Adı",
+	VPNPassword:             "Parola",
+	VPNResponse:             "Yanıt",
 	Unknown:                 "Bilinmiyor",
 }

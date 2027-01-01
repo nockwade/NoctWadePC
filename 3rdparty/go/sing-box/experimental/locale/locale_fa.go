@@ -19,6 +19,10 @@ var localeFA = &Locale{
 	VPNConnecting:           "در حال اتصال",
 	VPNAuthentication:       "نیاز به احراز هویت",
 	VPNConnected:            "متصل",
+	VPNSuspended:            "معلق",
 	VPNError:                "خطا",
+	VPNUsername:             "نام کاربری",
+	VPNPassword:             "گذرواژه",
+	VPNResponse:             "پاسخ",
 	Unknown:                 "ناشناخته",
 }

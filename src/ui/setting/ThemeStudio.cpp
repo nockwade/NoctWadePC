@@ -46,6 +46,7 @@
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QMouseEvent>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTabBar>
@@ -56,15 +57,19 @@
 #include <functional>
 #include <vector>
 
-namespace {
-    QString tx(const char *text) { return QCoreApplication::translate("ThemeStudio", text); }
-
-    enum StudioSymbol { GridIcon, HistoryIcon, StarIcon, FolderIcon, ImportedIcon, DownloadIcon, UploadIcon, ExpandIcon, PauseIcon, PlayIcon, PanelIcon, ArrowIcon, CheckIcon, SearchIcon };
+namespace Noctwade {
     QIcon studioSymbol(StudioSymbol type, QColor ink) {
         QPixmap pm(72,72);pm.fill(Qt::transparent);
         QPainter p(&pm);p.scale(3,3);p.setRenderHint(QPainter::Antialiasing);
         p.setPen(QPen(ink,1.65,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
         switch(type) {
+        case UndoIcon: case RedoIcon: {
+            if(type==RedoIcon){p.translate(24,0);p.scale(-1,1);}
+            p.drawPolyline(QPolygonF{{9,4},{3,10},{9,16}});
+            QPainterPath path;path.moveTo(3,10);path.lineTo(13,10);path.quadTo(21,10,21,19);p.drawPath(path);break;
+        }
+        case MoreIcon:
+            p.setBrush(ink);for(int x:{5,12,19})p.drawEllipse(QPoint(x,12),1,1);break;
         case GridIcon:
             for(int x:{3,14})for(int y:{3,14})p.drawRoundedRect(QRect(x,y,7,7),1,1);
             break;
@@ -89,6 +94,57 @@ namespace {
         }
         p.end();pm.setDevicePixelRatio(3);return QIcon(pm);
     }
+
+}
+namespace {
+    using namespace Noctwade;
+    QString tx(const char *text) { return QCoreApplication::translate("ThemeStudio", text); }
+
+    class StudioSlider final : public QSlider {
+    public:
+        explicit StudioSlider(QWidget *parent=nullptr) : QSlider(Qt::Horizontal,parent) {
+            setFixedHeight(28);setMinimumWidth(64);setCursor(Qt::PointingHandCursor);
+            setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+        }
+        QSize minimumSizeHint() const override {return {64,28};}
+        QSize sizeHint() const override {return {160,28};}
+    protected:
+        void paintEvent(QPaintEvent *) override {
+            QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+            if(!isEnabled())p.setOpacity(.38);
+            const auto accent=palette().link().color();
+            const qreal x=8+QStyle::sliderPositionFromValue(minimum(),maximum(),value(),qMax(0,width()-16),reversed());
+            p.setPen(QPen(palette().midlight(),4,Qt::SolidLine,Qt::RoundCap));
+            p.drawLine(QPointF(8,14),QPointF(width()-8,14));
+            p.setPen(QPen(accent,4,Qt::SolidLine,Qt::RoundCap));
+            p.drawLine(QPointF(reversed()?width()-8:8,14),QPointF(x,14));
+            p.setPen(Qt::NoPen);p.setBrush(accent);p.drawEllipse(QPointF(x,14),7,7);
+            if(underMouse() || hasFocus() || isSliderDown()) {
+                auto halo=accent;halo.setAlpha(isSliderDown()?55:30);
+                p.setBrush(halo);p.drawEllipse(QPointF(x,14),11,11);
+            }
+        }
+        void mousePressEvent(QMouseEvent *event) override {
+            if(event->button()!=Qt::LeftButton)return QSlider::mousePressEvent(event);
+            setFocus(Qt::MouseFocusReason);setSliderDown(true);drag(event->position().x());event->accept();
+        }
+        void mouseMoveEvent(QMouseEvent *event) override {
+            if(isSliderDown())drag(event->position().x());else QSlider::mouseMoveEvent(event);
+        }
+        void mouseReleaseEvent(QMouseEvent *event) override {
+            if(event->button()==Qt::LeftButton && isSliderDown()) {
+                drag(event->position().x());setSliderDown(false);event->accept();
+            }else QSlider::mouseReleaseEvent(event);
+        }
+        void enterEvent(QEnterEvent *event) override {QSlider::enterEvent(event);update();}
+        void leaveEvent(QEvent *event) override {QSlider::leaveEvent(event);update();}
+    private:
+        bool reversed() const {return invertedAppearance() != isRightToLeft();}
+        void drag(qreal x) {
+            setValue(QStyle::sliderValueFromPosition(minimum(),maximum(),qBound(0,qRound(x)-8,qMax(0,width()-16)),
+                                                    qMax(1,width()-16),reversed()));
+        }
+    };
 
     class PreviewSwitch final : public QCheckBox {
     public:
@@ -415,52 +471,42 @@ int ThemeStudio::edit(bool layoutFirst) {
         #studioSegments QPushButton {border:none;background:transparent;color:%2;padding:6px;}
         #studioSegments QPushButton:hover {color:palette(text);}
         #studioSegments QPushButton:checked {background:palette(window);color:palette(text);font-weight:600;}
-        #studioTabs QScrollBar:vertical {width:8px;background:transparent;}
-        #studioTabs QScrollBar::handle:vertical {background:%3;min-height:32px;border-radius:4px;}
-        #studioTabs QScrollBar::add-line:vertical,#studioTabs QScrollBar::sub-line:vertical {height:0;}
-        #studioTabs QScrollBar::add-page:vertical,#studioTabs QScrollBar::sub-page:vertical {background:transparent;}
         #catalogHeading {font-size:23px;font-weight:600;}
         #catalogSearch {padding:7px 12px;border:1px solid %3;border-radius:8px;background:%4;}
         #catalogSearch:focus {border-color:%1;}
         #catalogScroll, #catalogScroll > QWidget > QWidget {background:transparent;border:none;}
-        #catalogScroll QScrollBar:vertical {width:9px;background:transparent;}
-        #catalogScroll QScrollBar::handle:vertical {background:%3;min-height:36px;border-radius:4px;}
-        #catalogScroll QScrollBar::handle:vertical:hover {background:%2;}
+        #studioTabs::pane {border:none;}
+        #studioTabs QScrollArea, #studioTabs QScrollArea > QWidget > QWidget {background:transparent;border:none;}
+        #studioTabs QScrollBar:vertical, #catalogScroll QScrollBar:vertical {width:8px;background:transparent;margin:0;}
+        #studioTabs QScrollBar::handle:vertical, #catalogScroll QScrollBar::handle:vertical {background:%3;min-height:32px;border-radius:4px;}
+        #studioTabs QScrollBar::handle:vertical:hover, #catalogScroll QScrollBar::handle:vertical:hover {background:%2;}
+        #studioTabs QScrollBar::add-line:vertical, #studioTabs QScrollBar::sub-line:vertical,
         #catalogScroll QScrollBar::add-line:vertical, #catalogScroll QScrollBar::sub-line:vertical {height:0;}
-        #studioTabs QTabBar::tab:hover {color:%1;}
-        #studioTabs QSlider::handle:horizontal:hover {border:1px solid %4;}
-        #studioTabs QSlider::groove:horizontal {border-radius:2px;}
-        #studioTabs QTabBar {font-size:12px;}
-        #studioTabs QLineEdit, #studioTabs QSpinBox, #studioTabs QComboBox {padding: 5px 8px;}
-        #studioTabs QAbstractSpinBox QLineEdit {padding:0px;}
-        #studioTabs QPushButton:hover {border-color:%1;}
-        #studioTabs QCheckBox::indicator {width:15px;height:15px;}
-        #studioTabs QToolButton:checked {background:%5;}
-        #studioTabs QScrollArea {background:transparent;}
-        #studioTabs QScrollArea:focus {border:none;}
-        #studioTabs QComboBox, #studioTabs QLabel {font-size:14px;}
-        #themeStudio #studioPreview #studioHint {font-size:14px;}
-        #themeStudio #studioPreview #studioPause {font-size:14px;}
-        #studioTabs QTabBar::tab:selected {font-weight:600;}
-        #studioTabs QSlider::handle:horizontal:disabled {background:%2;}
-        #studioTabs QToolButton:checked { color:%1; background:%5; border:1px solid %1; }
-        #studioTabs QToolButton { border-radius:6px; border:1px solid %3; }
-        #studioTabs QLineEdit, #studioTabs QComboBox, #studioTabs QSpinBox, #studioTabs QPushButton { border-radius:6px; }
-        #studioTabs QScrollArea > QWidget > QWidget { background:transparent; }
-        #studioTabs QCheckBox::indicator:unchecked { border: 1px solid %2; border-radius:3px; }
-        #studioTabs QCheckBox::indicator:unchecked:hover { border-color:%1; }
-        #studioNote { color: %2; }
-        #studioHint { color: %2; font-size: 12px; }
-        #studioTabs::pane { border: 0; }
-        #studioTabs QTabBar::tab { padding: 7px 6px; color:%2; border:0; border-bottom:2px solid transparent; }
-        #studioTabs QTabBar::tab:selected { border-bottom-color:%1; color:%1; }
-        #studioTabs QScrollArea { border: none; }
-        #studioTabs QComboBox, #studioTabs QSpinBox { min-height: 24px; }
-        #studioTabs QSlider::groove:horizontal { height: 4px; background: palette(midlight); }
-        #studioTabs QSlider::sub-page:horizontal { background: %1; }
-        #studioTabs QSlider::handle:horizontal { width: 14px; border-radius:7px; margin: -5px 0; background: %1; }
-        #studioTabs QToolButton { padding: 2px; }
-        #studioTabs QToolButton:hover { border: 1px solid %1; }
+        #studioTabs QScrollBar::add-page, #studioTabs QScrollBar::sub-page,
+        #catalogScroll QScrollBar::add-page, #catalogScroll QScrollBar::sub-page {background:transparent;}
+        #studioTabs QScrollBar:horizontal {height:0;}
+        #studioTabs QScrollArea::corner {background:transparent;}
+        #studioTabs QComboBox, #studioTabs QSpinBox, #studioTabs QLineEdit {
+            min-height:24px;border:1px solid palette(midlight);border-radius:8px;padding:5px 9px;
+            font-size:14px;background:%4;color:palette(text);
+        }
+        #studioTabs QComboBox {padding-right:28px;}
+        #studioTabs QComboBox:hover, #studioTabs QLineEdit:hover, #studioTabs QSpinBox:hover {border-color:%2;}
+        #studioTabs QComboBox:focus, #studioTabs QLineEdit:focus, #studioTabs QSpinBox:focus {border-color:%1;}
+        #studioTabs QComboBox QLineEdit, #studioTabs QSpinBox QLineEdit {
+            border:none;border-radius:0;padding:0;min-height:0;background:transparent;
+        }
+        #studioTabs QSpinBox::up-button, #studioTabs QSpinBox::down-button {width:0;height:0;border:none;}
+        #studioTabs QSpinBox::up-arrow, #studioTabs QSpinBox::down-arrow {image:none;width:0;height:0;}
+        #studioTabs QLabel, #studioTabs QCheckBox {font-size:14px;}
+        #studioTabs QCheckBox {spacing:8px;min-height:28px;}
+        #studioTabs QToolButton {padding:0;border:1px solid transparent;border-radius:8px;background:transparent;}
+        #studioTabs QToolButton:hover {border-color:%3;background:%4;}
+        #studioTabs QToolButton:checked {border-color:%1;background:%5;}
+        #studioTabs QToolButton:focus {border-color:%1;}
+        #studioNote, #studioHint {color:%2;}
+        #studioHint {font-size:12px;}
+        #themeStudio #studioPreview #studioHint, #themeStudio #studioPreview #studioPause {font-size:14px;}
         #studioPreview { background: transparent; }
     )").arg(accent.name(),palette().placeholderText().color().name(),palette().mid().color().name(),palette().base().color().name(),palette().highlight().color().name()));
     auto *root = new QVBoxLayout(this);
@@ -470,8 +516,8 @@ int ThemeStudio::edit(bool layoutFirst) {
     const auto flat=[](QPushButton *b){b->setProperty("flatTool",true);b->setMinimumHeight(36);};
     auto *header = new QLabel(tx("Theme Studio"),this);
     header->setObjectName("studioHeader");
-    auto *undo = new QPushButton(QStringLiteral("↶"),this);
-    auto *redo = new QPushButton(QStringLiteral("↷"),this);
+    auto *undo = new QPushButton(studioSymbol(UndoIcon,ink),{},this);
+    auto *redo = new QPushButton(studioSymbol(RedoIcon,ink),{},this);
     auto *restore = new QPushButton(tx("Reset"),this);
 
     auto *importButton = new QPushButton(tx("Import…"),this);
@@ -580,11 +626,11 @@ int ThemeStudio::edit(bool layoutFirst) {
         void resizeEvent(QResizeEvent *) override {
             const bool low=height()<630;
             if(styleForm)styleForm->setVerticalSpacing(low?8:15);
-            layout()->setContentsMargins(24,low?15:24,20,low?15:22);
+            layout()->setContentsMargins(16,low?12:20,12,low?12:18);
             layout()->setSpacing(low?10:15);
         }
     };
-    auto *tools=new ToolPane;tools->setObjectName("toolPane");tools->setMaximumWidth(440);content->addWidget(tools,29);
+    auto *tools=new ToolPane;tools->setObjectName("toolPane");tools->setMinimumWidth(330);tools->setMaximumWidth(440);content->addWidget(tools,34);
     auto *controls=new QVBoxLayout(tools);controls->setContentsMargins(24,24,20,22);controls->setSpacing(15);
     auto *segments=new QFrame;segments->setObjectName("studioSegments");controls->addWidget(segments);
     auto *segmentsRow=new QHBoxLayout(segments);segmentsRow->setContentsMargins(4,4,4,4);segmentsRow->setSpacing(3);
@@ -593,7 +639,7 @@ int ThemeStudio::edit(bool layoutFirst) {
     auto *arrange=new QPushButton("Макет окна");arrange->setObjectName("studioArrange");arrange->setIcon(studioSymbol(PanelIcon,ink));
     arrange->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E));arrange->setMinimumHeight(40);controls->addWidget(arrange);
     arrange->setToolTip(tx("Move and resize the main screen without connecting")+"  Ctrl+Shift+E");
-    auto *previewColumn = new QVBoxLayout;previewColumn->setSpacing(0);content->addLayout(previewColumn,71);
+    auto *previewColumn = new QVBoxLayout;previewColumn->setSpacing(0);content->addLayout(previewColumn,66);
     auto *demoHead = new QHBoxLayout;demoHead->setContentsMargins(28,16,24,8);
     auto *sampleLabel=new QLabel("Предпросмотр");sampleLabel->setObjectName("studioHint");demoHead->addWidget(sampleLabel,1);
     auto *expand=new QPushButton;expand->setObjectName("studioExpand");expand->setCheckable(true);flat(expand);expand->setIcon(studioSymbol(ExpandIcon,ink));
@@ -745,10 +791,14 @@ int ThemeStudio::edit(bool layoutFirst) {
         area->setWidgetResizable(true);
         auto *inner = new QWidget(area);
         auto *form = new QFormLayout(inner);
-        form->setContentsMargins(4,13,8,12);
-        form->setVerticalSpacing(9);
+        form->setContentsMargins(2,16,10,18);
+        form->setSizeConstraint(QLayout::SetNoConstraint);
+        inner->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+        area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+        form->setVerticalSpacing(12);
         form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-        form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+        form->setRowWrapPolicy(QFormLayout::WrapAllRows);
         form->setLabelAlignment(Qt::AlignLeft);
         area->setWidget(inner);
         tabs->addTab(area, title);
@@ -764,6 +814,9 @@ int ThemeStudio::edit(bool layoutFirst) {
     };
     const auto choice = [&](QFormLayout *f, const QString &label, int Look::*member, const QStringList &names) {
         auto *w = new QComboBox;
+        w->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        w->setMinimumContentsLength(1);
+        w->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
         w->addItems(names);
         f->addRow(label,w);
         fields.push_back([this,w,member] { const QSignalBlocker block(w); w->setCurrentIndex(draft.*member); });
@@ -783,11 +836,15 @@ int ThemeStudio::edit(bool layoutFirst) {
         w->setSuffix(unit);
         w->setKeyboardTracking(false);
         auto *row = new QHBoxLayout;
-        auto *slider = new QSlider(Qt::Horizontal);
+        auto *slider = new StudioSlider;
         slider->setAccessibleName(label);
         slider->setRange(min,max);
         w->setAccessibleName(label);
-        w->setMinimumWidth(75);
+        w->setButtonSymbols(QAbstractSpinBox::NoButtons);
+        w->setAlignment(Qt::AlignCenter);
+        w->setFixedWidth(84);
+        w->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);
+        w->setProperty("studioValue",true);
         row->addWidget(slider,1);
         row->addWidget(w);
         w->setProperty("formRow",f->rowCount());
@@ -854,8 +911,9 @@ int ThemeStudio::edit(bool layoutFirst) {
         auto *line=new QHBoxLayout;
         auto *caption=new QLabel(text);auto *value=new QLabel;
         line->addWidget(caption);line->addStretch();line->addWidget(value);style->addRow(line);
-        auto *slider=new QSlider(Qt::Horizontal);slider->setAccessibleName(text);slider->setObjectName(id);
-        slider->setRange(low,high);slider->setMinimumHeight(22);style->addRow(slider);
+        auto *slider=new StudioSlider;slider->setAccessibleName(text);slider->setObjectName(id);
+        slider->setProperty("valueLabel",QVariant::fromValue(value));
+        slider->setRange(low,high);slider->setMinimumHeight(28);style->addRow(slider);
         connect(slider,&QSlider::valueChanged,value,[value](int next){value->setText(QString::number(next)+" %");});
         value->setText(QString::number(slider->value())+" %");return slider;
     };
@@ -940,10 +998,11 @@ int ThemeStudio::edit(bool layoutFirst) {
         for(int i=0;i<names.size();++i) {
             auto *tile=new QToolButton;tile->setText(names[i]);tile->setAccessibleName(names[i]);tile->setToolTip(names[i]);
             tile->setCheckable(true);tile->setCursor(Qt::PointingHandCursor);
-            tile->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+            tile->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
             tile->setToolButtonStyle(clocks ? Qt::ToolButtonTextUnderIcon : Qt::ToolButtonIconOnly);
-            tile->setFixedHeight(clocks?70:40);
-            const QSize extent=clocks ? QSize(114,32) : QSize(32,32);
+            tile->setStyleSheet("QToolButton{padding:0;}");
+            tile->setFixedHeight(clocks?70:42);
+            const QSize extent=clocks ? QSize(108,32) : QSize(28,28);
             tile->setIconSize(extent); grid->addWidget(tile,i/columns,i%columns);
             const auto render=[=,this]{
                 QPixmap image(extent*2);image.fill(Qt::transparent);image.setDevicePixelRatio(2);
@@ -951,7 +1010,7 @@ int ThemeStudio::edit(bool layoutFirst) {
                 const bool on=draft.*member==i;
                 const auto color=on ? accent : palette().text().color();
                 if(clocks) SessionDial::draw(pen,QRect({},extent),"01:28:46",i,22,color,color);
-                else {pen.translate(16,16);StartStopButton::drawSymbol(pen,i,10,color);}
+                else {pen.translate(14,14);StartStopButton::drawSymbol(pen,i,9,color);}
                 pen.end();tile->setIcon(image);tile->setChecked(on);
             };
             fields.push_back(render);
@@ -1007,7 +1066,7 @@ int ThemeStudio::edit(bool layoutFirst) {
         auto *b=new QPushButton(tabs->tabText(id));b->setCheckable(true);b->setObjectName("tool"+QString::number(id));
         toolGroup->addButton(b,id);segmentsRow->addWidget(b,1);
     }
-    auto *more=new QPushButton("•••");more->setToolTip("Ещё");more->setAccessibleName("Другие параметры");more->setFixedWidth(40);
+    auto *more=new QPushButton(studioSymbol(MoreIcon,ink),{});more->setToolTip("Ещё");more->setAccessibleName("Другие параметры");more->setFixedWidth(40);
     more->setObjectName("studioMore");more->setCheckable(true);toolGroup->addButton(more,7);segmentsRow->addWidget(more);
     auto *options=new QMenu(more);more->setMenu(options);more->setStyleSheet("QPushButton::menu-indicator{width:0px;}");
     auto goTool=[tabs](int i){
@@ -1027,12 +1086,14 @@ int ThemeStudio::edit(bool layoutFirst) {
         const QSignalBlocker guard(motion);
         motion->setPalette(NoctwadePalette(draft));motion->setChecked(draft.effect!=NoEffect);
         motion->setText(draft.base=="Signal"?"Волны Signal":draft.effect==NoEffect?"Добавить эффект":effect->currentText());
-        strength->setEnabled(draft.effect!=NoEffect);
+        const QSignalBlocker syncStrength(strength),syncSpeed(speed);
         style->setRowVisible(speedLabelRow,draft.effect==Waves);
         style->setRowVisible(speedLabelRow+1,draft.effect==Waves);
-        const auto css=QString("QSlider::sub-page:horizontal{background:%1;border-radius:2px;} QSlider::handle:horizontal{background:%2;}").arg(draft.accent.name(),ink.name());
-        for(auto *bar:{speed,strength})if(bar->styleSheet()!=css)bar->setStyleSheet(css);
-        speed->setValue(draft.waveSpeed);strength->setValue(draft.intensity);
+        const auto sliderPalette=NoctwadePalette(draft);
+        for(auto *bar:tabs->findChildren<QSlider*>())bar->setPalette(sliderPalette);
+        speed->setValue(draft.waveSpeed);strength->setValue(draft.effect==NoEffect?0:draft.intensity);
+        for(auto *bar:{speed,strength})
+            bar->property("valueLabel").value<QLabel*>()->setText(QString::number(bar->value())+" %");
     };
     fields.push_back(syncEffects);
     connect(motion,&QCheckBox::toggled,&connections,[&](bool on){
@@ -1040,7 +1101,11 @@ int ThemeStudio::edit(bool layoutFirst) {
     });
     connect(effect,&QComboBox::currentIndexChanged,&connections,syncEffects);
     connect(speed,&QSlider::valueChanged,waveSpeed,&QSpinBox::setValue);
-    connect(strength,&QSlider::valueChanged,intensity,&QSpinBox::setValue);
+    connect(strength,&QSlider::valueChanged,&connections,[&](int value){
+        if(draft.effect==NoEffect && value>0) motion->setChecked(true);
+        intensity->setValue(value);
+        strength->setValue(value);
+    });
     connect(waveSpeed,&QSpinBox::valueChanged,speed,&QSlider::setValue);
     connect(intensity,&QSpinBox::valueChanged,strength,&QSlider::setValue);
     auto *stickers = new QHBoxLayout;
@@ -1066,18 +1131,22 @@ int ThemeStudio::edit(bool layoutFirst) {
     auto *lockLayer=new QCheckBox(tx("Locked"));
     auto *addShadow=new QCheckBox(tx("Shadow"));
     auto *duplicate=new QPushButton(tx("Duplicate"));
-    flags->addWidget(hideLayer); flags->addWidget(lockLayer); flags->addWidget(addShadow); flags->addStretch(1); flags->addWidget(duplicate);
+    flags->addWidget(hideLayer); flags->addWidget(lockLayer); flags->addWidget(addShadow);flags->addStretch(1);
+    characters->addRow(duplicate);
     characters->addRow(flags);
     auto *lettering = new QLineEdit;
     lettering->setMaxLength(80);
+    addText->setObjectName("studioAddText");
     lettering->setPlaceholderText(tx("Your text"));
     characters->addRow(lettering);
     auto *textStyle = new QWidget;
-    auto *textLine = new QHBoxLayout(textStyle);
+    auto *textLine = new QVBoxLayout(textStyle);
     textLine->setContentsMargins(0,0,0,0);
     auto *typeface = new QComboBox;
     typeface->addItems({tx("Sans serif"),tx("Monospace"),tx("Serif")});
     auto *tint = new QPushButton;
+    typeface->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    typeface->setMinimumContentsLength(1);
     textLine->addWidget(typeface,1);
     textLine->addWidget(tint,1);
     characters->addRow(textStyle);
@@ -1349,7 +1418,7 @@ int ThemeStudio::edit(bool layoutFirst) {
         erase->setVisible(QDir::isAbsolutePath(selected));
         favorite->setEnabled(!selected.isEmpty());
         favorite->setChecked(favorites.contains(selected));
-        favorite->setText(favorite->isChecked()?QStringLiteral("★"):QStringLiteral("☆"));
+        favorite->setIcon(studioSymbol(StarIcon,favorite->isChecked()?accent:ink));
     };
     const auto rebuild=[&](bool reveal) {
         while(auto *entry=grid->takeAt(0)) {

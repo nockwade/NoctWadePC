@@ -41,11 +41,24 @@ namespace Stats {
         if (durationMs > kTrafficLooperGapMs) rateWindow.clear();
         RateProbe probe{durationMs, QVector<qint64>(lines.size() * 2, 0)};
 
+        // The core leaves out the tags that carried nothing.
+        const auto bytesOf = [](const auto& totals, const std::string& tag) -> qint64 {
+            const auto it = totals.find(tag);
+            return it == totals.end() ? 0 : it->second;
+        };
         for (auto& group : groups) {
             const auto& tagKey = group.watchTagKey;
-            if (!resp.ups.contains(tagKey)) continue;
-            const auto up = resp.ups.at(tagKey);
-            const auto down = resp.downs.at(tagKey);
+            qint64 up = bytesOf(resp.ups, tagKey);
+            qint64 down = bytesOf(resp.downs, tagKey);
+            for (const auto& passing : group.passedBy) {
+                group.owedUp += bytesOf(resp.ups, passing);
+                group.owedDown += bytesOf(resp.downs, passing);
+            }
+            for (const auto& [bytes, owed] : {std::pair{&up, &group.owedUp}, std::pair{&down, &group.owedDown}}) {
+                const auto paid = std::min(*bytes, *owed);
+                *bytes -= paid;
+                *owed -= paid;
+            }
             // An auto-selector contributes one group per pool member, nearly all idle, so skip the zero deltas.
             if (up != 0 || down != 0) {
                 for (auto& profile : group.profiles) {
@@ -60,8 +73,8 @@ namespace Stats {
             probe.bytes[group.line * 2 + 1] += up;
         }
 
-        const std::string directTag = "direct";
-        if (resp.ups.contains(directTag)) {
+        for (const auto& directTag : {std::string("direct"), std::string("l3-direct")}) {
+            if (!resp.ups.contains(directTag)) continue;
             const auto up = resp.ups.at(directTag);
             const auto down = resp.downs.at(directTag);
             trafficStatsManager->AddConfigDelta(DIRECT_STAT_PROFILE_ID, up, down);
@@ -249,6 +262,12 @@ namespace Stats {
             }
         }
         newLines << TrafficLine{QStringLiteral("direct"), QObject::tr("Direct"), TrafficLineKind::Direct};
+        for (const auto& configGroup : configGroups) {
+            if (configGroup.passesTag.isEmpty()) continue;
+            for (auto& group : newGroups) {
+                if (group.watchTag == configGroup.passesTag) group.passedBy.push_back(configGroup.watchTag.toStdString());
+            }
+        }
         for (qsizetype i = 0; i < newGroups.size(); ++i) newGroups[i].line = lineOf.value(groupKeys[i], 0);
 
         {

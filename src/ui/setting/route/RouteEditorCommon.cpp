@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <iterator>
 #include <tuple>
 
@@ -96,9 +97,6 @@ namespace RouteEditor {
 
             ProfileCache next;
             for (const auto& [id, name] : Configs::dataManager->profilesRepo->GetAllProfileIDNameMapped()) next.names.insert(id, displayName(id, name));
-            // A selector moves between servers on its own, so a rule cannot pin traffic to it; existing rules still show its name.
-            const auto selectorIDs = Configs::dataManager->profilesRepo->GetProfileIdsByType(QStringLiteral("autoselector"));
-            const QSet<int> selectors(selectorIDs.cbegin(), selectorIDs.cend());
             for (const int groupId : Configs::dataManager->groupsRepo->GetGroupsTabOrder()) {
                 const auto group = Configs::dataManager->groupsRepo->GetGroup(groupId);
                 if (group == nullptr) continue;
@@ -106,7 +104,7 @@ namespace RouteEditor {
                     const auto it = next.names.constFind(profileId);
                     if (it == next.names.cend()) continue;
                     const QString label = QStringLiteral("[%1] %2").arg(group->name, it.value());
-                    if (!selectors.contains(profileId)) next.choices.append({label, profileId});
+                    next.choices.append({label, profileId});
                     if (!next.labels.contains(profileId)) next.labels.insert(profileId, label);
                 }
             }
@@ -125,8 +123,7 @@ namespace RouteEditor {
         // The rule items sing-box ORs together; every other item must match on its own.
         const QList<OrGroup>& orGroups() {
             static const QList<OrGroup> groups = {
-                {QT_TRANSLATE_NOOP("RouteEditor", "Destination"),
-                 {"domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr", "ip_is_private", "rule_set"}},
+                {QT_TRANSLATE_NOOP("RouteEditor", "Destination"), Configs::RouteRule::destination_attributes()},
                 {QT_TRANSLATE_NOOP("RouteEditor", "Destination port"), {"port", "port_range"}},
                 {QT_TRANSLATE_NOOP("RouteEditor", "Source"), {"source_ip_cidr", "source_ip_is_private"}},
                 {QT_TRANSLATE_NOOP("RouteEditor", "Source port"), {"source_port", "source_port_range"}},
@@ -136,7 +133,8 @@ namespace RouteEditor {
 
         const QStringList& standaloneOrder() {
             static const QStringList order = {"process_name", "process_path", "process_path_regex", "package_name", "network",
-                                              "ip_version",   "protocol",     "inbound",            "wifi_ssid",    "wifi_bssid"};
+                                              "ip_version",   "protocol",     "inbound",            "wifi_ssid",    "wifi_bssid",
+                                              "gateway_mac_address"};
             return order;
         }
 
@@ -186,18 +184,24 @@ namespace RouteEditor {
         return row < 0 ? 0 : row + 1;
     }
 
-    void MoveRow(Configs::RouteProfile& profile, const QList<Row>& rows, int from, int to) {
-        if (from < 0 || from >= rows.size()) return;
-        to = std::clamp(to, 0, static_cast<int>(rows.size()) - 1);
-        if (from == to) return;
-        const Row& source = rows.at(from);
-        const Row& target = rows.at(to);
-        if (source.first + source.count > profile.Rules.size() || target.first + target.count > profile.Rules.size()) return;
-        auto begin = profile.Rules.begin();
-        if (from < to)
-            std::rotate(begin + source.first, begin + source.first + source.count, begin + target.first + target.count);
-        else
-            std::rotate(begin + target.first, begin + source.first, begin + source.first + source.count);
+    bool MoveRows(Configs::RouteProfile& profile, const QList<Row>& rows, const QList<int>& moved, int gap) {
+        if (moved.isEmpty() || moved.first() < 0 || moved.last() >= rows.size()) return false;
+        if (rows.last().first + rows.last().count > profile.Rules.size()) return false;
+        gap = std::clamp(gap, 0, static_cast<int>(rows.size()));
+        const bool adjacent = moved.last() - moved.first() == moved.size() - 1;
+        if (adjacent && gap >= moved.first() && gap <= moved.last() + 1) return false;
+
+        // Empty quick lists sit between rows without being one: the block goes next to the row it passed.
+        const int at = moved.first() < gap ? rows.at(gap - 1).first + rows.at(gap - 1).count : rows.at(gap).first;
+        QSet<const Configs::RouteRule*> block;
+        for (const int row : moved) {
+            for (int i = 0; i < rows.at(row).count; ++i) block.insert(profile.Rules.at(rows.at(row).first + i).get());
+        }
+        const auto inBlock = [&block](const auto& rule) { return block.contains(rule.get()); };
+        const auto begin = profile.Rules.begin();
+        std::stable_partition(begin, begin + at, std::not_fn(inBlock));
+        std::stable_partition(begin + at, profile.Rules.end(), inBlock);
+        return true;
     }
 
     const QList<Configs::simpleAction>& QuickListOrder() {
@@ -210,54 +214,12 @@ namespace RouteEditor {
     }
 
     bool IsQuickListType(int type) {
-        return type >= Configs::simpleAddressProxy && type <= Configs::simpleProcessPathWarpBypass;
+        return Configs::simpleTypeOf(type) != nullptr;
     }
 
     Configs::simpleAction ListOfType(int type) {
-        switch (type) {
-            case Configs::simpleAddressBypass:
-            case Configs::simpleProcessNameBypass:
-            case Configs::simpleProcessPathBypass: return Configs::bypass;
-            case Configs::simpleAddressBlock:
-            case Configs::simpleProcessNameBlock:
-            case Configs::simpleProcessPathBlock: return Configs::block;
-            case Configs::simpleAddressWarpBypass:
-            case Configs::simpleProcessNameWarpBypass:
-            case Configs::simpleProcessPathWarpBypass: return Configs::warpBypass;
-            default: return Configs::proxy;
-        }
-    }
-
-    EntryKind KindOfType(int type) {
-        switch (type) {
-            case Configs::simpleProcessNameProxy:
-            case Configs::simpleProcessNameBypass:
-            case Configs::simpleProcessNameBlock:
-            case Configs::simpleProcessNameWarpBypass: return EntryKind::ProcessName;
-            case Configs::simpleProcessPathProxy:
-            case Configs::simpleProcessPathBypass:
-            case Configs::simpleProcessPathBlock:
-            case Configs::simpleProcessPathWarpBypass: return EntryKind::ProcessPath;
-            default: return EntryKind::Address;
-        }
-    }
-
-    Configs::ruleType QuickListType(Configs::simpleAction list, EntryKind kind) {
-        switch (list) {
-            case Configs::bypass:
-                return kind == EntryKind::Address ? Configs::simpleAddressBypass
-                     : kind == EntryKind::ProcessName ? Configs::simpleProcessNameBypass : Configs::simpleProcessPathBypass;
-            case Configs::block:
-                return kind == EntryKind::Address ? Configs::simpleAddressBlock
-                     : kind == EntryKind::ProcessName ? Configs::simpleProcessNameBlock : Configs::simpleProcessPathBlock;
-            case Configs::warpBypass:
-                return kind == EntryKind::Address ? Configs::simpleAddressWarpBypass
-                     : kind == EntryKind::ProcessName ? Configs::simpleProcessNameWarpBypass : Configs::simpleProcessPathWarpBypass;
-            case Configs::proxy:
-            default:
-                return kind == EntryKind::Address ? Configs::simpleAddressProxy
-                     : kind == EntryKind::ProcessName ? Configs::simpleProcessNameProxy : Configs::simpleProcessPathProxy;
-        }
+        const auto* simple = Configs::simpleTypeOf(type);
+        return simple != nullptr ? simple->action : Configs::proxy;
     }
 
     Then ThenOf(const Configs::RouteRule& rule) {
@@ -519,6 +481,7 @@ namespace RouteEditor {
             {"package_name", QT_TRANSLATE_NOOP("RouteEditor", "Package name")},
             {"wifi_ssid", QT_TRANSLATE_NOOP("RouteEditor", "Wi-Fi name (SSID)")},
             {"wifi_bssid", QT_TRANSLATE_NOOP("RouteEditor", "Wi-Fi BSSID")},
+            {"gateway_mac_address", QT_TRANSLATE_NOOP("RouteEditor", "Gateway MAC")},
             {"rule_set", QT_TRANSLATE_NOOP("RouteEditor", "Rule-set")},
             {"invert", QT_TRANSLATE_NOOP("RouteEditor", "Invert")},
             {"action", QT_TRANSLATE_NOOP("RouteEditor", "Action")},
@@ -527,13 +490,13 @@ namespace RouteEditor {
             {"override_port", QT_TRANSLATE_NOOP("RouteEditor", "Override port")},
             {"tls_fragment", QT_TRANSLATE_NOOP("RouteEditor", "Fragment TLS")},
             {"tls_fragment_fallback_delay", QT_TRANSLATE_NOOP("RouteEditor", "Fallback delay")},
-            {"tls_record_fragment", QT_TRANSLATE_NOOP("RouteEditor", "Fragment TLS")},
             {"tls_spoof", QT_TRANSLATE_NOOP("RouteEditor", "Spoof SNI")},
             {"tls_spoof_method", QT_TRANSLATE_NOOP("RouteEditor", "Spoof method")},
             {"method", QT_TRANSLATE_NOOP("RouteEditor", "Reject with")},
             {"no_drop", QT_TRANSLATE_NOOP("RouteEditor", "Never switch to drop")},
             {"override_destination", QT_TRANSLATE_NOOP("RouteEditor", "Use the sniffed domain as the destination")},
             {"strategy", QT_TRANSLATE_NOOP("RouteEditor", "Strategy")},
+            {"route_only", QT_TRANSLATE_NOOP("RouteEditor", "Only for rule matching")},
         };
         const char* label = labels.value(attr, nullptr);
         return label != nullptr ? tr(label) : attr;
@@ -546,13 +509,14 @@ namespace RouteEditor {
 
     QList<ConditionGroup> ConditionMenu() {
         QList<ConditionGroup> groups = {
-            {tr("Destination"), {"domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr", "ip_is_private", "rule_set"}},
+            {tr("Destination"), Configs::RouteRule::destination_attributes()},
             {tr("Ports"), {"port", "port_range", "source_port", "source_port_range"}},
             {tr("Source"), {"source_ip_cidr", "source_ip_is_private"}},
             {tr("App"), {"process_name", "process_path", "process_path_regex"}},
             {tr("Connection"), {"network", "ip_version", "protocol", "inbound"}},
         };
-        if (getOS() != Darwin) groups.append({tr("Wi-Fi"), {"wifi_ssid", "wifi_bssid"}});
+        groups.append({tr("Local network"), getOS() != Darwin ? QStringList{"wifi_ssid", "wifi_bssid", "gateway_mac_address"}
+                                                               : QStringList{"gateway_mac_address"}});
         return groups;
     }
 
@@ -599,6 +563,7 @@ namespace RouteEditor {
         if (attr == QLatin1String("protocol")) {
             static const QHash<QString, QString> names = {
                 {"tls", "TLS"}, {"http", "HTTP"}, {"quic", "QUIC"}, {"dns", "DNS"}, {"stun", "STUN"},
+                {"wireguard", "WireGuard"}, {"tailscale-disco", "Tailscale Disco"},
                 {"bittorrent", "BitTorrent"}, {"dtls", "DTLS"}, {"ssh", "SSH"}, {"rdp", "RDP"}, {"ntp", "NTP"},
             };
             return names.value(value, value);

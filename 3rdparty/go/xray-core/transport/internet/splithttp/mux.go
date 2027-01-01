@@ -10,7 +10,6 @@ import (
 
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/errors"
-	"github.com/xtls/xray-core/core"
 )
 
 type XmuxConn interface {
@@ -24,6 +23,22 @@ type XmuxClient struct {
 	LeftRequests atomic.Int32
 	UnreusableAt time.Time
 	NotUsed      atomic.Bool
+	holders      atomic.Int32
+}
+
+// hold keeps the XmuxConn open until release, also when the client is retired meanwhile.
+// Unlike running connections, holders do not count towards maxConcurrency.
+func (c *XmuxClient) hold() {
+	if c != nil {
+		c.holders.Add(1)
+	}
+}
+
+func (c *XmuxClient) release() {
+	if c != nil {
+		c.holders.Add(-1)
+		c.maybeClose()
+	}
 }
 
 func (c *XmuxClient) AddRunning() {
@@ -37,7 +52,7 @@ func (c *XmuxClient) DoneRunning() {
 
 // close the XmuxConn if it is not used and has no running requests
 func (c *XmuxClient) maybeClose() {
-	if c.NotUsed.Load() && c.Running.Load() <= 0 {
+	if c.NotUsed.Load() && c.Running.Load() <= 0 && c.holders.Load() <= 0 {
 		common.Close(c.XmuxConn)
 	}
 }
@@ -48,7 +63,6 @@ type XmuxManager struct {
 	connections int32
 	newConnFunc func() XmuxConn
 	xmuxClients []*XmuxClient
-	instance    *core.Instance
 }
 
 func NewXmuxManager(xmuxConfig XmuxConfig, newConnFunc func() XmuxConn) *XmuxManager {
@@ -58,6 +72,19 @@ func NewXmuxManager(xmuxConfig XmuxConfig, newConnFunc func() XmuxConn) *XmuxMan
 		connections: xmuxConfig.GetNormalizedMaxConnections().rand(),
 		newConnFunc: newConnFunc,
 		xmuxClients: make([]*XmuxClient, 0),
+	}
+}
+
+func (m *XmuxManager) detachClients() []*XmuxClient {
+	clients := m.xmuxClients
+	m.xmuxClients = nil
+	return clients
+}
+
+func closeXmuxClients(clients []*XmuxClient) {
+	for _, xmuxClient := range clients {
+		xmuxClient.NotUsed.Store(true)
+		common.Close(xmuxClient.XmuxConn)
 	}
 }
 
@@ -78,15 +105,6 @@ func (m *XmuxManager) newXmuxClient() *XmuxClient {
 	}
 	m.xmuxClients = append(m.xmuxClients, xmuxClient)
 	return xmuxClient
-}
-
-// Close retires every client, each one closes once its running requests are done
-func (m *XmuxManager) Close() {
-	for _, xmuxClient := range m.xmuxClients {
-		xmuxClient.NotUsed.Store(true)
-		xmuxClient.maybeClose()
-	}
-	m.xmuxClients = nil
 }
 
 func (m *XmuxManager) GetXmuxClient(ctx context.Context) *XmuxClient { // when locking

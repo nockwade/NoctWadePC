@@ -3,6 +3,7 @@
 #include "NkrVersion.h"
 
 #include <QApplication>
+#include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
@@ -56,7 +57,6 @@
 #include "3rdparty/WinCommander.hpp"
 #include "include/sys/CoreElevation.hpp"
 #include "include/sys/windows/guihelper.h"
-#include "include/sys/windows/WinVersion.h"
 #endif
 
 #include "Screens.inc"
@@ -73,7 +73,8 @@ void MainWindow::openRouteProfileEditor(int routeId) {
     setDialogInUse(true);
 
     const auto onSaved = [](const std::shared_ptr<Configs::RouteProfile>& chain) {
-        if (const auto error = Engine::RouteService::Save(chain)) MW_show_log(error->message);
+        if (const auto error = Engine::RouteService::Save(chain))
+            MessageBoxWarning(software_name, SaveRefusalText(*error, QObject::tr("The routing profile no longer exists.")));
     };
     QDialog* editor;
     if (profile->isRaw) {
@@ -135,8 +136,6 @@ void MainWindow::saveColumnWidths() {
     const auto group = std::exchange(m_columnWidthGroup, nullptr);
     if (group == nullptr) return;
     m_columnWidthSave->stop();
-    // A backup restore leaves this group older than its row until the restart.
-    if (Configs::dataManager->settingsRepo->noSave) return;
     Configs::dataManager->groupsRepo->SaveView(group);
 }
 
@@ -180,6 +179,8 @@ void MainWindow::on_menu_exit_triggered() {
             MW_show_log(tr("Restart as administrator was cancelled, NoctWadePC keeps running"));
             return;
         }
+        Configs::dataManager->settingsRepo->windows_set_admin = true;
+        Configs::dataManager->settingsRepo->Save();
         relaunched = true;
     }
 #endif
@@ -304,7 +305,7 @@ void MainWindow::OpenDashboard() {
             bool ok = false;
             error = API::defaultClient->InstallDashboard(&ok, Configs::GetBasePath() + "/" + archive,
                                                          QDir(Configs::apiDashboardDir).absolutePath());
-            if (!ok && error.isEmpty()) error = tr("The core did not answer.");
+            if (!ok) error = tr("The core did not answer.");
         }
         QFile::remove(Configs::GetBasePath() + "/" + archive);
         mu_download_dashboard.unlock();

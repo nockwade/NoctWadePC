@@ -131,6 +131,32 @@ private:
     }
 };
 
+// A captioned primary tool keeps its border even when Qt auto-raises the toolbar buttons.
+class StudioButton final : public ActionButton {
+public:
+    explicit StudioButton(QWidget *parent) : ActionButton(parent) {}
+    QSize sizeHint() const override {
+        return {fontMetrics().horizontalAdvance(text().trimmed())+iconSize().width()+34,Side};
+    }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        const auto accent=palette().link().color();
+        const bool active=property("studioActive").toBool();
+        const bool focus=hasFocus() && window()->testAttribute(Qt::WA_KeyboardFocusChange);
+        auto wash=accent;wash.setAlpha(qBound(0, qRound(9+light*19)+(active?17:0),90));
+        auto edge=accent;edge.setAlpha(qBound(0,qRound(140+light*54)+(focus?55:0),255));
+        p.setPen(QPen(edge,focus?1.5:1.15));p.setBrush(wash);
+        p.drawRoundedRect(QRectF(rect()).adjusted(.8,.8,-.8,-.8),9,9);
+        const int side=iconSize().width();
+        icon().paint(&p,QRect(12,(height()-side)/2,side,side));
+        p.setPen(isEnabled()?palette().text().color():palette().placeholderText().color());
+        p.setFont(font());
+        p.drawText(rect().adjusted(side+22,0,-10,0),Qt::AlignVCenter|Qt::AlignLeft,
+                   fontMetrics().elidedText(text().trimmed(),Qt::ElideRight,width()-side-32));
+    }
+};
+
 // Both markers use the same inset and centerline regardless of font or DPI.
 class ServerLink final : public QPushButton {
 public:

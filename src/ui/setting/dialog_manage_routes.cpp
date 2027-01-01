@@ -1,4 +1,6 @@
+#include <QButtonGroup>
 #include <QMouseEvent>
+#include "include/ui/utils/ThemedIcon.hpp"
 #include "include/ui/setting/RoutePresets.hpp"
 #include <QJsonArray>
 #include <QTableWidget>
@@ -31,7 +33,6 @@
 #include <QRegularExpression>
 #include <QDialogButtonBox>
 #include <QApplication>
-#include <QButtonGroup>
 #include <QPainter>
 #include <QRadioButton>
 #include <QStyledItemDelegate>
@@ -88,20 +89,14 @@ namespace {
         box.exec();
     }
 
-    // Shown before import: those servers would see every query made while the profile is in use.
-    QString manageRoutesDnsNote(const Configs::RouteDns &dns) {
-        return DialogManageRoutes::tr("It uses its own DNS servers: remote %1, direct %2.").arg(dns.remote_dns, dns.direct_dns);
-    }
-
-    // ProfilesRepo::AddProfile files them under the group the main window shows.
-    QString manageRoutesEndpointsNote(int count) {
-        const auto group = Configs::dataManager->groupsRepo->CurrentGroup();
+    QString manageRoutesEndpointsNote(int count, int gid) {
+        const auto group = Configs::dataManager->groupsRepo->GetGroup(gid);
         return DialogManageRoutes::tr("Its endpoints will be added as %n new profile(s) to the group \"%1\".", nullptr, count)
             .arg(group != nullptr ? group->name : QString());
     }
 
-    bool manageRoutesEndpointTargetAccepted(const QString &title) {
-        const auto refusal = Engine::ImportService::CheckTarget(Configs::dataManager->settingsRepo->current_group);
+    bool manageRoutesEndpointTargetAccepted(const QString &title, int gid) {
+        const auto refusal = Engine::ImportService::CheckTarget(gid);
         if (refusal) MessageBoxWarning(title, ImportTargetRefusalText(*refusal));
         return !refusal;
     }
@@ -141,9 +136,6 @@ namespace {
             return rule ? rule(text) : QString();
         };
     }
-
-    constexpr int warpFragmentHandshake = 1;
-    constexpr int warpFragmentRecords = 2;
 
     // The core takes interface addresses as prefixes only.
     QStringList manageRoutesWithPrefix(QStringList addresses) {
@@ -381,7 +373,7 @@ void DialogManageRoutes::setupSummary() {
     auto *profile=new QComboBox;profile->setObjectName("activeRoute");profile->setAccessibleName("Профиль для подключения");
     profile->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     auto *edit=button("Редактор","routeEditor");
-    auto *gallery=button("Шаблоны  →","openRouteGallery");
+    auto *gallery=button("Шаблоны","openRouteGallery");gallery->setIcon(ThemedIcon("nwForward"));
     auto *fallback=new QLabel;fallback->setWordWrap(true);fallback->setTextFormat(Qt::PlainText);
     header->addWidget(new QLabel("Профиль"),0,0);header->addWidget(profile,0,1);header->setColumnStretch(1,1);
     header->addWidget(edit,0,2);header->addWidget(gallery,0,3);header->addWidget(fallback,1,0,1,4);
@@ -429,7 +421,7 @@ void DialogManageRoutes::setupSummary() {
     auto *emptyTitle=new QLabel;emptyTitle->setObjectName("routeHeading");emptyTitle->setAlignment(Qt::AlignCenter);
     auto *empty=new QLabel;empty->setAlignment(Qt::AlignCenter);empty->setWordWrap(true);
     center->addWidget(emptyTitle);center->addWidget(empty);
-    auto *browse=button("Выбрать готовый профиль  →","routeBrowse");center->addWidget(browse,0,Qt::AlignCenter);
+    auto *browse=button("Выбрать готовый профиль","routeBrowse");browse->setIcon(ThemedIcon("nwForward"));center->addWidget(browse,0,Qt::AlignCenter);
     connect(browse,&QPushButton::clicked,gallery,&QPushButton::click);
     center->addStretch();
     auto *footer=new QHBoxLayout;column->addLayout(footer);
@@ -489,7 +481,7 @@ void DialogManageRoutes::setupSummary() {
                                   "process_name","process_path","process_path_regex","rule_set","port","protocol","network"})
                 conditions.append(rule.get_current_value_string(key));
             conditions.removeAll(QString());
-            if (conditions.isEmpty()) conditions<<Configs::ruleTypeToString(Configs::ruleType(rule.type));
+            if (conditions.isEmpty()) conditions<<Configs::ruleTypeToToken(rule.type);
             auto condition=conditions.join(", ");
             if (conditions.size()==1 && rule.name==condition) {
                 if (!rule.domain_suffix.empty()) condition="Сайт и поддомены";
@@ -856,21 +848,17 @@ void DialogManageRoutes::show_warp_advanced_editor() {
     addHint(registrationGrid, 1, tr("One domain per line. They are tried in order and the first one that accepts the registration is used. "
                                     "Leave empty to use %1.").arg(defaultWarpApiHosts().join(", ")));
     auto fragment = new QComboBox(registration);
-    fragment->addItem(tr("Off"), 0);
-    fragment->addItem(tr("Handshake"), warpFragmentHandshake);
-    fragment->addItem(tr("Records"), warpFragmentRecords);
-    fragment->addItem(tr("Handshake + Records"), warpFragmentHandshake | warpFragmentRecords);
-    fragment->setCurrentIndex(fragment->findData((settings->warp_api_tls_fragment ? warpFragmentHandshake : 0)
-                                                 | (settings->warp_api_tls_record_fragment ? warpFragmentRecords : 0)));
+    AddTlsFragmentItems(fragment);
+    fragment->setCurrentIndex(qMax(0, fragment->findData(settings->warp_api_tls_fragment_method)));
     addRow(registrationGrid, 2, tr("Fragment TLS"), fragment);
     auto fallbackDelay = new QLineEdit(settings->warp_api_tls_fragment_fallback_delay, registration);
     fallbackDelay->setPlaceholderText(QStringLiteral("500ms"));
     auto fallbackDelayLabel = addRow(registrationGrid, 3, tr("Fallback delay"), fallbackDelay);
     addHint(registrationGrid, 4, tr("Applies only when registration connects directly, not through a running profile."));
     const auto syncFallbackDelay = [=] {
-        const bool handshake = (fragment->currentData().toInt() & warpFragmentHandshake) != 0;
-        fallbackDelayLabel->setEnabled(handshake);
-        fallbackDelay->setEnabled(handshake);
+        const bool segment = fragment->currentData().toString() == Configs::tlsFragmentSegment;
+        fallbackDelayLabel->setEnabled(segment);
+        fallbackDelay->setEnabled(segment);
     };
     connect(fragment, &QComboBox::currentIndexChanged, w, syncFallbackDelay);
     syncFallbackDelay();
@@ -880,7 +868,7 @@ void DialogManageRoutes::show_warp_advanced_editor() {
     layout->addWidget(buttons);
     ADD_ASTERISK(w)
 
-    const auto warpOn = [this] { return ui->exit_warp->isChecked(); };
+    const auto warpOn = [this] { return ui->enable_warp->isChecked(); };
     const auto warpKey = Validation::Rules::Base64Key(32, false, true, Validation::Empty::Allowed);
     auto popupForm = new Validation::Form(w);
     popupForm->attachStatus(buttons);
@@ -906,17 +894,14 @@ void DialogManageRoutes::show_warp_advanced_editor() {
         auto hosts = normalizeWarpApiHosts(hostsEdit->toPlainText());
         // Saving the defaults verbatim would freeze them and miss later changes to the built-in list.
         if (hosts == defaultWarpApiHosts()) hosts.clear();
-        const int split = fragment->currentData().toInt();
-        const bool tlsFragment = (split & warpFragmentHandshake) != 0;
-        const bool recordFragment = (split & warpFragmentRecords) != 0;
+        const auto method = fragment->currentData().toString();
         const auto delay = fallbackDelay->text().trimmed();
         // Generate WARP config reads these from the settings, so they are saved now, not with the dialog.
-        if (hosts != settings->warp_api_hosts || tlsFragment != settings->warp_api_tls_fragment
-            || recordFragment != settings->warp_api_tls_record_fragment || delay != settings->warp_api_tls_fragment_fallback_delay) {
+        if (hosts != settings->warp_api_hosts || method != settings->warp_api_tls_fragment_method
+            || delay != settings->warp_api_tls_fragment_fallback_delay) {
             const auto error = Engine::SettingsService::Update([&](Configs::SettingsValues &values) {
                 values.warp_api_hosts = hosts;
-                values.warp_api_tls_fragment = tlsFragment;
-                values.warp_api_tls_record_fragment = recordFragment;
+                values.warp_api_tls_fragment_method = method;
                 values.warp_api_tls_fragment_fallback_delay = delay;
             }, {.interactive = true});
             if (error) {
@@ -1056,14 +1041,9 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
         on_import_route_clicked();
     });
 
-    exitButtons = new QButtonGroup(this);
-    exitButtons->addButton(ui->exit_server, static_cast<int>(Configs::ExitThrough::Server));
-    exitButtons->addButton(ui->exit_warp, static_cast<int>(Configs::ExitThrough::Warp));
-    if (auto *current = exitButtons->button(static_cast<int>(Configs::ExitOf(snapshot_.exit_through)))) current->setChecked(true);
-    // Lines each hint up with its radio button's text.
-    const int hintIndent = style()->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth, nullptr, ui->exit_server)
-                         + style()->pixelMetric(QStyle::PM_RadioButtonLabelSpacing, nullptr, ui->exit_server);
-    for (auto *hint : {ui->exit_server_hint, ui->exit_warp_hint}) hint->setIndent(hintIndent);
+    ui->enable_warp->setChecked(Configs::ExitOf(snapshot_.exit_through) == Configs::ExitThrough::Warp);
+    ui->enable_warp_hint->setIndent(style()->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, ui->enable_warp)
+                                    + style()->pixelMetric(QStyle::PM_CheckBoxLabelSpacing, nullptr, ui->enable_warp));
     ui->warp_mode->setCurrentIndex(snapshot_.warp_mode == "masque" ? 1 : snapshot_.warp_mode == "amnezia" ? 2 : 0);
     S_LOAD_STRING(warp_ep)
     ui->warp_ifc_addrs->setText(snapshot_.warp_ifc_addrs.join(","));
@@ -1111,7 +1091,7 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
         return QString();
     }, nullptr, Validation::Severity::Error, tr("DNS Object"));
 
-    const auto warpOn = [this] { return ui->exit_warp->isChecked(); };
+    const auto warpOn = [this] { return ui->enable_warp->isChecked(); };
     const auto addresses = Validation::Rules::List(Validation::Split::Comma, Validation::Rules::Cidr(Validation::Family::Any, true));
     form->bind(ui->warp_ep, manageRoutesWarpField(Validation::Rules::HostPort(false))).when(warpOn);
     form->bind(ui->warp_ifc_addrs, manageRoutesWarpField(addresses)).when(warpOn);
@@ -1134,10 +1114,10 @@ DialogManageRoutes::DialogManageRoutes(QWidget *parent) : QDialog(parent), ui(ne
     const auto revalidateWarp = [this, warpFields] {
         for (auto *field : warpFields) form->revalidate(field);
     };
-    connect(ui->exit_warp, &QAbstractButton::toggled, form, revalidateWarp);
+    connect(ui->enable_warp, &QAbstractButton::toggled, form, revalidateWarp);
     connect(ui->warp_mode, &QComboBox::currentIndexChanged, form, revalidateWarp);
-    form->addRule({ui->exit_warp, ui->warp_mode}, [this] {
-        if (!ui->exit_warp->isChecked() || ui->warp_mode->currentIndex() != 2 || !warpAmneziaPackets.isEmpty()) return QString();
+    form->addRule({ui->enable_warp, ui->warp_mode}, [this] {
+        if (!ui->enable_warp->isChecked() || ui->warp_mode->currentIndex() != 2 || !warpAmneziaPackets.isEmpty()) return QString();
         if (warpAmneziaPending) return tr("Generating the AmneziaWG QUIC signature...");
         return warpAmneziaError.isEmpty() ? tr("AmneziaWG has no QUIC signature yet: click Generate WARP config.") : warpAmneziaError;
     }, nullptr, Validation::Severity::Error, ui->warp_mode_l->text());
@@ -1279,8 +1259,7 @@ Configs::SettingsValues DialogManageRoutes::draftValues() const {
     }
     proposed.dns_predefined_rules = predefinedRules;
 
-    if (const int chosenExit = exitButtons->checkedId(); chosenExit >= 0)
-        proposed.exit_through = Configs::ExitValue(static_cast<Configs::ExitThrough>(chosenExit));
+    proposed.exit_through = Configs::ExitValue(ui->enable_warp->isChecked() ? Configs::ExitThrough::Warp : Configs::ExitThrough::Server);
     proposed.warp_ep = ui->warp_ep->text().trimmed();
     proposed.warp_ifc_addrs = manageRoutesWithPrefix(SplitAndTrim(ui->warp_ifc_addrs->text(), ",", false));
     proposed.warp_private_key = warp_advanced.private_key.trimmed();
@@ -1340,7 +1319,7 @@ void DialogManageRoutes::accept() {
         if (route->id < 0 || editedIds.contains(route->id)) changed << route;
     }
     if (const auto error = Engine::RouteService::Commit(changed, removedIds, chainList)) {
-        MessageBoxWarning(windowTitle(), error->message);
+        MessageBoxWarning(windowTitle(), SaveRefusalText(*error));
         return;
     }
     editedIds.clear();
@@ -1369,7 +1348,7 @@ void DialogManageRoutes::on_new_route_clicked() {
         // New drafts remain local to the outer form, including edits to preset copies.
         if (chain->id<0) {reloadProfileItems();return;}
         // Saved at once: Cancel here must not undo the editor's Save.
-        if (const auto error = Engine::RouteService::Commit({chain}, {})) MessageBoxWarning(windowTitle(), error->message);
+        if (const auto error = Engine::RouteService::Commit({chain}, {})) MessageBoxWarning(windowTitle(), SaveRefusalText(*error));
         reloadProfileItems();
     };
     if (chosen == rawAct) {
@@ -1407,6 +1386,11 @@ void DialogManageRoutes::on_export_route_clicked()
     });
 }
 
+QString DialogManageRoutes::DnsNote(const Configs::RouteDns& dns)
+{
+    return tr("It uses its own DNS servers: remote %1, direct %2.").arg(dns.remote_dns, dns.direct_dns);
+}
+
 void DialogManageRoutes::applyImportedProfile(const std::shared_ptr<Configs::RouteProfile>& profile, bool wasOldArray)
 {
     if (wasOldArray) {
@@ -1422,7 +1406,7 @@ void DialogManageRoutes::applyImportedProfile(const std::shared_ptr<Configs::Rou
             // New drafts remain local to the outer form, including edits to preset copies.
         if (chain->id<0) {reloadProfileItems();return;}
         // Saved at once: Cancel here must not undo the editor's Save.
-            if (const auto error = Engine::RouteService::Commit({chain}, {})) MessageBoxWarning(windowTitle(), error->message);
+            if (const auto error = Engine::RouteService::Commit({chain}, {})) MessageBoxWarning(windowTitle(), SaveRefusalText(*error));
             reloadProfileItems();
         });
     } else {
@@ -1465,26 +1449,29 @@ bool DialogManageRoutes::tryImportRemoteRoutesLink(const QString& text)
 
 void DialogManageRoutes::on_import_route_clicked()
 {
+    // Read once: a subscription added in the background opens its own tab.
+    const int gid = Configs::dataManager->settingsRepo->current_group;
     const QString clip = QApplication::clipboard()->text().trimmed();
     if (tryImportRemoteRoutesLink(clip)) return;
     if (!clip.isEmpty()) {
         QString fatal, warnings;
         bool wasOldArray = false;
         int newEndpoints = 0;
-        if (auto profile = Configs::RouteProfile::FromShareInput(clip, &fatal, &warnings, &wasOldArray, false, &newEndpoints)) {
-            if (newEndpoints > 0 && !manageRoutesEndpointTargetAccepted(tr("Import from clipboard"))) return;
+        if (auto profile = Configs::RouteProfile::FromShareInput(clip, &fatal, &warnings, &wasOldArray, -1, &newEndpoints)) {
+            if (newEndpoints > 0 && !manageRoutesEndpointTargetAccepted(tr("Import from clipboard"), gid)) return;
             const QString what = wasOldArray ? tr("a routing rule list")
                                              : tr("routing profile \"%1\"").arg(profile->name);
             QString prompt = tr("Import %1 from the clipboard?").arg(what);
-            if (const auto dns = profile->ActiveDns()) prompt += "\n\n" + manageRoutesDnsNote(*dns);
-            if (newEndpoints > 0) prompt += "\n\n" + manageRoutesEndpointsNote(newEndpoints);
+            if (const auto dns = profile->ActiveDns()) prompt += "\n\n" + DnsNote(*dns);
+            if (newEndpoints > 0) prompt += "\n\n" + manageRoutesEndpointsNote(newEndpoints, gid);
             if (!warnings.isEmpty()) prompt += "\n\n" + tr("Note:") + "\n" + warnings.trimmed();
             QMessageBox box(QMessageBox::Question, tr("Import from clipboard"), prompt,
                             QMessageBox::Yes | QMessageBox::No, this);
             box.setTextFormat(Qt::PlainText);
             if (box.exec() == QMessageBox::Yes) {
                 if (newEndpoints > 0) {
-                    profile = Configs::RouteProfile::FromShareInput(clip, &fatal, &warnings, &wasOldArray);
+                    if (!manageRoutesEndpointTargetAccepted(tr("Import from clipboard"), gid)) return;
+                    profile = Configs::RouteProfile::FromShareInput(clip, &fatal, &warnings, &wasOldArray, gid);
                     manageRoutesRefreshProxyList();
                 }
                 if (profile != nullptr) applyImportedProfile(profile, wasOldArray);
@@ -1510,19 +1497,19 @@ void DialogManageRoutes::on_import_route_clicked()
         QString fatal, warnings;
         bool wasOldArray = false;
         int newEndpoints = 0;
-        auto profile = Configs::RouteProfile::FromShareInput(tEdit->toPlainText(), &fatal, &warnings, &wasOldArray, false, &newEndpoints);
+        auto profile = Configs::RouteProfile::FromShareInput(tEdit->toPlainText(), &fatal, &warnings, &wasOldArray, -1, &newEndpoints);
         if (!profile) {
             MessageBoxWarning(tr("Invalid input"), tr("Could not import this routing profile:\n") + fatal);
             return;
         }
         if (newEndpoints > 0) {
-            if (!manageRoutesEndpointTargetAccepted(tr("Import routing profile"))) return;
+            if (!manageRoutesEndpointTargetAccepted(tr("Import routing profile"), gid)) return;
             warnings.clear();
-            profile = Configs::RouteProfile::FromShareInput(tEdit->toPlainText(), &fatal, &warnings, &wasOldArray);
+            profile = Configs::RouteProfile::FromShareInput(tEdit->toPlainText(), &fatal, &warnings, &wasOldArray, gid);
             manageRoutesRefreshProxyList();
             if (profile == nullptr) return;
         }
-        if (const auto dns = profile->ActiveDns()) warnings.prepend(manageRoutesDnsNote(*dns) + "\n");
+        if (const auto dns = profile->ActiveDns()) warnings.prepend(DnsNote(*dns) + "\n");
         if (!warnings.isEmpty()) manageRoutesPlainBox(w, QMessageBox::Information, tr("Imported with warnings"), warnings.trimmed());
         applyImportedProfile(profile, wasOldArray);
         w->accept();
@@ -1558,7 +1545,7 @@ void DialogManageRoutes::on_edit_route_clicked() {
         // Saved at once: Cancel here must not undo the editor's Save.
         if (const auto error = Engine::RouteService::Commit({chain}, {})) {
             editedIds.insert(chain->id);
-            MessageBoxWarning(windowTitle(), error->message);
+            MessageBoxWarning(windowTitle(), SaveRefusalText(*error));
         } else {
             editedIds.remove(chain->id);
         }

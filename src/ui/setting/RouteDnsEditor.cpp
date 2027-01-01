@@ -46,7 +46,7 @@ RouteDnsEditor::RouteDnsEditor(const Configs::RouteProfile& profile, QWidget* pa
 
     auto* modeRow = new QHBoxLayout();
     globalRadio = new QRadioButton(tr("Use the global DNS settings"), this);
-    globalRadio->setToolTip(tr("The servers set in Routing Settings > DNS."));
+    globalRadio->setToolTip(tr("The servers set in Network Settings > DNS."));
     customRadio = new QRadioButton(tr("Use custom DNS settings"), this);
     customRadio->setToolTip(tr("These servers replace the global ones while this routing profile is in use."));
     modeRow->addWidget(globalRadio);
@@ -54,7 +54,7 @@ RouteDnsEditor::RouteDnsEditor(const Configs::RouteProfile& profile, QWidget* pa
     modeRow->addStretch();
     layout->addLayout(modeRow);
 
-    dnsObjectNote = new QLabel(tr("Routing Settings use a custom DNS object, so that object applies instead of the values below."), this);
+    dnsObjectNote = new QLabel(tr("Network Settings use a custom DNS object, so that object applies instead of the values below."), this);
     dnsObjectNote->setWordWrap(true);
     layout->addWidget(dnsObjectNote);
 
@@ -101,7 +101,9 @@ RouteDnsEditor::RouteDnsEditor(const Configs::RouteProfile& profile, QWidget* pa
 
     auto* finalLabel = new QLabel(tr("Default DNS server"), fields);
     finalOut = new QComboBox(fields);
-    finalOut->addItems({QStringLiteral("remote"), QStringLiteral("direct")});
+    finalOut->addItems({QStringLiteral("auto"), QStringLiteral("remote"), QStringLiteral("direct")});
+    finalOut->setToolTip(tr("auto: direct for a profile that proxies only listed sites, otherwise remote."));
+    finalLabel->setToolTip(finalOut->toolTip());
     finalLabel->setBuddy(finalOut);
     dnsRouting = new QCheckBox(tr("Enable DNS routing"), fields);
     dnsRouting->setToolTip(tr("Domains this profile sends direct are resolved with the direct DNS too."));
@@ -123,7 +125,7 @@ RouteDnsEditor::RouteDnsEditor(const Configs::RouteProfile& profile, QWidget* pa
     grid->setColumnStretch(1, 1);
     layout->addWidget(fields);
 
-    auto* scopeNote = new QLabel(tr("The resolver for DNS server names, the hosts file, predefined answers and the advanced DNS settings always come from Routing Settings > DNS."), this);
+    auto* scopeNote = new QLabel(tr("The resolver for DNS server names, the hosts file, predefined answers and the advanced DNS settings always come from Network Settings > DNS."), this);
     scopeNote->setWordWrap(true);
     layout->addWidget(scopeNote);
     layout->addStretch();

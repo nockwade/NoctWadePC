@@ -259,6 +259,7 @@ namespace Engine::SettingsRegistryImpl {
                               QStringLiteral("must be an http:// or https:// URL with a host"));
             list << intKey(QStringLiteral("test_concurrency"), &Settings::test_concurrent);
             list << intKey(QStringLiteral("test_timeout_ms"), &Settings::url_test_timeout_ms);
+            list << boolKey(QStringLiteral("test_check_stall"), &Settings::url_test_check_stall);
             list << autoUpdateKey(QStringLiteral("sub_auto_update"), &Settings::sub_auto_update, 30);
             list << boolKey(QStringLiteral("sub_respect_server_interval"), &Settings::sub_respect_server_interval);
             list << autoUpdateKey(QStringLiteral("route_auto_update"), &Settings::route_auto_update, 1440);
@@ -266,6 +267,7 @@ namespace Engine::SettingsRegistryImpl {
             list << boolKey(QStringLiteral("tun_strict_route"), &Settings::vpn_strict_route);
 #ifdef Q_OS_LINUX
             list << boolKey(QStringLiteral("tun_auto_redirect"), &Settings::vpn_auto_redirect);
+            list << boolKey(QStringLiteral("tun_force_auto_detect_interface"), &Settings::vpn_force_auto_detect_interface);
 #endif
             list << intKey(QStringLiteral("tun_mtu"), &Settings::vpn_mtu);
             list << boolKey(QStringLiteral("tun_ipv6"), &Settings::vpn_ipv6);

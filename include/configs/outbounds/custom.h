@@ -4,6 +4,9 @@
 
 namespace Configs
 {
+    // Xray outbounds that lead to no server.
+    bool IsXrayInfraProtocol(const QString& protocol);
+
     class Custom : public outbound
     {
     public:
@@ -68,11 +71,13 @@ namespace Configs
         {
             // Only raw sing-box outbound JSON can describe an endpoint: the types the core registers only as endpoints.
             if (type != CustomOutbound) return false;
-            static const QStringList endpointTypes = {"wireguard", "tailscale", "masque", "masque-client", "masque-server",
+            static const QStringList endpointTypes = {"wireguard", "tailscale", "netbird", "masque", "masque-client", "masque-server",
                                                       "openvpn-client", "openvpn-server", "openconnect",
-                                                      "ikev2-client", "ikev2-server"};
+                                                      "ikev2-client", "ikev2-server", "sstp-client", "sstp-server"};
             return endpointTypes.contains(QString2QJsonObject(config)["type"].toString());
         }
+
+        bool IsDirect() const { return type == CustomOutbound && QString2QJsonObject(config)["type"].toString() == "direct"; }
 
         bool IsXray() override { return type == CustomXrayOutbound; }
 
@@ -110,7 +115,10 @@ namespace Configs
                             {"server", "127.0.0.1"},
                         }, ""};
             }
-            return {QString2QJsonObject(config), ""};
+            auto object = QString2QJsonObject(config);
+            // As direct::Build() does.
+            if (IsDirect() && !object.contains("udp_fragment")) object["udp_fragment"] = true;
+            return {object, ""};
         }
 
         BuildResult BuildXray() override

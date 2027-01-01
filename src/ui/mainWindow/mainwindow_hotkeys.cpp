@@ -50,7 +50,7 @@ QStringList MainWindow::RegisterHotkey(bool unregister) {
     const QList<GlobalHotkeys::Action> actions{
         {"show-main-window", tr("Trigger main window"), QKeySequence(settings->hotkey_mainwindow)},
         {"show-groups", tr("Manage groups"), QKeySequence(settings->hotkey_group)},
-        {"show-routes", tr("Open Routing Settings"), QKeySequence(settings->hotkey_route)},
+        {"show-routes", tr("Open Network Settings"), QKeySequence(settings->hotkey_route)},
         {"proxy-mode-menu", tr("Proxy mode"), QKeySequence(settings->hotkey_system_proxy_menu)},
         {"toggle-system-proxy", tr("Toggle system proxy"), QKeySequence(settings->hotkey_toggle_system_proxy)},
         {"toggle-connection", tr("Start/Stop Profile"), QKeySequence(settings->hotkey_toggle_connection)},
@@ -177,8 +177,6 @@ void MainWindow::setActionsData()
     ui->menu_pin->setData(QString("m55"));
     ui->menu_edit->setData(QString("m56"));
     ui->menu_add_subscription->setData(QString("m57"));
-    ui->menu_exit_server->setData(QString("m58"));
-    ui->menu_exit_warp->setData(QString("m59"));
     ui->menu_edit_route->setData(QString("m61"));
     ui->menu_find_warp_endpoint->setData(QString("m64"));
     ui->actionCompound_Test_Selected->setData(QString("m65"));

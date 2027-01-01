@@ -4,12 +4,12 @@
 #include <QJsonArray>
 #include <QRegularExpression>
 #include "include/database/entities/RouteRule.h"
+#include "include/configs/HopPath.h"
 #include "include/configs/ProcessRules.h"
 #include "include/configs/common/utils.h"
 
 
 #include "include/database/ProfilesRepo.h"
-#include "include/database/GroupsRepo.h"
 #include "include/global/Configs.hpp"
 
 #include "include/configs/RuleCatalog.h"
@@ -130,13 +130,18 @@ namespace Configs {
         }
     }
 
-    RouteRule::RouteRule(const RouteRule& other) {
-        *this = other;
-        // A copy opens on its first attribute tab.
-        uiActiveAttributeTabLabel.clear();
+    SimpleLine parseSimpleLine(const QString& line) {
+        const auto colon = line.indexOf(':');
+        const QString name = colon < 0 ? QString() : line.left(colon).trimmed();
+        for (const auto& prefix : simplePrefixes) {
+            if (name != QLatin1String(prefix.prefix)) continue;
+            const QString value = line.mid(colon + 1).trimmed();
+            return {&prefix, prefix.lowercase ? value.toLower() : value};
+        }
+        return {};
     }
 
-    QJsonObject RouteRule::get_rule_json(bool forView, const QString& outboundTag) {
+    QJsonObject RouteRule::get_rule_json(bool forView, const QString& outboundTag) const {
         QJsonObject obj;
 
         // Placeholder rule: it persists only the endpoint id, the gate comes from its resolved tag.
@@ -155,16 +160,12 @@ namespace Configs {
             };
         }
 
-        if (action == "route")
-        {
-            if (outboundID == -3) action = "reject";
-            if (outboundID == -4) action = "hijack-dns";
-        }
-        obj["action"] = action;
+        const QString act = effective_action();
+        obj["action"] = act;
 
         using Json = RouteRuleAttribute::Json;
         for (const auto& attr: attribute_table()) {
-            if (attr.json == Json::ByHand || (!attr.scope.isEmpty() && !attr.scope.contains(action))) continue;
+            if (attr.json == Json::ByHand || (!attr.scope.isEmpty() && !attr.scope.contains(act))) continue;
             if (!attr.needs.isEmpty() && !obj.contains(attr.needs)) continue;
             if (const bool* flag = attr.field<bool>(*this)) {
                 if (*flag) obj[attr.name] = true;
@@ -181,14 +182,18 @@ namespace Configs {
             }
         }
 
-        if (action == "reject")
+        // the core reads the delay only for segment
+        if (obj.value("tls_fragment").toString() == QLatin1String("segment")) {
+            if (const QString delay = tls_fragment_fallback_delay.trimmed(); !delay.isEmpty()) obj["tls_fragment_fallback_delay"] = delay;
+        }
+        if (act == "reject")
         {
             // the core fails on an unknown method and on no_drop alongside drop
             const QString method = rejectMethod.trimmed().toLower();
             if (SingboxOptions::rejectMethods.contains(method)) obj["method"] = method;
             if (no_drop && method != QStringLiteral("drop")) obj["no_drop"] = true;
         }
-        if (action == "route" || action == "bypass")
+        if (act == "route" || act == "bypass")
         {
             if (forView) {
                 switch (outboundID) { // TODO use constants
@@ -218,7 +223,7 @@ namespace Configs {
         return obj;
     }
 
-    QJsonObject RouteRule::to_share_json() {
+    QJsonObject RouteRule::to_share_json() const {
         // Same key space as the endpoints list, so a rule and its endpoint drop or survive together.
         if (type == endpointPreferredBy) {
             return QJsonObject{
@@ -234,14 +239,6 @@ namespace Configs {
         obj["type"] = ruleTypeToToken(type);
         if (disabled) obj["disabled"] = true;
         return obj;
-    }
-
-    QStringList RouteRule::tab_attributes() {
-        QStringList out;
-        for (const auto& attr: attribute_table()) {
-            if (routeRuleListed(attr) && !(attr.flags & RouteRuleAttribute::NoTab)) out << attr.name;
-        }
-        return out;
     }
 
     bool RouteRule::is_attribute_at_default(const RouteRule& rule, const QString& attr) {
@@ -265,14 +262,6 @@ namespace Configs {
         if (bool* flag = entry->field<bool>(*this)) *flag = false;
         else if (QString* text = entry->field<QString>(*this)) text->clear();
         else if (QStringList* list = entry->field<QStringList>(*this)) list->clear();
-    }
-
-    void RouteRule::ensure_ui_visible_attribute_tabs_seeded() {
-        if (uiAttributeTabsSeeded) return;
-        uiAttributeTabsSeeded = true;
-        for (const QString& a : tab_attributes()) {
-            if (!is_attribute_at_default(*this, a)) uiVisibleAttributes.insert(a);
-        }
     }
 
     QStringList RouteRule::get_attributes()
@@ -344,6 +333,17 @@ namespace Configs {
             sniffers = filterEmpty(value);
             return;
         }
+        // Before sing-box 1.15 tls_fragment was a flag and tls_record_fragment its record twin; keys come sorted, so both keep segment.
+        if (fieldName == "tls_fragment" && (scalar == "true" || scalar == "false"))
+        {
+            tls_fragment = scalar == "true" ? QStringLiteral("segment") : QString();
+            return;
+        }
+        if (fieldName == "tls_record_fragment")
+        {
+            if (scalar == "true" && tls_fragment.isEmpty()) tls_fragment = QStringLiteral("record");
+            return;
+        }
         // Older builds wrote "reject_method", so shares and remote profiles may arrive with that key.
         const RouteRuleAttribute* entry = routeRuleAttribute(fieldName == "reject_method" ? QStringLiteral("method") : fieldName);
         if (entry == nullptr) return;
@@ -352,34 +352,23 @@ namespace Configs {
         else if (QStringList* list = entry->field<QStringList>(*this)) *list = filterEmpty(value);
     }
 
-    bool RouteRule::isEmpty() {
+    bool RouteRule::isEmpty() const {
+        if (type == endpointPreferredBy) return false;
         if (type != custom) {
-            if (type == endpointPreferredBy) return false;
-            if (type == simpleAddressProxy || type == simpleAddressBypass || type == simpleAddressBlock || type == simpleAddressWarpBypass) {
-                return domain.empty() &&
-                    domain_suffix.empty() &&
-                    domain_keyword.empty() &&
-                    domain_regex.empty() &&
-                    rule_set.empty() &&
-                    ip_cidr.empty();
-            } else {
-                return process_name.empty() && process_path.empty();
-            }
+            return std::ranges::none_of(simplePrefixes, [this](const SimplePrefix& prefix) {
+                return canEditAttr(QLatin1String(prefix.attr)) && !(this->*prefix.values).isEmpty();
+            });
         }
-        auto ruleJson = get_rule_json();
-        if (action == "route" || action == "route-options" || action == "hijack-dns") return ruleJson.keys().length() <= 1;
-        if (action == "sniff" || action == "resolve" || action == "reject" || action == "bypass") return ruleJson.keys().length() < 1;
-        return false;
+        const QString act = effective_action();
+        return (act == "route" || act == "route-options" || act == "hijack-dns") && get_rule_json().size() <= 1;
     }
 
-    bool RouteRule::canEditAttr(const QString &attr) {
+    bool RouteRule::canEditAttr(const QString &attr) const {
         if (type == custom) return true;
-        if (type == endpointPreferredBy) return false;
-        if (type == simpleAddressProxy || type == simpleAddressBypass || type == simpleAddressBlock || type == simpleAddressWarpBypass) {
-            return attr == "domain" || attr == "domain_suffix" || attr == "domain_keyword" || attr == "domain_regex" || attr == "rule_set" || attr == "ip_cidr";
-        } else {
-            return attr == "process_path" || attr == "process_name";
-        }
+        const auto* simple = simpleTypeOf(type);
+        return simple != nullptr && std::ranges::any_of(simplePrefixes, [&](const SimplePrefix& prefix) {
+            return attr == QLatin1String(prefix.attr) && (prefix.kind == SimpleKind::Address) == (simple->kind == SimpleKind::Address);
+        });
     }
 
     namespace {
@@ -490,41 +479,17 @@ namespace Configs {
             return QCoreApplication::translate("Validation", "Unknown rule-set. Use a built-in name such as geosite-google, or an http(s) URL of a .srs or .json rule-set file.");
         }
 
-        bool routeRuleUnroutable(const std::shared_ptr<Profile>& ent) {
-            if (ent->outbound == nullptr || ent->outbound->IsExtraCore() || ent->outbound->IsXrayFullConfig()) return true;
-            return ent->type == "custom" && ent->Custom() != nullptr && ent->Custom()->type == Custom::CustomFullConfig;
+        RouteOutboundIssue routeRuleOutboundProblem(int id) {
+            if (id == proxyID || id == directID || id == warpBypassID) return {};
+            if (id < 0) return {QCoreApplication::translate("Validation", "Not a valid outbound; pick another one.")};
+            const auto load = [](int profileID) { return dataManager->profilesRepo->GetProfile(profileID); };
+            return RouteOutboundProblem(load(id), load);
         }
 
-        // Mirrors calculatePrerequisites' checks of route outbounds, which otherwise fail the start without naming the rule.
-        QString routeRuleOutboundProblem(int id) {
-            if (id == proxyID || id == directID || id == warpBypassID) return {};
-            if (id < 0) return QCoreApplication::translate("Validation", "Not a valid outbound; pick another one.");
-            const auto ent = dataManager->profilesRepo->GetProfile(id);
-            if (ent == nullptr || ent->outbound == nullptr)
-                return QCoreApplication::translate("Validation", "The outbound profile no longer exists; pick another one.");
-            const QString name = ent->outbound->DisplayName();
-            if (ent->outbound->IsXrayFullConfig()) {
-                const auto group = dataManager->groupsRepo->GetGroup(ent->gid);
-                if (group && (group->front_proxy_id >= 0 || group->landing_proxy_id >= 0))
-                    return QCoreApplication::translate("Validation", "An Xray full config used in a routing rule cannot have a group front or landing proxy.");
-                return {};
-            }
-            if (routeRuleUnroutable(ent))
-                return QCoreApplication::translate("Validation", "Routing rules cannot use \"%1\": extra core profiles and full configs are not supported. Pick another outbound.").arg(name);
-            if (ent->type == "autoselector")
-                return QCoreApplication::translate("Validation", "Autoselector profiles cannot be used as route rule outbound. They are inherently too heavy to be used as auxiliary outbounds.");
-            if (ent->type != "chain") return {};
-            const auto chain = ent->Chain();
-            if (chain == nullptr || chain->list.isEmpty())
-                return QCoreApplication::translate("Validation", "The chain \"%1\" has no hops; pick another outbound.").arg(name);
-            for (const int hopID: chain->list) {
-                const auto hop = dataManager->profilesRepo->GetProfile(hopID);
-                if (hop == nullptr || hop->type == "chain" || routeRuleUnroutable(hop))
-                    return QCoreApplication::translate("Validation", "Routing rules cannot use the chain \"%1\": a hop of it is missing, another chain, an extra core profile or a full config. Pick another outbound.").arg(name);
-                if (hop->type == "autoselector")
-                    return QCoreApplication::translate("Validation", "Routing rules cannot use the chain \"%1\": it holds an auto selector, so it can only be started. Pick another outbound.").arg(name);
-            }
-            return {};
+        bool routeRuleDirectOutbound(int id) {
+            if (id == directID) return true;
+            if (id < 0) return false;
+            return HopKindOf(dataManager->profilesRepo->GetProfile(id)) == HopKind::Direct;
         }
     }
 
@@ -535,20 +500,14 @@ namespace Configs {
         static const QList<RouteRuleAttribute> table = {
             {.name = "ip_version", .member = &RouteRule::ip_version, .input = select, .flags = A::Match, .column = "ip_version",
              .json = A::Json::Number,
-             .values = [] { return QStringList{"", "4", "6"}; },
-             .check = [](const QString& v, Severity*) { return Validation::OneOf(v, {"4", "6"}); }},
+             .values = [] { return QStringList{"", "4", "6"}; }},
             {.name = "network", .member = &RouteRule::network, .input = select, .flags = A::Match, .column = "network",
-             .values = [] { return QStringList{"", "tcp", "udp", "icmp"}; },
-             .check = [](const QString& v, Severity*) { return Validation::OneOf(v, {"tcp", "udp", "icmp"}); }},
+             .values = [] { return QStringList{"", "tcp", "udp", "icmp"}; }},
             {.name = "protocol", .member = &RouteRule::protocol, .input = select, .flags = A::Match, .column = "protocol",
              .values = [] {
                  auto resp = SingboxOptions::SniffProtocols;
-                 if (!resp.contains("ntp")) resp.append("ntp");
                  resp.prepend("");
                  return resp;
-             },
-             .check = [](const QString& v, Severity*) {
-                 return Validation::OneOf(v, {"tls", "http", "quic", "dns", "stun", "bittorrent", "dtls", "ssh", "rdp", "ntp"});
              }},
             {.name = "inbound", .member = &RouteRule::inbound, .flags = A::Match, .column = "inbound_json"},
             {.name = "domain", .member = &RouteRule::domain, .flags = A::Match, .column = "domain_json", .check = routeRuleDomainProblem},
@@ -581,10 +540,11 @@ namespace Configs {
             {.name = "package_name", .member = &RouteRule::package_name, .flags = A::Match, .column = "package_name_json"},
             {.name = "wifi_ssid", .member = &RouteRule::wifi_ssid, .flags = A::Match | A::NotOnDarwin, .column = "wifi_ssid_json"},
             {.name = "wifi_bssid", .member = &RouteRule::wifi_bssid, .flags = A::Match | A::NotOnDarwin, .column = "wifi_bssid_json"},
+            {.name = "gateway_mac_address", .member = &RouteRule::gateway_mac_address, .flags = A::Match, .column = "gateway_mac_address_json"},
             {.name = "rule_set", .member = &RouteRule::rule_set, .flags = A::Match, .column = "rule_set_json", .json = A::Json::RuleSets,
              .check = routeRuleRuleSetProblem},
             {.name = "invert", .member = &RouteRule::invert, .input = trufalse, .flags = A::Match, .column = "invert"},
-            {.name = "action", .input = select, .flags = A::NoTab, .json = A::Json::ByHand,
+            {.name = "action", .input = select, .json = A::Json::ByHand,
              .values = [] {
                  auto actions = SingboxOptions::ActionTypes;
                  if (getOS() == Linux) actions.insert(1, "bypass");
@@ -596,27 +556,23 @@ namespace Configs {
             {.name = "outbound", .input = select, .scope = {"route", "bypass"}, .json = A::Json::ByHand},
             {.name = "override_address", .member = &RouteRule::override_address, .scope = routeLike, .column = "override_address",
              .check = [](const QString& v, Severity*) { return routeRuleOverrideAddressProblem(v); }},
-            // 0 is the core's "unset"; any other text keeps its tab, or a bad value would be hidden with it.
+            // 0 is the core's "unset"; any other text counts as set, so the editor shows a bad one.
             {.name = "override_port", .member = &RouteRule::override_port, .scope = routeLike, .column = "override_port",
              .json = A::Json::PositiveNumber,
              .unset = [](const QString& v) { return v.trimmed().isEmpty() || v.trimmed() == QStringLiteral("0"); },
              .check = [](const QString& v, Severity*) { return v != QStringLiteral("0") ? Validation::Port(v) : QString(); }},
-            {.name = "tls_fragment", .member = &RouteRule::tls_fragment, .input = trufalse, .scope = routeLike, .column = "tls_fragment"},
-            // the core reads the delay only alongside tls_fragment
+            // tls_fragment and tls_record_fragment are the flag columns of builds before sing-box 1.15
+            {.name = "tls_fragment", .member = &RouteRule::tls_fragment, .input = select, .scope = routeLike, .column = "tls_fragment_method",
+             .values = [] { return QStringList{"", "segment", "disorder", "record"}; }},
             {.name = "tls_fragment_fallback_delay", .member = &RouteRule::tls_fragment_fallback_delay, .scope = routeLike,
-             .column = "tls_fragment_fallback_delay", .needs = "tls_fragment",
+             .column = "tls_fragment_fallback_delay", .json = A::Json::ByHand,
              .unset = [](const QString& v) { return QStringView(v).trimmed().isEmpty(); },
              .check = [](const QString& v, Severity*) { return Validation::Duration(v); }},
-            {.name = "tls_record_fragment", .member = &RouteRule::tls_record_fragment, .input = trufalse, .scope = routeLike,
-             .column = "tls_record_fragment"},
             {.name = "tls_spoof", .member = &RouteRule::tls_spoof, .scope = routeLike, .column = "tls_spoof", .check = routeRuleSpoofProblem},
             // the method only qualifies a spoof, the core rejects it standalone
             {.name = "tls_spoof_method", .member = &RouteRule::tls_spoof_method, .input = select, .scope = routeLike,
              .column = "tls_spoof_method", .needs = "tls_spoof",
-             .values = [] { return QStringList{"", "wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp"}; },
-             .check = [](const QString& v, Severity*) {
-                 return Validation::OneOf(v, {"wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp"});
-             }},
+             .values = [] { return QStringList{"", "wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp"}; }},
             {.name = "method", .member = &RouteRule::rejectMethod, .input = select, .scope = {"reject"}, .column = "reject_method",
              .json = A::Json::ByHand,
              .values = [] {
@@ -635,6 +591,8 @@ namespace Configs {
              .check = [](const QString& v, Severity*) {
                  return Validation::OneOf(v, {"as_is", "prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"});
              }},
+            {.name = "route_only", .member = &RouteRule::resolveRouteOnly, .input = trufalse, .scope = {"resolve"},
+             .column = "resolve_route_only"},
         };
         return table;
     }
@@ -672,19 +630,42 @@ namespace Configs {
         return false;
     }
 
-    namespace {
-        // The core refuses a route-options rule without one ("empty route option action").
-        bool routeRuleSetsRouteOption(const RouteRule& rule) {
-            return !rule.override_address.trimmed().isEmpty() || rule.override_port.trimmed().toInt() > 0 || rule.tls_fragment ||
-                   rule.tls_record_fragment || !rule.tls_spoof.trimmed().isEmpty();
-        }
+    const QStringList& RouteRule::destination_attributes() {
+        static const QStringList names = {"domain", "domain_suffix", "domain_keyword", "domain_regex", "ip_cidr", "ip_is_private", "rule_set"};
+        return names;
+    }
+
+    bool RouteRule::names_destination() const {
+        return std::ranges::any_of(destination_attributes(), [this](const QString& attr) { return !is_attribute_at_default(*this, attr); });
+    }
+
+    bool RouteRule::has_downloaded_list() const {
+        return std::ranges::any_of(rule_set, [](const QString& entry) {
+            const QString e = entry.trimmed();
+            return !e.isEmpty() && !e.startsWith("geosite-") && !e.startsWith("geoip-");
+        });
+    }
+
+    bool RouteRule::sets_route_option() const {
+        if (!action_scope(QStringLiteral("override_address")).contains(effective_action())) return false;
+        return !override_address.trimmed().isEmpty() || override_port.trimmed().toInt() > 0 ||
+               !tls_fragment.trimmed().isEmpty() || !tls_spoof.trimmed().isEmpty();
+    }
+
+    bool RouteRule::matches_by_destination_only() const {
+        // The core ORs a list with the addresses beside it only while the list is a single plain rule.
+        if (has_downloaded_list() || sets_route_option()) return false;
+        // The whole table, as get_attributes() hides the Wi-Fi conditions on macOS.
+        return std::ranges::all_of(attribute_table(), [this](const RouteRuleAttribute& attr) {
+            return !(attr.flags & RouteRuleAttribute::Match) || destination_attributes().contains(attr.name) || is_attribute_at_default(*this, attr.name);
+        });
     }
 
     bool RouteRule::build_skips() const {
         if (type != custom) return false;
         const QString act = effective_action();
         if (act == "route" || act == "bypass" || act == "hijack-dns") return !has_match_conditions();
-        if (act == "route-options") return !has_match_conditions() && !routeRuleSetsRouteOption(*this);
+        if (act == "route-options") return !has_match_conditions() && !sets_route_option();
         return false;
     }
 
@@ -692,9 +673,11 @@ namespace Configs {
         const QString value = raw.trimmed();
         if (value.isEmpty()) return {};
         const RouteRuleAttribute* entry = routeRuleAttribute(attr);
-        if (entry == nullptr || entry->check == nullptr) return {};
+        if (entry == nullptr) return {};
         Validation::Severity severity = Validation::Severity::Error;
-        const QString message = entry->check(value, &severity);
+        QString message;
+        if (entry->check != nullptr) message = entry->check(value, &severity);
+        else if (entry->values != nullptr) message = Validation::OneOf(value, entry->values());
         if (message.isEmpty()) return {};
         return {severity, attr, message, is_list_attribute(attr) ? value : QString(), {}};
     }
@@ -721,24 +704,21 @@ namespace Configs {
         }
 
         if (act == "route" || act == "bypass") {
-            if (const auto message = routeRuleOutboundProblem(outboundID); !message.isEmpty()) add(Severity::Error, "outbound", message);
+            // An error would make imports and refreshes send the rule to the proxy, though only its group needs a change.
+            if (const auto issue = routeRuleOutboundProblem(outboundID); !issue.text.isEmpty())
+                add(issue.ofGroup ? Severity::Warning : Severity::Error, "outbound", issue.text);
+            if (tls_fragment.trimmed() == QLatin1String("disorder") && !routeRuleDirectOutbound(outboundID))
+                add(Severity::Warning, "tls_fragment",
+                    QCoreApplication::translate("Validation", "Disorder needs a direct outbound; through a proxy every connection fails."), "outbound");
         }
-        // The core's RouteOptionsActionOptions.UnmarshalJSON checks; route and bypass rules accept both fragment kinds.
-        if (act == "route-options") {
-            if (tls_fragment && tls_record_fragment) {
-                add(Severity::Error, "tls_record_fragment",
-                    QCoreApplication::translate("Validation", "A route-options rule cannot turn on both tls_fragment and tls_record_fragment; keep one, or use a route rule, which accepts both."),
-                    "tls_fragment");
-            }
-            // Without conditions either, FilterEmptyRules drops the rule at save.
-            if (!routeRuleSetsRouteOption(*this) && has_match_conditions()) {
-                add(Severity::Error, "action",
-                    QCoreApplication::translate("Validation", "A route-options rule must set at least one option: override_address, override_port, tls_fragment, tls_record_fragment or tls_spoof."));
-            }
+        // The core's RouteOptionsActionOptions.UnmarshalJSON check; without conditions either, the rule is empty and goes at save.
+        if (act == "route-options" && !sets_route_option() && has_match_conditions()) {
+            add(Severity::Error, "action",
+                QCoreApplication::translate("Validation", "A route-options rule must set at least one option: override_address, override_port, tls_fragment or tls_spoof."));
         }
         if (applies("tls_fragment")) {
-            if (!tls_fragment_fallback_delay.trimmed().isEmpty() && !tls_fragment)
-                add(Severity::Warning, "tls_fragment_fallback_delay", QCoreApplication::translate("Validation", "Has no effect unless tls_fragment is on."), "tls_fragment");
+            if (!tls_fragment_fallback_delay.trimmed().isEmpty() && tls_fragment.trimmed() != QLatin1String("segment"))
+                add(Severity::Warning, "tls_fragment_fallback_delay", QCoreApplication::translate("Validation", "Has no effect unless tls_fragment is segment."), "tls_fragment");
             if (!tls_spoof_method.trimmed().isEmpty() && tls_spoof.trimmed().isEmpty())
                 add(Severity::Warning, "tls_spoof_method", QCoreApplication::translate("Validation", "Has no effect without a tls_spoof host name."), "tls_spoof");
         }
@@ -763,7 +743,7 @@ namespace Configs {
     QList<RuleIssue> RouteRule::cross_checks() {
         using Validation::Severity;
         QList<RuleIssue> out = {
-            {Severity::Error, "tls_record_fragment", {}, {}, "tls_fragment"},
+            {Severity::Warning, "tls_fragment", {}, {}, "outbound"},
             {Severity::Warning, "tls_fragment_fallback_delay", {}, {}, "tls_fragment"},
             {Severity::Warning, "tls_spoof_method", {}, {}, "tls_spoof"},
             {Severity::Warning, "no_drop", {}, {}, "method"},

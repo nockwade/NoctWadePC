@@ -4,7 +4,6 @@
 #include "include/configs/common/Outbound.h"
 #include "include/ui/setting/ThemeManager.hpp"
 #include "include/ui/utils/LatencyGrade.h"
-#include "include/ui/utils/MotionPrefs.h"
 #include "include/ui/utils/ServiceCheckHtml.h"
 #include <QApplication>
 #include <QJsonArray>
@@ -34,6 +33,7 @@ namespace {
             case LatencyGrade::Good:        return text.success;
             case LatencyGrade::Fair:        return text.warning;
             case LatencyGrade::Slow:        return text.danger;
+            case LatencyGrade::Stalled:     return text.danger;
         }
         return {};
     }
@@ -179,6 +179,9 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
         if (index.column() == ColLatency && profile->latency == Configs::kLatencyInconclusive) {
             return tr("The network was down during the test, so it says nothing about this profile.");
         }
+        if (index.column() == ColLatency && profile->latency == Configs::kLatencyStalled) {
+            return tr("Passes the test, but freezes once data flows.");
+        }
         return {};
     }
     if (role == Qt::ForegroundRole || role == IdleForegroundRole || role == RunningForegroundRole) {
@@ -190,12 +193,11 @@ QVariant ProfilesTableModel::data(const QModelIndex &index, int role) const {
             const QColor color = latencyColor(profile->latency, text);
             if (color.isValid()) return color;
         }
-        // Refined marks the running row with its own band instead.
-        if (!running || MotionPrefs::refinedTable()) return {};
+        if (!running) return {};
         return tokens.runningRow.isValid() ? tokens.onRunningRow : QApplication::palette().link().color();
     }
     if (role == Qt::BackgroundRole) {
-        if (isRunning && tokens.runningRow.isValid() && !MotionPrefs::refinedTable()) return tokens.runningRow;
+        if (isRunning && tokens.runningRow.isValid()) return tokens.runningRow;
         if (isPinnedRow(index.row())) return tokens.pinnedRow;
     }
     return {};

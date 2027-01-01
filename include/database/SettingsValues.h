@@ -33,6 +33,8 @@ namespace Configs {
         // Service Check ids turned off; checks that a newer definitions revision adds stay on.
         QStringList service_check_disabled = {};
         int url_test_timeout_ms = 5000;
+        // The key is shared with the Android app's settings table.
+        bool url_test_check_stall = true;
         bool disable_tray = false;
         int test_concurrent = 10;
         int current_group = 0;
@@ -49,7 +51,7 @@ namespace Configs {
         bool mux_default_on = false;
         // "built-in" = sing-box tls.fragment, "custom" = hiddify dialer-level tls_fragment.
         QString fragment_implementation = "built-in";
-        bool fragment_default_on = false;
+        QString fragment_default_method = ""; // what Keep default resolves to: "" (off), segment, disorder or record
         // "min-max" ranges, custom implementation only: bytes per ClientHello fragment, and ms to sleep between bursts.
         QString fragment_size = "10-100";
         QString fragment_sleep = "2-5";
@@ -83,9 +85,18 @@ namespace Configs {
         int log_font_size = 0;
         // On-disk diagnostic log only; log_level is the core's browser verbosity.
         QString log_file_level = "debug";
+        int log_file_total_mb = 16;
+        int log_file_max_mb = 4;
+        int log_file_count = 100;
+        // 0 = only when the file is full.
+        int log_file_hours = 0;
+        // 0 = never.
+        int log_file_keep_days = 0;
         QString splitter_state = "";
         bool enable_stats = true;
         int stats_tab = 0; // either connection or log
+        // Object names of the stats tab pages, in the order the user dragged them into.
+        QStringList stats_tab_order = {};
         // LiveChartState of the traffic graph; keys are Stats::TrafficLine keys.
         QStringList traffic_graph_hidden = {};
         // Route, aux and "other" lines start hidden; these are the ones turned on.
@@ -99,6 +110,9 @@ namespace Configs {
         // Stats::ConnectionSort; 0 == Stats::Default, the core's own ordering.
         int connection_sort = 0;
         bool connection_sort_asc = false;
+        // The Expand all / Collapse all choice of the connections tree; single processes toggled by hand are not kept.
+        bool connection_groups_expanded = false;
+        bool connection_show_closed = true;
         // "column=width" for the connection columns the user resized; the rest size themselves.
         QStringList connection_column_widths = {};
         // Days of hour-resolution history to retain (the 48h minute-resolution window is fixed); clamped to >= 1 in use.
@@ -124,7 +138,6 @@ namespace Configs {
         bool skip_delete_confirmation = false;
         bool show_config_security = false;
         bool ui_animations = true;
-        int profile_table_style = 0; // 0 = Classic, 1 = Refined
         // -1 until a filter column has been used.
         int last_filter_column = -1;
         // ProfilesTableModel::Column values in display order; empty keeps the model order.
@@ -185,6 +198,8 @@ namespace Configs {
         // Generated on first use; an empty name means the host name.
         QString device_id = "";
         QString device_name = "";
+        // Folder of the backup file last created or restored; empty means the home folder.
+        QString backup_dir = "";
         // "gid=md5" of each subscription announcement already opened in the details dialog; device-local UI state.
         QStringList sub_announce_seen = {};
 
@@ -192,6 +207,8 @@ namespace Configs {
         bool remember_system_proxy = false;
         bool remember_tun = false;
         int remember_id = NoProfileId;
+        // The latest profile that connected; unlike remember_id, a manual stop keeps it.
+        int last_connected_id = NoProfileId;
         bool remember_enable = false;
         bool windows_set_admin = false;
         QMap<QString, QKeySequence> shortcuts;
@@ -216,7 +233,8 @@ namespace Configs {
         bool enable_dns_routing = true;
         bool use_dns_object = false;
         QString dns_object = "";
-        QString dns_final_out = "remote";
+        QString dns_final_out = "auto";
+        bool dns_final_out_auto_known = true; // its row marks a "remote" as chosen, not left over from when that was the default
         bool dns_optimistic = false;
         QString dns_optimistic_timeout = "";
         QString dns_query_timeout = "";
@@ -254,6 +272,7 @@ namespace Configs {
 #endif
         // Linux only; while on, the host cannot act as a network gateway.
         bool vpn_auto_redirect = true;
+        bool vpn_force_auto_detect_interface = false;
         // Only UDP and ICMP reach the bridge: pre-match aborts at the sniff rule for TCP.
         bool vpn_l3_bridge = false;
         int vpn_mtu = 1500;
@@ -291,9 +310,8 @@ namespace Configs {
         int warp_masque_http_mode = 0; // 0 = HTTP/3 with fallback, 1 = HTTP/3 only, 2 = HTTP/2
         QStringList warp_api_hosts = {}; // registration API domains, tried in order; empty = api.cloudflareclient.com
         // Registration ClientHello shaping; the core skips it when registration goes through the mixed inbound.
-        bool warp_api_tls_fragment = false;
-        bool warp_api_tls_record_fragment = false;
-        QString warp_api_tls_fragment_fallback_delay = ""; // Go duration; empty = 500ms
+        QString warp_api_tls_fragment_method = ""; // "" (off), segment, disorder or record
+        QString warp_api_tls_fragment_fallback_delay = ""; // Go duration, segment only; empty = 500ms
         // Find WARP endpoint: the node filter's text, e.g. "!DME"; see Scanner::ParseNodeFilter.
         QString warp_finder_node_filter = "";
 

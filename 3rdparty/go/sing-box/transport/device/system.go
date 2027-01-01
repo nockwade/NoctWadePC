@@ -11,6 +11,7 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/dialer"
 	"github.com/sagernet/sing-box/common/kernelports"
+	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-tun"
 	"github.com/sagernet/sing-tun/gtcpip/header"
@@ -75,9 +76,15 @@ func (d *systemDevice) startLocked() error {
 	if err != nil {
 		return err
 	}
+	err = tunOptions.InterfaceFinder.Update()
+	if err != nil {
+		tunInterface.Close()
+		return E.Cause(err, "update network interfaces")
+	}
 	interfaceDialer, err := dialer.NewDefault(d.options.Context, option.DialerOptions{
 		AbstractDialerOptions: option.AbstractDialerOptions{
-			BindInterface: tunOptions.Name,
+			BindInterface:      tunOptions.Name,
+			UDPFragmentDefault: true,
 		},
 	})
 	if err != nil {
@@ -104,29 +111,32 @@ func (d *systemDevice) startLocked() error {
 }
 
 func (d *systemDevice) buildTunOptions() tun.Options {
-	inet4Address, inet6Address := firstAddresses(d.options.Configuration.Address)
-	d.inet4Address = inet4Address
-	d.inet6Address = inet6Address
-	inet4Addresses, inet6Addresses := splitPrefixes(d.options.Configuration.Address)
 	networkManager := service.FromContext[adapter.NetworkManager](d.options.Context)
-	tunOptions := tun.Options{
-		Name:                 d.options.Name,
-		Inet4Address:         inet4Addresses,
-		Inet6Address:         inet6Addresses,
+	inet4Addresses, inet6Addresses := splitPrefixes(d.options.Configuration.Address)
+	inet4Routes, inet6Routes := splitPrefixes(d.options.Configuration.Routes)
+	return tun.Options{
+		Name:              d.options.Name,
+		Inet4Address:      inet4Addresses,
+		Inet6Address:      inet6Addresses,
+		Inet4RouteAddress: inet4Routes,
+		Inet6RouteAddress: inet6Routes,
+		InterfaceRoute:    d.options.InterfaceRoute,
+		// On darwin, sing-tun only splits the default route of an address family without route
+		// addresses when AutoRoute is set; with InterfaceScope every route stays interface scoped.
+		AutoRoute:            C.IsDarwin && !d.options.InterfaceRoute && len(d.options.Configuration.Routes) > 0,
 		MTU:                  d.options.MTU,
 		GSO:                  true,
 		InterfaceScope:       true,
 		DNSMode:              tun.DNSModeDisabled,
-		InterfaceMonitor:     nil,
-		InterfaceFinder:      nil,
+		InterfaceMonitor:     networkManager.InterfaceMonitor(),
+		InterfaceFinder:      networkManager.InterfaceFinder(),
 		Logger:               d.options.Logger,
 		EXP_DisableDNSHijack: true,
 	}
-	if networkManager != nil {
-		tunOptions.InterfaceMonitor = networkManager.InterfaceMonitor()
-		tunOptions.InterfaceFinder = networkManager.InterfaceFinder()
-	}
-	return tunOptions
+}
+
+type tunBatchReader interface {
+	BatchRead(frontHeadroom int, rearHeadroom int) ([]*buf.Buffer, error)
 }
 
 func (d *systemDevice) readLoop(tunInterface tun.Tun, mtu int) {
@@ -135,9 +145,8 @@ func (d *systemDevice) readLoop(tunInterface tun.Tun, mtu int) {
 		d.readLoopLinux(linuxTUN, linuxTUN.BatchSize(), mtu)
 		return
 	}
-	darwinTUN, isDarwinTUN := tunInterface.(tun.DarwinTUN)
-	if isDarwinTUN {
-		d.readLoopDarwin(darwinTUN)
+	if reader, ok := tunInterface.(tunBatchReader); ok {
+		d.readLoopBatch(reader)
 		return
 	}
 	frontHeadroom := d.options.PacketFrontHeadroom
@@ -214,7 +223,7 @@ func (d *systemDevice) readLoopLinux(tunInterface tun.LinuxTUN, batchSize int, m
 	}
 }
 
-func (d *systemDevice) readLoopDarwin(tunInterface tun.DarwinTUN) {
+func (d *systemDevice) readLoopBatch(tunInterface tunBatchReader) {
 	frontHeadroom := d.options.PacketFrontHeadroom
 	rearHeadroom := d.options.PacketRearHeadroom
 	for {
@@ -253,35 +262,44 @@ func (d *systemDevice) UpdateConfiguration(configuration Configuration) error {
 	defer d.stateAccess.Unlock()
 	previousConfiguration := d.options.Configuration
 	previousMTU := d.options.MTU
-	updatedMTU := d.options.MTU
 	if configuration.MTU != 0 {
-		updatedMTU = configuration.MTU
+		d.options.MTU = configuration.MTU
 	}
-	d.options.MTU = updatedMTU
 	d.options.Configuration = configuration
+	d.inet4Address, d.inet6Address = firstAddresses(configuration.Address)
 	if d.device == nil {
 		if d.interfaceName != "" {
 			return d.startLocked()
 		}
-		inet4Address, inet6Address := firstAddresses(configuration.Address)
-		d.inet4Address = inet4Address
-		d.inet6Address = inet6Address
 		return nil
 	}
-	if !slices.Equal(previousConfiguration.Address, configuration.Address) ||
-		previousMTU != updatedMTU {
-		oldDevice := d.device
-		readLoopDone := d.readLoopDone
-		d.device = nil
-		d.reconfiguring = true
-		d.stateAccess.Unlock()
-		oldDevice.Close()
-		<-readLoopDone
-		d.stateAccess.Lock()
-		d.reconfiguring = false
+	if previousMTU != d.options.MTU {
+		d.stopLocked()
 		return d.startLocked()
 	}
+	if slices.Equal(previousConfiguration.Address, configuration.Address) && slices.Equal(previousConfiguration.Routes, configuration.Routes) {
+		return nil
+	}
+	tunOptions := d.buildTunOptions()
+	tunOptions.Name = d.interfaceName
+	err := d.device.UpdateOptions(tunOptions)
+	if err != nil {
+		return E.Cause(E.Errors(err, d.stopLocked()), "update tunnel configuration")
+	}
 	return nil
+}
+
+func (d *systemDevice) stopLocked() error {
+	oldDevice := d.device
+	readLoopDone := d.readLoopDone
+	d.device = nil
+	d.reconfiguring = true
+	d.stateAccess.Unlock()
+	err := oldDevice.Close()
+	<-readLoopDone
+	d.stateAccess.Lock()
+	d.reconfiguring = false
+	return err
 }
 
 func (d *systemDevice) blockIPv6Enabled() bool {
@@ -306,6 +324,7 @@ func (d *systemDevice) WriteInboundBuffers(packetBuffers []*buf.Buffer) error {
 }
 
 func (d *systemDevice) writeBuffers(packetBuffers []*buf.Buffer) error {
+	defer buf.ReleaseMulti(packetBuffers)
 	d.stateAccess.RLock()
 	tunInterface := d.device
 	reconfiguring := d.reconfiguring
@@ -429,18 +448,11 @@ func (d *systemDevice) Close() error {
 	d.closed = true
 	var err error
 	if d.device != nil {
-		err = d.device.Close()
-		d.device = nil
+		err = d.stopLocked()
 	}
 	if d.ports != nil {
 		err = E.Errors(err, d.ports.Close())
 		d.ports = nil
 	}
 	return err
-}
-
-func (d *systemDevice) configurationAddresses() []netip.Prefix {
-	d.stateAccess.RLock()
-	defer d.stateAccess.RUnlock()
-	return slices.Clone(d.options.Configuration.Address)
 }

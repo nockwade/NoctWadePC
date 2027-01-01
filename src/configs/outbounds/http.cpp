@@ -27,6 +27,13 @@ namespace Configs {
         {
             return utls ? QCoreApplication::translate("Validation", "uTLS is not used with HTTP/3.") : QString();
         }
+
+        QString HttpRotationVersion(int version, const QString &interval)
+        {
+            const auto ns = Validation::ParseDurationNs(interval);
+            if (version != 1 || !ns || *ns == 0) return {};
+            return QCoreApplication::translate("Validation", "Connection rotation needs HTTP/2 or HTTP/3.");
+        }
     }
 
     namespace {
@@ -75,7 +82,7 @@ namespace Configs {
                 headers.clear();
             }
         }
-        if (url.scheme() == "https" || query.queryItemValue("security", QUrl::FullyDecoded) == "tls")
+        if (url.scheme() == "https" || ReadLinkSecurity(query).EnablesTls())
         {
             tls->ParseFromLink(link);
             tls->enabled = true; // force enable in case scheme is https and no security queryValue is set
@@ -91,11 +98,9 @@ namespace Configs {
         if (object.contains("password")) password = object["password"].toString();
         if (object.contains("path")) path = object["path"].toString();
         if (object.contains("headers") && object["headers"].isObject()) headers = jsonObjectToQStringList(object["headers"].toObject());
-        if (object.contains("version")) {
-            const auto value = QString::number(object["version"].toInt());
-            if (!ParseDiag::Active() || AcceptOptional("version", Validation::OneOf(value, kHttpVersions), value)) version = value.toInt();
-        }
+        ReadChecked(object, "version", version, Validation::Rules::OneOf(kHttpVersions));
         if (object.contains("disable_version_fallback")) disable_version_fallback = object["disable_version_fallback"].toBool();
+        ReadChecked(object, "connection_rotation_interval", connection_rotation_interval, Validation::Rules::Duration());
         if (object.contains("tls")) tls->ParseFromJson(object["tls"].toObject());
         return true;
     }
@@ -143,6 +148,7 @@ namespace Configs {
         if (auto headerObj = qStringListToJsonObject(headers); !headerObj.isEmpty()) object["headers"] = headerObj;
         if (version != 0) object["version"] = version;
         if (disable_version_fallback) object["disable_version_fallback"] = true;
+        if (!connection_rotation_interval.isEmpty()) object["connection_rotation_interval"] = connection_rotation_interval;
         if (auto tlsObj = tls->ExportToJson(); !tlsObj.isEmpty()) object["tls"] = tlsObj;
         return object;
     }
@@ -159,8 +165,10 @@ namespace Configs {
         if (auto headerObj = qStringListToJsonObject(headers); !headerObj.isEmpty()) object["headers"] = headerObj;
         if (version != 0) object["version"] = version;
         if (disable_version_fallback) object["disable_version_fallback"] = true;
+        if (!connection_rotation_interval.isEmpty() && version != 1) object["connection_rotation_interval"] = connection_rotation_interval;
         const auto tlsResult = tls->Build();
-        if (!tlsResult.error.isEmpty()) return {{}, tlsResult.error};
+        // It fails only on REALITY.
+        if (!tlsResult.error.isEmpty() && !DropsReality()) return {{}, tlsResult.error};
         auto tlsObject = tlsResult.object;
         // HTTP/3 dials through qtls, which refuses a uTLS or REALITY config on every connection.
         if (version == 3) {
@@ -186,6 +194,11 @@ namespace Configs {
             issues.append({Validation::Severity::Error, "version", message, versionText});
         if (auto message = Checks::HttpVersion(version, disable_version_fallback, tls->enabled, !path.isEmpty() || HasHostHeader()); !message.isEmpty())
             issues.append({Validation::Severity::Error, "version", message, versionText});
+        if (auto message = Validation::Duration(connection_rotation_interval); !message.isEmpty())
+            issues.append({Validation::Severity::Error, "connection_rotation_interval", message, connection_rotation_interval});
+        // Build leaves it out for HTTP/1.1, so an import keeps the profile; the editor refuses it.
+        else if (auto versionMessage = Checks::HttpRotationVersion(version, connection_rotation_interval); !versionMessage.isEmpty())
+            issues.append({Validation::Severity::Warning, "connection_rotation_interval", versionMessage, connection_rotation_interval});
         if (auto message = Checks::Http3Utls(version == 3 && tls->utls->enabled && !tls->utls->fingerPrint.isEmpty()); !message.isEmpty())
             issues.append({Validation::Severity::Warning, "tls.utls.fingerprint", message, tls->utls->fingerPrint});
     }

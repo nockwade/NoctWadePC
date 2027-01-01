@@ -775,6 +775,9 @@
    <property name="text">
     <string>Quit</string>
    </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::QuitRole</enum>
+   </property>
   </action>
   <action name="actionShow_window">
    <property name="text">
@@ -817,7 +820,7 @@
   </action>
   <action name="menu_routing_settings">
    <property name="text">
-    <string>Routing Settings</string>
+    <string>Network Settings</string>
    </property>
   </action>
   <action name="menu_add_from_clipboard">
@@ -1129,6 +1132,9 @@
    <property name="text">
     <string>Exit IP</string>
    </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
+   </property>
   </action>
   <action name="actionAdd_New_Group">
    <property name="text">
@@ -1166,6 +1172,9 @@
   <action name="actionResolve_Selected_Out_IP">
    <property name="text">
     <string>Exit IP</string>
+   </property>
+   <property name="menuRole">
+    <enum>QAction::MenuRole::NoRole</enum>
    </property>
   </action>
   <action name="actionService_Check_Selected">
@@ -1239,7 +1248,7 @@
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>Block ads</string>
+    <string>Enable ad blocker</string>
    </property>
   </action>
   <action name="actionWarp">
@@ -1247,7 +1256,7 @@
     <bool>true</bool>
    </property>
    <property name="text">
-    <string>Toggle WARP</string>
+    <string>Enable WARP</string>
    </property>
   </action>
   <action name="actionRule_Tester">
@@ -1259,26 +1268,13 @@
    <property name="text">
     <string>Edit</string>
    </property>
+   <property name="shortcut">
+    <string notr="true">F2</string>
+   </property>
   </action>
   <action name="menu_add_subscription">
    <property name="text">
     <string>Add subscription</string>
-   </property>
-  </action>
-  <action name="menu_exit_server">
-   <property name="checkable">
-    <bool>true</bool>
-   </property>
-   <property name="text">
-    <string>Selected profile</string>
-   </property>
-  </action>
-  <action name="menu_exit_warp">
-   <property name="checkable">
-    <bool>true</bool>
-   </property>
-   <property name="text">
-    <string notr="true">Cloudflare WARP</string>
    </property>
   </action>
   <action name="menu_edit_route">

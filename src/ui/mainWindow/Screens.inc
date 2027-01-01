@@ -1,3 +1,4 @@
+#include "include/ui/utils/ThemedIcon.hpp"
 #include "include/ui/utils/ChoiceMenu.hpp"
 #include "include/ui/utils/MotionTrack.hpp"
 #include "include/ui/utils/PageTurn.hpp"
@@ -213,7 +214,7 @@ void MainWindow::openScreen(Screen page, int category){
     auto *row=new QHBoxLayout(shell);row->setContentsMargins(0,0,0,0);row->setSpacing(0);
     auto *rail=new QFrame;rail->setObjectName("deskRail");rail->setFixedWidth(page==Screen::Groups?265:238);row->addWidget(rail);
     auto *side=new QVBoxLayout(rail);side->setContentsMargins(16,18,16,20);side->setSpacing(4);
-    auto *back=Desk::action("←   Главное окно","deskBack");side->addWidget(back);
+    auto *back=Desk::action("Главное окно","deskBack");back->setIcon(ThemedIcon("nwBack"));side->addWidget(back);
     auto *left=Desk::label(page==Screen::Groups?"Подписки":"Настройки",22,true);left->setContentsMargins(10,12,0,18);side->addWidget(left);
     auto *navScroll=new QScrollArea;navScroll->setWidgetResizable(true);navScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *links=new QWidget;navScroll->setWidget(links);side->addWidget(navScroll,1);
@@ -259,9 +260,6 @@ void MainWindow::openScreen(Screen page, int category){
         #desk QGroupBox QGroupBox::title{left:6px;top:4px;}
         #desk QGroupBox > QLabel {font-size:14px;}
         #desk QCheckBox{spacing:8px;min-height:26px;font-size:14px;font-weight:400;}
-        #desk QCheckBox::indicator{width:16px;height:16px;}
-        #desk QCheckBox::indicator:unchecked{border:1px solid palette(placeholder-text);border-radius:4px;}
-        #desk QCheckBox::indicator:unchecked:hover{border-color:palette(link);}
         #desk QCheckBox:hover{color:palette(link);}
         #desk QComboBox,#desk QLineEdit,#desk QAbstractSpinBox{min-height:24px;border:1px solid palette(midlight);
             border-radius:8px;padding:5px 9px;font-size:14px;background:palette(base);}
@@ -275,8 +273,8 @@ void MainWindow::openScreen(Screen page, int category){
         #desk QHeaderView::section{border:none;border-bottom:1px solid palette(midlight);padding:8px 4px;font-weight:600;}
         #desk QTableWidget::item{border-bottom:1px solid palette(midlight);padding:4px;}
         #desk QTabWidget::pane{background:transparent;border:none;}
-        #desk QTabBar::tab{min-height:24px;padding:5px 12px;margin:2px 3px;border-radius:7px;}
-        #desk QTabBar::tab:selected{color:palette(link);background:palette(highlight);}
+        #desk QTabBar::tab:top{border:none;min-height:24px;padding:5px 12px;margin:2px 3px;border-radius:7px;}
+        #desk QTabBar::tab:top:selected{border:none;color:palette(link);background:palette(highlight);}
         #desk QTabBar::tab:hover:!selected{background:palette(base);}
         #desk QScrollArea::corner {background:transparent;}
         #desk QFrame#routePanel,#desk QFrame#routeEmpty{border:1px solid palette(midlight);border-radius:12px;background:palette(window);}
@@ -447,7 +445,7 @@ void MainWindow::openScreen(Screen page, int category){
     }
     if (tabs && (page==Screen::Settings || page==Screen::Routes))new Desk::PaneFit(tabs);
     if(page!=Screen::Groups){
-        nav->addSpacing(14);link("Маршрутизация",Screen::Routes,"toRoutes");
+        nav->addSpacing(14);link("Настройки сети",Screen::Routes,"toRoutes");
         if(ui->actionTraffic_Stats->isVisible())link("Статистика",Screen::Traffic,"toStats");
         link("Журнал событий",Screen::Journal,"toJournal");link("Обновления",Screen::Updates,"toUpdates");
         auto *about=Desk::action(ui->actionAbout->text(),"toAbout");
@@ -455,7 +453,7 @@ void MainWindow::openScreen(Screen page, int category){
         connect(about,&QPushButton::clicked,ui->actionAbout,&QAction::trigger);
         side->addWidget(Desk::label(QString("NoctWade PC   ·   %1").arg(NKR_VERSION),12));
     }
-    if(page==Screen::Routes)title->setText("Маршрутизация");
+    if(page==Screen::Routes)title->setText("Настройки сети");
     if(page==Screen::Traffic){
         title->setText("Статистика");
         for(auto *t:dialog->findChildren<QTableWidget*>()){t->setShowGrid(false);t->verticalHeader()->setDefaultSectionSize(42);t->verticalHeader()->hide();}
@@ -491,7 +489,7 @@ void MainWindow::openScreen(Screen page, int category){
             progress->setVisible(sub.valid&&sub.has_quota&&sub.total>0);progress->setValue(qRound(sub.percentUsed()));
             auto date=[](qint64 t){return t>0?QDateTime::fromSecsSinceEpoch(t).toString("dd.MM.yyyy   HH:mm"):QString("—");};
             expiry->setText(date(sub.expire));last->setText(date(g->sub_last_update));source->setText(g->url.isEmpty()?"Локальная группа":QUrl(g->url).isLocalFile()?"Локальный файл":QUrl(g->url).host());
-            autoUpdate->setText(g->url.isEmpty()?"—":g->skip_auto_update?"Выключено":"По расписанию");servers->setText(QString("Показать серверы   (%1)   →").arg(g->Profiles().size()));};
+            autoUpdate->setText(g->url.isEmpty()?"—":g->skip_auto_update?"Выключено":"По расписанию");servers->setIcon(ThemedIcon("nwForward"));servers->setText(QString("Показать серверы   (%1)").arg(g->Profiles().size()));};
         auto reload=[=]{const int selected=id()<0?Configs::dataManager->settingsRepo->current_group:id();choices->clear();int row=0;
             for(int gid:Configs::dataManager->groupsRepo->GetGroupsTabOrder()){auto g=Configs::dataManager->groupsRepo->GetGroup(gid);if(!g)continue;auto *entry=new QListWidgetItem(g->name+"\n"+QString::number(g->Profiles().size())+" серв.",choices);entry->setData(Qt::UserRole,gid);if(gid==selected)row=choices->count()-1;}
             choices->setCurrentRow(row);display();};

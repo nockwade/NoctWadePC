@@ -7,6 +7,8 @@
 #include "include/ui/widget/StartStopButton.hpp"
 #include "include/ui/widget/ThemeWorkspace.hpp"
 
+#include "include/ui/widget/WindowRail.hpp"
+#include "include/ui/utils/ChoiceMenu.hpp"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
@@ -42,8 +44,8 @@ public:
         const QStringList cities{"Amsterdam", "Frankfurt", "Stockholm", "Helsinki", "Oslo", "Warsaw", "Vienna", "Paris"};
         const QStringList flags{"🇳🇱","🇩🇪","🇸🇪","🇫🇮","🇳🇴","🇵🇱","🇦🇹","🇫🇷"};
         auto h=font(); h.setPixelSize(14); h.setBold(true);
-        auto small=QFont(NoctwadeFontFamily(Mono)); small.setPixelSize(12);
-        p.setFont(small); p.setPen(accent);
+        auto detailFont=QFont(NoctwadeFontFamily(Mono)); detailFont.setPixelSize(12);
+        p.setFont(detailFont); p.setPen(accent);
         p.drawText(7,18,QStringLiteral("DEMO   /   08")); p.drawLine(7,26,92,26);
         for (int i=0;i<cities.size() && 88+i*60<=height();++i) {
             const int y=36+i*60;
@@ -53,15 +55,15 @@ public:
             if (i) {tint.setAlpha(13);p.setBrush(tint);}
             p.drawRoundedRect(0,y,width(),55,7,7);
             Noctwade::paintFlagTile(p,QRect(10,y+11,33,33),flags[i],palette());
-            p.setPen(ink); p.setFont(small);
-            p.setPen(Qt::NoPen);p.setBrush(tint);p.drawRoundedRect(width()-87,y+13,81,28,5,5);
+            p.setPen(ink); p.setFont(detailFont);
+            p.setPen(Qt::NoPen);p.setBrush(tint);p.drawRoundedRect(width()-85,y+16,77,23,5,5);
             p.setBrush(palette().base().color().lightness()<128?QColor("#66e6af"):QColor("#066b45"));
             for(int j=0;j<4;++j) p.drawRoundedRect(width()-31+j*5,y+30-j*4,3,4+j*4,1,1);
             p.setPen(p.brush().color());
             p.drawText(QRect(width()-85,y,47,55),Qt::AlignRight|Qt::AlignVCenter,QStringLiteral("%1 ms").arg(23+i*7));
             p.setFont(h); p.setPen(i==0 ? accent : fg);
             p.drawText(55,y+22,p.fontMetrics().elidedText(cities[i],Qt::ElideRight,width()-148));
-            p.setFont(small); p.setPen(faint);
+            p.setFont(detailFont); p.setPen(faint);
             p.drawText(55,y+40,p.fontMetrics().elidedText(QStringLiteral("demo-%1.invalid").arg(i+1),Qt::ElideRight,width()-148));
         }
     }
@@ -386,7 +388,8 @@ ArrangeResult arrangeWindow(QWidget *parent,Look &draft,bool connected,QSize tar
         #nwTools QPushButton#nwApply { background: %4; color: %5; font-weight: bold; border-color: %4; }
         #nwTools QPushButton#nwApply:hover { background: %7; }
         #nwTools QPushButton:checked, #nwDock QLabel { color: %4; }
-        #nwDock QComboBox { padding: 4px 8px; }
+        #nwDock QComboBox { padding: 5px 28px 5px 8px; }
+        #nwTools QPushButton, #nwDock QPushButton {border-radius:8px; border:1px solid %3;}
         #nwDock QLabel#nwHelp { color:%8; }
     )").arg(draft.window.name(),draft.surface.name(),colors.mid().color().name(),ink.name(),
             qGray(ink.rgb())>144 ? QStringLiteral("#091210") : QStringLiteral("#ffffff"),QString::number(draft.radius),ink.darker(110).name(),draft.muted.name()));
@@ -397,17 +400,23 @@ ArrangeResult arrangeWindow(QWidget *parent,Look &draft,bool connected,QSize tar
         auto *b=new QPushButton(label); b->setAutoDefault(false); b->setCursor(Qt::PointingHandCursor);
         layout->addWidget(b); return b;
     };
-    auto *back=button(tools,QStringLiteral("‹  ")+tx("Studio"));
-    auto *undo=button(tools,QStringLiteral("↶")), *redo=button(tools,QStringLiteral("↷"));
+    auto *back=button(tools,tx("Studio"));
+    back->setIcon(studioSymbol(ArrowIcon,draft.text));
+    auto *undo=button(tools,{}), *redo=button(tools,{});
+    undo->setIcon(studioSymbol(UndoIcon,draft.text));redo->setIcon(studioSymbol(RedoIcon,draft.text));
     undo->setShortcut(QKeySequence::Undo); redo->setShortcut(QKeySequence::Redo);
     undo->setAccessibleName(tx("Undo")); redo->setAccessibleName(tx("Redo"));
     undo->setToolTip(tx("Undo")+"  Ctrl+Z"); redo->setToolTip(tx("Redo")+"  Ctrl+Y");
-    for (auto *b : {undo,redo}) b->setStyleSheet(QStringLiteral("font-size:18px;"));
+    for (auto *b : {undo,redo}) b->setIconSize(QSize(18,18));
     auto *name=new ElidingLabel(bar); name->setTextFormat(Qt::PlainText); name->setText(draft.title); name->setObjectName("nwWordmark");
     name->setAlignment(Qt::AlignCenter); tools->addWidget(name,1);
     auto *clean=button(tools,tx("Hide handles")); clean->setCheckable(true); clean->setShortcut(Qt::Key_F4);
     auto *copy=button(tools,tx("Save a copy"));
     auto *save=button(tools,tx("Save and apply")); save->setObjectName("nwApply"); save->setShortcut(QKeySequence::Save);
+#ifdef Q_OS_WIN
+    tools->addSpacing(8);
+    new WindowRail(&panel,bar,tools,nullptr,nullptr);
+#endif
     auto *host=new QWidget; root->addWidget(host,1);
     auto *stack=new QStackedLayout(host); stack->setStackingMode(QStackedLayout::StackAll); stack->setContentsMargins(0,0,0,0);
     host->setObjectName("nwDesignSurface");
@@ -487,6 +496,7 @@ ArrangeResult arrangeWindow(QWidget *parent,Look &draft,bool connected,QSize tar
         for (auto *child : w->findChildren<QWidget *>()) child->setPalette(colors);
     }
     handles->choose(W::PowerButton);
+    styleChoices(&panel);
     panel.exec();
     handles->changed={};
     return result;

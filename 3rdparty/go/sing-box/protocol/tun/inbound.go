@@ -378,7 +378,12 @@ func (t *Inbound) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 		if t.tunOptions.NetNs != "" {
 			manager := service.FromContext[adapter.NetworkNamespaceManager](t.ctx)
 			if manager != nil {
+				_, monitor, err := manager.InterfaceFinder(t.tunOptions.NetNs)
+				if err != nil {
+					return E.Cause(err, "monitor network namespace")
+				}
 				t.tunOptions.NetNs = manager.ResolvePath(t.tunOptions.NetNs)
+				t.tunOptions.InterfaceMonitor = monitor
 			}
 		}
 		var err error
@@ -484,11 +489,20 @@ func (t *Inbound) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 			tunInterface, err = tun.New(tunOptions)
 		}
 		monitor.Finish()
-		t.tunOptions.Name = tunOptions.Name
 		if err != nil {
 			return E.Cause(err, "configure tun interface")
 		}
 		scope.Add(tunInterface.Close)
+		t.tunOptions.Name = tunOptions.Name
+		if t.tunOptions.Name == "" {
+			t.tunOptions.Name, err = tunInterface.Name()
+			if err != nil {
+				return E.Cause(err, "query tun interface name")
+			}
+		}
+		if t.tunOptions.NetNs != "" && t.tunOptions.InterfaceMonitor != nil {
+			t.tunOptions.InterfaceMonitor.RegisterMyInterface(t.tunOptions.Name)
+		}
 		t.logger.Trace("creating stack")
 		t.tunIf = tunInterface
 		if t.platformInterface != nil {

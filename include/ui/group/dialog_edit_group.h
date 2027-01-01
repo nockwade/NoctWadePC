@@ -1,9 +1,10 @@
 #pragma once
 
 #include <QDialog>
-#include <QHash>
+#include <QList>
 #include <optional>
 #include <functional>
+#include <utility>
 #include "ui_dialog_edit_group.h"
 #include "include/database/entities/Group.h"
 #include "include/engine/EditLocks.h"
@@ -33,7 +34,7 @@ public:
     void focusSubscription(const QString &url = {});
     std::function<QString()> saveSubscription;
 
-    // The accepted edit changed the routing profile the running profile of this group is built with.
+    // The accepted edit changed the routing profile or a proxy the running profiles of this group are built with.
     [[nodiscard]] bool RestartNeeded() const { return restartNeeded; }
 
     // The accepted edit changed the profile filters of an existing subscription, which apply only when it is fetched again.
@@ -46,16 +47,17 @@ private:
 
     std::optional<Engine::EditLock> editLock;
 
-    struct {
-        int front_proxy;
-    } CACHE;
+    // The box always lists the loaded profile; the popup holds only the first ones offered, the completer finds all.
+    struct ProxyBox {
+        QComboBox *combo = nullptr;
+        int loaded = -1;
+        QList<std::pair<int, QString>> offered;
+    };
 
-    struct {
-        int landing_proxy;
-    } LANDING;
+    ProxyBox frontProxy;
+    ProxyBox landingProxy;
 
-    int loadedFrontProxy = -1;
-    int loadedLandingProxy = -1;
+    int loadedRoute = -1;
 
     Configs::SubscriptionOptions subOptions;
 
@@ -63,15 +65,16 @@ private:
 
     bool refreshNeeded = false;
 
-    QHash<QString, int> proxyNameToId;
-
     Validation::Form *form = nullptr;
 
-    int resolve_proxy_selection(QComboBox *combo, int fallback) const;
+    void setupProxyBox(ProxyBox &box);
+
+    // -1 for none, empty when the text names no profile.
+    [[nodiscard]] std::optional<int> pickedProxy(const ProxyBox &box) const;
+
+    [[nodiscard]] static QString get_proxy_name(int id);
 
 private slots:
 
     void accept() override;
-
-    QString get_proxy_name(int id);
 };

@@ -11,6 +11,8 @@ import (
 	"unsafe"
 
 	"github.com/xtls/xray-core/common/errors"
+	xnet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/transport/internet/stat"
 )
 
 const (
@@ -32,7 +34,7 @@ func setTFO(fd syscall.Handle, tfo int) error {
 }
 
 func applyOutboundSocketOptions(network string, address string, fd uintptr, config *SocketConfig) error {
-	if config.Interface != "" && !IsLoopbackAddrPort(address) {
+	if config.Interface != "" && !isLoopbackAddress(address) {
 		index, err := interfaceIndexByName(config.Interface)
 		if err != nil {
 			return NewBindError(errors.New("failed to find the interface").Base(err))
@@ -187,4 +189,17 @@ func setReuseAddr(fd uintptr) error {
 
 func setReusePort(fd uintptr) error {
 	return nil
+}
+
+func GetOriginalDestination(conn stat.Connection) (xnet.Destination, error) {
+	return xnet.Destination{}, nil
+}
+
+func RetrieveOriginalDest(oob []byte) xnet.Destination {
+	return xnet.Destination{}
+}
+
+func ReadUDPMsg(conn *xnet.UDPConn, payload []byte, oob []byte) (int, int, int, *xnet.UDPAddr, error) {
+	nBytes, addr, err := conn.ReadFromUDP(payload)
+	return nBytes, 0, 0, addr, err
 }

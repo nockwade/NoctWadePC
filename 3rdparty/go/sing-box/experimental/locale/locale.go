@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing/common"
 
 	"golang.org/x/text/language"
@@ -45,7 +46,11 @@ type Locale struct {
 	VPNConnecting           string
 	VPNAuthentication       string
 	VPNConnected            string
+	VPNSuspended            string
 	VPNError                string
+	VPNUsername             string
+	VPNPassword             string
+	VPNResponse             string
 	Unknown                 string
 }
 
@@ -68,7 +73,11 @@ var defaultLocale = &Locale{
 	VPNConnecting:           "Connecting",
 	VPNAuthentication:       "Authentication required",
 	VPNConnected:            "Connected",
+	VPNSuspended:            "Suspended",
 	VPNError:                "Error",
+	VPNUsername:             "Username",
+	VPNPassword:             "Password",
+	VPNResponse:             "Response",
 	Unknown:                 "Unknown",
 }
 
@@ -163,7 +172,7 @@ func (l *Locale) TailscaleStateText(state string) string {
 	case "NeedsMachineAuth":
 		return l.TailscaleNeedsApproval
 	case "Stopped":
-		return l.TailscaleStopped
+		return l.VPNSuspended
 	case "Starting":
 		return l.TailscaleStarting
 	case "Running":
@@ -181,9 +190,24 @@ func (l *Locale) VPNStateText(state string) string {
 		return l.VPNAuthentication
 	case "connected":
 		return l.VPNConnected
+	case "suspended":
+		return l.VPNSuspended
 	case "error":
 		return l.VPNError
 	default:
 		return l.Unknown
+	}
+}
+
+func (l *Locale) VPNFieldLabel(name string) string {
+	switch name {
+	case C.VPNFieldUsername:
+		return l.VPNUsername
+	case C.VPNFieldPassword:
+		return l.VPNPassword
+	case C.VPNFieldSecret:
+		return l.VPNResponse
+	default:
+		return name
 	}
 }

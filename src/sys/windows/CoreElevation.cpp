@@ -147,9 +147,15 @@ namespace Sys::CoreElevation {
             return SUCCEEDED(root.status()) && root.find(name);
         }
 
-        // cronet-go looks for the naive DLL only beside the running exe and on PATH, so the protected copy needs its own (#2146).
-        QString coreElevationCronetIn(const QString &dir) {
-            return QDir::toNativeSeparators(QDir::cleanPath(dir)) + "\\libcronet.dll";
+        // The core looks for these beside its running exe, so the protected copy needs its own (#2146).
+        constexpr const char *kCoreElevationLibraries[] = {"libcronet.dll", "wintun.dll"};
+
+        QString coreElevationLibraryIn(const QString &dir, const char *name) {
+            return QDir::toNativeSeparators(QDir::cleanPath(dir)) + "\\" + QLatin1String(name);
+        }
+
+        QString coreElevationLibraryStamp(qint64 size, qint64 mtimeMs) {
+            return QString("%1:%2").arg(QString::number(size), QString::number(mtimeMs));
         }
 
         Status coreElevationEvaluate() {
@@ -163,15 +169,19 @@ namespace Sys::CoreElevation {
             const QJsonObject record = QJsonDocument::fromJson(file.read(64 * 1024)).object();
             qint64 size = 0;
             qint64 mtime = 0;
-            qint64 cronetSize = -1;
-            qint64 cronetMtime = -1;
-            const bool cronet = coreElevationStamp(coreElevationCronetIn(QFileInfo(install.core).absolutePath()), &cronetSize, &cronetMtime);
             const bool current = coreElevationExists(install.grantDir + "\\NoctWadePCCore.exe") && coreElevationStamp(install.core, &size, &mtime)
                 && record.value("size").toInteger(-1) == size && record.value("mtime").toInteger(-1) == mtime
-                && record.value("core").toString().compare(install.core, Qt::CaseInsensitive) == 0
-                && record.value("cronet_size").toInteger(-1) == cronetSize && record.value("cronet_mtime").toInteger(-1) == cronetMtime
-                && (!cronet || coreElevationExists(coreElevationCronetIn(install.grantDir)));
-            return current ? Status::Granted : Status::Stale;
+                && record.value("core").toString().compare(install.core, Qt::CaseInsensitive) == 0;
+            if (!current) return Status::Stale;
+            // A version that did not know a library yet leaves it out of the record, also when it refreshes the grant after an update.
+            const QJsonObject libraries = record.value("libraries").toObject();
+            const QString coreDir = QFileInfo(install.core).absolutePath();
+            for (const char *name : kCoreElevationLibraries) {
+                const bool shipped = coreElevationStamp(coreElevationLibraryIn(coreDir, name), &size, &mtime);
+                if (libraries.value(QLatin1String(name)).toString() != (shipped ? coreElevationLibraryStamp(size, mtime) : QString())) return Status::Stale;
+                if (shipped && !coreElevationExists(coreElevationLibraryIn(install.grantDir, name))) return Status::Stale;
+            }
+            return Status::Granted;
         }
 
         // WinCommander quotes every argument, so a trailing backslash would escape the closing quote.
@@ -321,40 +331,43 @@ namespace Sys::CoreElevation {
             source.close();
             if (image.size() != size || !coreElevationPatchSubsystem(image)) return HelperCopyFailed;
 
-            const QString cronetSource = coreElevationCronetIn(QFileInfo(install.core).absolutePath());
-            qint64 cronetSize = -1;
-            qint64 cronetMtime = -1;
-            QByteArray cronet;
-            if (coreElevationStamp(cronetSource, &cronetSize, &cronetMtime)) {
-                QFile library(cronetSource);
+            QJsonObject libraries;
+            std::vector<QByteArray> libraryImages;
+            const QString coreDir = QFileInfo(install.core).absolutePath();
+            for (const char *name : kCoreElevationLibraries) {
+                QByteArray &data = libraryImages.emplace_back();
+                qint64 librarySize = 0;
+                qint64 libraryMtime = 0;
+                QFile library(coreElevationLibraryIn(coreDir, name));
+                if (!coreElevationStamp(library.fileName(), &librarySize, &libraryMtime)) continue;
                 if (!library.open(QIODevice::ReadOnly)) return HelperCopyFailed;
-                cronet = library.readAll();
-                if (cronet.size() != cronetSize) return HelperCopyFailed;
+                data = library.readAll();
+                if (data.size() != librarySize) return HelperCopyFailed;
+                libraries.insert(QLatin1String(name), coreElevationLibraryStamp(librarySize, libraryMtime));
             }
 
             for (const QString &name : QDir(install.grantDir).entryList({"*.old", "*.tmp"}, QDir::Files | QDir::Hidden | QDir::System)) {
                 DeleteFileW(qUtf16Printable(install.grantDir + "\\" + name));
             }
             if (!coreElevationPlace(install.grantDir + "\\NoctWadePCCore.exe", image)) return HelperCopyFailed;
-            const QString cronetTarget = coreElevationCronetIn(install.grantDir);
-            if (cronetSize >= 0) {
-                if (!coreElevationPlace(cronetTarget, cronet)) return HelperCopyFailed;
-            } else {
-                DeleteFileW(qUtf16Printable(cronetTarget));
+            for (size_t i = 0; i < libraryImages.size(); ++i) {
+                const QString target = coreElevationLibraryIn(install.grantDir, kCoreElevationLibraries[i]);
+                if (!libraries.contains(QLatin1String(kCoreElevationLibraries[i]))) {
+                    DeleteFileW(qUtf16Printable(target));
+                } else if (!coreElevationPlace(target, libraryImages[i])) {
+                    return HelperCopyFailed;
+                }
             }
 
-            QJsonObject record{
+            const QJsonObject record{
                 {"core", install.core},
                 {"gui", install.gui},
                 {"size", size},
                 {"mtime", mtime},
                 {"version", QString::fromUtf8(NKR_VERSION)},
                 {"sid", install.sid},
+                {"libraries", libraries},
             };
-            if (cronetSize >= 0) {
-                record.insert("cronet_size", cronetSize);
-                record.insert("cronet_mtime", cronetMtime);
-            }
             if (!coreElevationWriteFile(install.grantDir + "\\grant.json", QJsonDocument(record).toJson(QJsonDocument::Compact))) {
                 return HelperCopyFailed;
             }
@@ -387,13 +400,19 @@ namespace Sys::CoreElevation {
             return ok ? HelperOk : HelperRemoveFailed;
         }
 
+        // Runs a second time elevated when a plain user may not remove everything.
         int coreElevationUninstall() {
             const QString sid = coreElevationUserSid();
             if (sid.isEmpty()) return HelperOk;
             const CoreElevationInstall install = coreElevationLocalInstall(sid);
-            if (!coreElevationTaskExists(install.taskName) && !coreElevationExists(install.grantDir)) return HelperOk;
-            if (coreElevationIsElevated()) return coreElevationRevoke(install);
-            const int code = coreElevationLaunch({QStringLiteral("revoke"), sid});
+            const bool autoRunRemoved = AutoRun_RemoveTask(install.gui);
+            const bool granted = coreElevationTaskExists(install.taskName) || coreElevationExists(install.grantDir);
+            if (!granted && autoRunRemoved) return HelperOk;
+            if (coreElevationIsElevated()) {
+                const int code = granted ? coreElevationRevoke(install) : HelperOk;
+                return autoRunRemoved ? code : HelperRemoveFailed;
+            }
+            const int code = coreElevationLaunch({QStringLiteral("uninstall"), sid});
             return code == -1 ? HelperNotElevated : code;
         }
 
@@ -530,12 +549,6 @@ namespace Sys::CoreElevation {
         return code;
     }
 
-    int Revoke() {
-        const int code = coreElevationLaunch({QStringLiteral("revoke"), coreElevationUserSid()});
-        Invalidate();
-        return code;
-    }
-
     void GrantAsync(QObject *context, std::function<void(int code)> done) {
         const QPointer<QObject> target(context);
         runOnNewThread([target, done = std::move(done)] {
@@ -590,10 +603,10 @@ namespace Sys::CoreElevation {
         QCoreApplication app(argc, argv);
         const QStringList args = QCoreApplication::arguments().mid(2);
         const QString action = args.value(0);
-        if (action == QLatin1String("uninstall")) return args.size() == 1 ? coreElevationUninstall() : HelperBadArguments;
+        if (action == QLatin1String("uninstall") && args.size() == 1) return coreElevationUninstall();
 
         qsizetype minimum = 0;
-        if (action == QLatin1String("grant") || action == QLatin1String("revoke")) minimum = 2;
+        if (action == QLatin1String("grant") || action == QLatin1String("uninstall")) minimum = 2;
         else if (action == QLatin1String("run-updater")) minimum = 4;
         else if (action == QLatin1String("finish-update")) minimum = 5;
         if (minimum == 0 || args.size() < minimum) return HelperBadArguments;
@@ -603,7 +616,7 @@ namespace Sys::CoreElevation {
         if (sid.isEmpty() || sid.compare(coreElevationUserSid(), Qt::CaseInsensitive) != 0) return HelperWrongUser;
 
         if (action == QLatin1String("grant")) return coreElevationGrant(coreElevationLocalInstall(sid), args.value(2));
-        if (action == QLatin1String("revoke")) return coreElevationRevoke(coreElevationLocalInstall(sid));
+        if (action == QLatin1String("uninstall")) return coreElevationUninstall();
         bool ok = false;
         if (action == QLatin1String("run-updater")) {
             const qint64 guiPid = args.at(3).toLongLong(&ok);

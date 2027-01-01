@@ -21,6 +21,7 @@
 #include <QHeaderView>
 #include <QHelpEvent>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMimeData>
 #include <QPaintEvent>
 #include <QPainter>
@@ -109,6 +110,7 @@ namespace {
             case LatencyGrade::Good: bars=4; color=QColor(dark?"#66e6af":"#066b45"); break;
             case LatencyGrade::Fair: bars=3; color=QColor(dark?"#ffd07a":"#865100"); break;
             case LatencyGrade::Slow: bars=2; color=QColor(dark?"#ff968b":"#a82919"); break;
+            case LatencyGrade::Stalled:
             case LatencyGrade::Failed:
                 if (ms!=Configs::kLatencyInconclusive) { color=QColor(dark?"#ff968b":"#a82919"); bars=1; }
                 break;
@@ -124,12 +126,12 @@ namespace {
             p->setClipRect(box, Qt::IntersectClip);
             const int mid=box.center().y();
             // QRect::center rounds down on even widths, putting half the left stroke outside the dirty clip.
-            const int w=qMin(90,box.width()-3);
-            QRectF plate(QRectF(box).center().x()-w*.5,mid-14,w,28);
+            const int w=qMin(77,box.width()-5);
+            QRectF plate(QRectF(box).center().x()-w*.5,mid-11.5,w,23);
             if (down) plate.adjust(1,1,-1,-1);
             const int radius=parent()->property("terminalStyle").toBool()?0:6;
             const int opacity=down?54:hot?35:state.pending?28:ms?19:12;
-            p->setPen(QPen(washed(color,(hot?140:32)+int(85*pulse)),1));
+            p->setPen(QPen(washed(color,(hot?104:24)+int(85*pulse)),1));
             p->setBrush(washed(color,opacity+int(49*pulse)));
             if (hot || down || state.pending || pulse>0 || !radius) p->drawRoundedRect(plate,radius,radius);
             else if (bars==4) color=washed(accent,205);
@@ -144,6 +146,7 @@ namespace {
             const bool tiny=w<65;
             const int x=int(plate.right())-(tiny?19:26);
             const QString text=ms>0 ? QString::number(ms)+(tiny?QString():QStringLiteral(" ms")) : ms==Configs::kLatencyConnectOnly ? QStringLiteral("OK") :
+                               ms==Configs::kLatencyStalled ? QStringLiteral("!") :
                                ms==Configs::kLatencyInconclusive ? QStringLiteral("?") : ms<0 ? QStringLiteral("×") : QStringLiteral("—");
             QRect txt(int(plate.left())+2,mid-10,x-int(plate.left())-5,20);
             if (state.pending) {
@@ -304,7 +307,10 @@ namespace {
                 const bool compact=parent()->property("nodeList").toBool();
                 if ((compact || index.column()==ProfilesTableModel::ColLatency) && ProfilesTableMotion::latencyArea(option.rect,compact).contains(event->pos())) {
                     const auto value=index.siblingAtColumn(ProfilesTableModel::ColLatency).data().toString();
-                    QToolTip::showText(event->globalPos(),(value.isEmpty()?QString():value+" · ")+QStringLiteral("Проверить задержку"),view->viewport(),ProfilesTableMotion::latencyArea(option.rect,compact));
+                    const bool running=m_motion->rowPing(index.data(ProfilesTableModel::ProfileIdRole).toInt());
+                    const auto action=running ? QStringLiteral("Отменить проверку") : QStringLiteral("Проверить задержку");
+                    QToolTip::showText(event->globalPos(),value.isEmpty()?action:value+" · "+action,
+                                       view->viewport(),ProfilesTableMotion::latencyArea(option.rect,compact));
                     return true;
                 }
                 if (compact) {
@@ -550,7 +556,7 @@ void ProfilesTableView::setModel(QAbstractItemModel *model) {
                              : qobject_cast<ProfilesTableModel*>(model);
     m_verticalHeader->setProfilesModel(pm, m_filterProxy);
     m_motion->setModels(pm, m_filterProxy);
-    m_motion->setRefined(MotionPrefs::refinedTable());
+    m_motion->snap();
     if (pm) {
         connect(pm, &QAbstractItemModel::modelReset, this, &ProfilesTableView::updatePinnedIndicator);
         connect(pm, &ProfilesTableModel::pinnedCountChanged, this, &ProfilesTableView::updatePinnedIndicator);
@@ -569,7 +575,7 @@ void ProfilesTableView::updatePinnedIndicator() {
 }
 
 void ProfilesTableView::applyLook() {
-    m_motion->setRefined(MotionPrefs::refinedTable());
+    m_motion->snap();
 }
 
 void ProfilesTableView::updateGeometries() {
@@ -778,7 +784,7 @@ bool ProfilesTableView::viewportEvent(QEvent *event) {
             if(m_pressedLatencyId>=0 && mouse->buttons().testFlag(Qt::LeftButton)) return true;
         } else if(mouse->button()==Qt::LeftButton) {
             const int id=hit ? idx.data(ProfilesTableModel::ProfileIdRole).toInt() : -1;
-            if(type==QEvent::MouseButtonPress) {
+            if(type==QEvent::MouseButtonPress || type==QEvent::MouseButtonDblClick) {
                 m_pressedLatencyId=id;
                 if(hit) viewport()->update(ProfilesTableMotion::latencyArea(visualRect(idx),compact));
             }
@@ -795,6 +801,18 @@ bool ProfilesTableView::viewportEvent(QEvent *event) {
     return QTableView::viewportEvent(event);
 }
 
+void ProfilesTableView::openMenuFromKeyboard() {
+    emit customContextMenuRequested(contextMenuViewportPos());
+    // Qt's AT-SPI bridge drops the menu-opened event, so a screen reader hears nothing until an item is active.
+    auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    if (menu == nullptr || menu->activeAction() != nullptr) return;
+    for (QAction *action : menu->actions()) {
+        if (action->isSeparator() || !action->isVisible() || !action->isEnabled()) continue;
+        menu->setActiveAction(action);
+        break;
+    }
+}
+
 bool ProfilesTableView::event(QEvent *event) {
     if (event->type() == QEvent::ShortcutOverride) {
         const auto *key = static_cast<QKeyEvent *>(event);
@@ -806,7 +824,7 @@ bool ProfilesTableView::event(QEvent *event) {
     } else if (event->type() == QEvent::ContextMenu) {
         auto *contextEvent = static_cast<QContextMenuEvent *>(event);
         if (contextEvent->reason() == QContextMenuEvent::Keyboard) {
-            emit customContextMenuRequested(contextMenuViewportPos());
+            openMenuFromKeyboard();
             contextEvent->accept();
             return true;
         }
@@ -817,7 +835,7 @@ bool ProfilesTableView::event(QEvent *event) {
 void ProfilesTableView::keyPressEvent(QKeyEvent *event) {
     if (event->key() == Qt::Key_Menu
         || (event->key() == Qt::Key_F10 && event->modifiers() == Qt::ShiftModifier)) {
-        emit customContextMenuRequested(contextMenuViewportPos());
+        openMenuFromKeyboard();
         event->accept();
         return;
     }

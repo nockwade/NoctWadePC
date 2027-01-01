@@ -42,6 +42,8 @@ public:
     void sync(int runningId, bool connecting);
 
     // column: ProfilesTableModel::ColLatency or ColExitIP, where the waiting cells show a spinner.
+    void setRowPing(int id, bool active);
+    bool rowPing(int id) const { return m_rowPings.contains(id); }
     void beginTests(int column, const QList<int> &profileIds);
     // After these profiles' results were applied; ids no longer waiting are ignored.
     void testsApplied(const QList<int> &profileIds);
@@ -69,9 +71,9 @@ public:
     // Refined on a Qt style: selection and hover are painted here. Stylesheet themes keep their own.
     bool ownsSelection() const;
     // False in Classic while nothing animates: the delegate and the header then paint exactly as before.
-    bool paintsCells() const { return m_refined || !m_looks.isEmpty() || !m_pending.isEmpty() || !m_flashes.isEmpty(); }
+    bool paintsCells() const { return m_refined || !m_looks.isEmpty() || !m_rowPings.isEmpty() || !m_pending.isEmpty() || !m_flashes.isEmpty(); }
     // Whether cellState() can differ from a default CellState.
-    bool cellsMoving() const { return (!m_refined && !m_looks.isEmpty()) || !m_pending.isEmpty() || !m_flashes.isEmpty(); }
+    bool cellsMoving() const { return (!m_refined && !m_looks.isEmpty()) || !m_rowPings.isEmpty() || !m_pending.isEmpty() || !m_flashes.isEmpty(); }
     bool classicFading() const { return !m_refined && !m_looks.isEmpty(); }
     bool paintsHeader() const { return m_refined || !m_looks.isEmpty() || m_connectingShown; }
 
@@ -233,7 +235,7 @@ private:
     QHash<int, Anim> m_hover;
 
     int m_testColumn = -1;
-    QSet<int> m_pending;
+    QSet<int> m_pending, m_rowPings;
     bool m_spinners = false;
     int m_testTotal = 0;
     int m_testDone = 0;

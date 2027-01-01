@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/sagernet/sing-tun/gtcpip/header"
 	E "github.com/sagernet/sing/common/exceptions"
 )
 
@@ -43,16 +44,7 @@ func (c *Client) newTunnel(remote clientRemote) *clientTunnel {
 		},
 	}
 	tunnel.data.framing.Store(newDataChannelFraming(c.dataPlane.compression, c.options.DataChannel.Fragment, c.dataPlane.allowCompressionPolicy))
-	c.tunnel.Store(tunnel)
 	return tunnel
-}
-
-func (t *clientTunnel) startLoop(loop func()) {
-	t.loops.Add(1)
-	go func() {
-		defer t.loops.Done()
-		loop()
-	}()
 }
 
 func (t *clientTunnel) snapshot() TunnelConfiguration {
@@ -93,7 +85,8 @@ func (t *clientTunnel) publish(reason TunnelConfigurationEventReason) {
 	d.ready.L.Unlock()
 }
 
-func (d *clientTunnelConfigurationDispatcher) run(callback func(TunnelConfigurationEvent) error, fail func(*clientTunnel, error)) {
+func (c *Client) dispatchTunnelConfigurations() {
+	d := &c.dispatcher
 	for {
 		d.ready.L.Lock()
 		for len(d.events) == 0 && !d.stopped {
@@ -107,9 +100,20 @@ func (d *clientTunnelConfigurationDispatcher) run(callback func(TunnelConfigurat
 		d.events[0] = clientTunnelEvent{}
 		d.events = d.events[1:]
 		d.ready.L.Unlock()
-		err := callback(next.event)
+		c.lifecycle.access.Lock()
+		session := c.readySessionLocked()
+		current := c.tunnel.Load() == next.tunnel
+		c.lifecycle.access.Unlock()
+		if session == nil || !current {
+			continue
+		}
+		err := c.options.OnTunnelConfiguration(next.event)
 		if err != nil {
-			fail(next.tunnel, err)
+			failure := E.Cause(err, "apply tunnel configuration")
+			if c.options.Logger != nil {
+				c.options.Logger.WarnContext(c.options.Context, failure)
+			}
+			session.Fail(failure)
 		}
 	}
 }
@@ -123,19 +127,6 @@ func (d *clientTunnelConfigurationDispatcher) stop() {
 	d.events = nil
 	d.ready.Signal()
 	d.ready.L.Unlock()
-}
-
-func (c *Client) failSessionForTunnelConfiguration(tunnel *clientTunnel, err error) {
-	failure := E.Cause(err, "apply tunnel configuration")
-	if c.options.Logger != nil {
-		c.options.Logger.WarnContext(c.options.Context, failure)
-	}
-	c.lifecycle.access.Lock()
-	session := c.lifecycle.currentSession
-	c.lifecycle.access.Unlock()
-	if session != nil && c.tunnel.Load() == tunnel {
-		session.Fail(failure)
-	}
 }
 
 func (c *tlsClient) applyDecodedPushedOptions(options pushedOptions, initial bool) error {
@@ -199,9 +190,9 @@ func (t *clientTunnel) mergePushedOptions(options pushedOptions, routeNoPull boo
 		updatedConfiguration.VPNGatewayIPv6 = vpnGatewayIPv6
 	}
 	if options.TunMTU > 0 {
-		minimumTunMTU := uint32(576)
+		minimumTunMTU := uint32(header.IPv4MinimumProcessableDatagramSize)
 		if len(updatedConfiguration.LocalIPv6) > 0 {
-			minimumTunMTU = 1280
+			minimumTunMTU = header.IPv6MinimumMTU
 		}
 		if options.TunMTU < minimumTunMTU {
 			parseErrors = append(parseErrors, pushedOptionParseError{

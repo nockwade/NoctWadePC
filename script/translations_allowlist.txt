@@ -1,0 +1,220 @@
+# Runtime translation helpers and .inc screens not extracted by lupdate.
+MainWindow | Device ID (HWID), device model, operating system and its version.
+MainWindow | If enabled, providers receive:
+MainWindow | Off by default. Change it in Settings → Subscriptions or for individual subscriptions.
+MainWindow | Search by name, address or protocol
+MainWindow | Share your device ID?
+MainWindow | Some providers use HWID to link a subscription to one device.
+MainWindow | Subscription privacy
+StartStopButton | Start
+StartStopButton | Stop
+SubscriptionPage | Add subscription
+SubscriptionPage | Additional settings
+SubscriptionPage | Back
+SubscriptionPage | Copy the link from your provider's account page and paste it here.
+SubscriptionPage | Name (optional)
+SubscriptionPage | New subscription
+SubscriptionPage | No servers
+SubscriptionPage | Paste a link with
+SubscriptionPage | Paste from clipboard
+SubscriptionPage | Provider name
+SubscriptionPage | Subscription link
+SubscriptionPage | The link is stored only on this device.
+ThemeStudio | +  Save this design as your first theme
+ThemeStudio | + Image…
+ThemeStudio | + New theme
+ThemeStudio | + Text
+ThemeStudio | Accent
+ThemeStudio | Added to Imported
+ThemeStudio | All themes
+ThemeStudio | Astronaut
+ThemeStudio | Back
+ThemeStudio | Background
+ThemeStudio | Background opacity
+ThemeStudio | Button
+ThemeStudio | Button size
+ThemeStudio | CONNECTED
+ThemeStudio | CRT scanlines
+ThemeStudio | Capsule
+ThemeStudio | Cat
+ThemeStudio | Catalog
+ThemeStudio | Center
+ThemeStudio | Character %1
+ThemeStudio | Choose a shorter name.
+ThemeStudio | Choose a window size to check the layout. Click the preview to edit it.
+ThemeStudio | Choose an image
+ThemeStudio | Choose image…
+ThemeStudio | Circle
+ThemeStudio | Classic
+ThemeStudio | Classics
+ThemeStudio | Clock
+ThemeStudio | Clock on the scene
+ThemeStudio | Clock size
+ThemeStudio | Collections
+ThemeStudio | Compact
+ThemeStudio | Compass
+ThemeStudio | Connect label
+ThemeStudio | Connected
+ThemeStudio | Corner radius
+ThemeStudio | Could not delete the theme.
+ThemeStudio | Could not write the theme file.
+ThemeStudio | Crescent
+ThemeStudio | Current window
+ThemeStudio | Custom image
+ThemeStudio | Customize
+ThemeStudio | DISCONNECTED
+ThemeStudio | Darken edges
+ThemeStudio | Decorative frame
+ThemeStudio | Default label
+ThemeStudio | Delete
+ThemeStudio | Delete this saved theme?
+ThemeStudio | Digital
+ThemeStudio | Disconnect label
+ThemeStudio | Dot-matrix world map
+ThemeStudio | Double-click to edit text.
+ThemeStudio | Drag onto the scene or dock at the top or bottom.
+ThemeStudio | Drag to crop. Wheel to zoom an image.
+ThemeStudio | Drag to move. Pull an edge to resize.
+ThemeStudio | Drag to move. Resize with a corner or the mouse wheel. Drop an image or .nwtheme here.
+ThemeStudio | Drag to the opposite side to swap panels.
+ThemeStudio | Duplicate
+ThemeStudio | Eclipse
+ThemeStudio | Effect
+ThemeStudio | Essentials
+ThemeStudio | Export theme
+ThemeStudio | Exported: %1
+ThemeStudio | Export…
+ThemeStudio | Favorites
+ThemeStudio | Fill and crop
+ThemeStudio | Find theme
+ThemeStudio | Fit inside
+ThemeStudio | Flip
+ThemeStudio | Focus X
+ThemeStudio | Focus Y
+ThemeStudio | Forward
+ThemeStudio | Fox
+ThemeStudio | Glow
+ThemeStudio | Grid
+ThemeStudio | Header tagline
+ThemeStudio | Header title
+ThemeStudio | Heart
+ThemeStudio | Hexagon
+ThemeStudio | Hidden
+ThemeStudio | Hide handles
+ThemeStudio | Horizontal position
+ThemeStudio | Image fit
+ThemeStudio | Image not loaded
+ThemeStudio | Images (*.png *.jpg *.jpeg)
+ThemeStudio | Import theme
+ThemeStudio | Imported
+ThemeStudio | Imported theme
+ThemeStudio | Import…
+ThemeStudio | Ink mountains
+ThemeStudio | Intensity
+ThemeStudio | Layer opacity
+ThemeStudio | Layer size
+ThemeStudio | Layers
+ThemeStudio | Layout
+ThemeStudio | Leaf
+ThemeStudio | Lightning
+ThemeStudio | Loaded into preview
+ThemeStudio | Locked
+ThemeStudio | Machined dial
+ThemeStudio | Matrix
+ThemeStudio | Menu width
+ThemeStudio | Minimal switches
+ThemeStudio | Mirror horizontally
+ThemeStudio | Monospace
+ThemeStudio | Moon
+ThemeStudio | Moonlit lake
+ThemeStudio | Moonlit mountains
+ThemeStudio | Move and resize the main screen without connecting
+ThemeStudio | Move up or down. Drag sideways to swap.
+ThemeStudio | My themes
+ThemeStudio | New theme
+ThemeStudio | No effect
+ThemeStudio | No themes here
+ThemeStudio | Noctwade themes (*.nwtheme)
+ThemeStudio | Northern lights
+ThemeStudio | Orbit
+ThemeStudio | Outline instead of solid fill
+ThemeStudio | Panel padding
+ThemeStudio | Panels
+ThemeStudio | Play
+ThemeStudio | Position preview
+ThemeStudio | Power
+ThemeStudio | Presets
+ThemeStudio | Prompt
+ThemeStudio | Pulse
+ThemeStudio | Quick accent
+ThemeStudio | Rain
+ThemeStudio | Recent
+ThemeStudio | Redo
+ThemeStudio | Remove
+ThemeStudio | Replace existing theme?
+ThemeStudio | Reset
+ThemeStudio | Rocket
+ThemeStudio | Rotation
+ThemeStudio | Sans serif
+ThemeStudio | Save a copy
+ThemeStudio | Save and apply
+ThemeStudio | Save to My themes
+ThemeStudio | Saved to My themes
+ThemeStudio | Scanlines
+ThemeStudio | Scene
+ThemeStudio | Secondary text
+ThemeStudio | Selected item
+ThemeStudio | Serif
+ThemeStudio | Server panel title
+ThemeStudio | Server panel width
+ThemeStudio | Servers
+ThemeStudio | Shadow
+ThemeStudio | Shape
+ThemeStudio | Shield
+ThemeStudio | Shooting stars
+ThemeStudio | Show handles
+ThemeStudio | Show icon
+ThemeStudio | Show label
+ThemeStudio | Signal waves
+ThemeStudio | Six layers already in use
+ThemeStudio | Snap
+ThemeStudio | Snow
+ThemeStudio | Soft square
+ThemeStudio | Solid color
+ThemeStudio | Spark
+ThemeStudio | Square
+ThemeStudio | Standard
+ThemeStudio | Stardust
+ThemeStudio | Start a new theme from the current design
+ThemeStudio | Status below the button
+ThemeStudio | Stretch
+ThemeStudio | Studio
+ThemeStudio | Style
+ThemeStudio | Sun
+ThemeStudio | Sunset city
+ThemeStudio | Swap
+ThemeStudio | Swap servers and connection panels
+ThemeStudio | Swap switches
+ThemeStudio | Switch height
+ThemeStudio | Switches
+ThemeStudio | Switches above the scene
+ThemeStudio | Terminal command
+ThemeStudio | Terminal sidebar and bottom journal
+ThemeStudio | Text
+ThemeStudio | The file is invalid, too large, or uses an unsupported theme version.
+ThemeStudio | Theme Studio
+ThemeStudio | Theme name
+ThemeStudio | Theme not loaded
+ThemeStudio | Theme not saved
+ThemeStudio | Typeface
+ThemeStudio | Undo
+ThemeStudio | Use a PNG or JPEG up to 2 MB, 4096 px per side and 8 megapixels.
+ThemeStudio | Vertical position
+ThemeStudio | Violet orbit
+ThemeStudio | Wave speed
+ThemeStudio | Wide
+ThemeStudio | Window
+ThemeStudio | Window editor
+ThemeStudio | Window size
+ThemeStudio | Your text
+ThemeStudio | Zoom

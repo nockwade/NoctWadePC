@@ -30,12 +30,6 @@ namespace Configs {
     }
 
     namespace {
-        // Without a diagnostics scope (DB loads, clones) a parse keeps every value as it always did.
-        bool naiveKeep(const QString& field, const QString& value, const Validation::Rule& rule)
-        {
-            return !ParseDiag::Active() || AcceptOptional(field, rule(value), value);
-        }
-
         // Form-encoded like Go's url.Values (Husi), so '+' is a space; lines split by CRLF (spec) or LF (Husi).
         QStringList parseExtraHeaders(const QUrlQuery& query)
         {
@@ -66,6 +60,14 @@ namespace Configs {
             return QString::fromLatin1(QUrl::toPercentEncoding(lines.join(QStringLiteral("\r\n"))));
         }
 
+        void naiveTransportFields(QJsonObject& object, const naive& bean, bool build)
+        {
+            const auto window = [build](const QString& text) { return build ? MemoryBytesJson(text) : QJsonValue(text); };
+            if (!bean.stream_receive_window.isEmpty()) object["stream_receive_window"] = window(bean.stream_receive_window);
+            if (!bean.connection_receive_window.isEmpty()) object["connection_receive_window"] = window(bean.connection_receive_window);
+            if (!bean.connection_rotation_interval.isEmpty()) object["connection_rotation_interval"] = bean.connection_rotation_interval;
+        }
+
         // The core's naive outbound reads only these and refuses to start on most other TLS options.
         QJsonObject naiveTLS(const QJsonObject& tls, bool keepFragment)
         {
@@ -91,10 +93,10 @@ namespace Configs {
         password = url.password();
         if (server_port == 0) server_port = 443;
 
-        if (query.hasQueryItem("uot")) uot = query.queryItemValue("uot", QUrl::FullyDecoded) == "true" || query.queryItemValue("uot", QUrl::FullyDecoded).toInt() > 0;
+        ReadLinkUdpOverTcp(query, uot);
         if (query.hasQueryItem("insecure-concurrency")) {
             const auto value = query.queryItemValue("insecure-concurrency", QUrl::FullyDecoded).trimmed();
-            if (naiveKeep("insecure-concurrency", value, Validation::Rules::Int(0, std::numeric_limits<int>::max()))) {
+            if (KeepOnImport("insecure-concurrency", value, Validation::Rules::Int(0, std::numeric_limits<int>::max()))) {
                 insecure_concurrency = qMax(0, value.toInt());
             }
         }
@@ -104,16 +106,17 @@ namespace Configs {
             quic = true;
             if (query.hasQueryItem("congestion_control")) {
                 const auto value = LegacyComboValue(query.queryItemValue("congestion_control", QUrl::FullyDecoded), naiveCongestionControls);
-                if (naiveKeep("congestion_control", value, Validation::Rules::OneOf(naiveCongestionControls))) congestion_control = value;
+                if (KeepOnImport("congestion_control", value, Validation::Rules::OneOf(naiveCongestionControls))) congestion_control = value;
             }
         }
 
         tls->enabled = true;
         if (query.hasQueryItem("sni")) tls->server_name = query.queryItemValue("sni", QUrl::FullyDecoded).trimmed();
-        if (query.hasQueryItem("tls_certificate")) tls->certificate = query.queryItemValue("tls_certificate", QUrl::FullyDecoded).split(",", Qt::SkipEmptyParts);
+        if (query.hasQueryItem("tls_certificate")) tls->certificate = Validation::Items(query.queryItemValue("tls_certificate", QUrl::FullyDecoded), Validation::Split::CommaOrNewline);
         if (query.hasQueryItem("tls_certificate_path")) tls->certificate_path = query.queryItemValue("tls_certificate_path", QUrl::FullyDecoded);
         if (query.hasQueryItem("tls_fragment")) {
-            tls->fragment = query.queryItemValue("tls_fragment", QUrl::FullyDecoded) == "true";
+            const auto value = query.queryItemValue("tls_fragment", QUrl::FullyDecoded);
+            tls->fragment_method = IsLinkFlagOn(value) || value == tlsFragmentSegment ? tlsFragmentSegment : QString();
             tls->fragment_unspecified = false;
         }
         tls->ech->ParseFromLink(link);
@@ -143,9 +146,14 @@ namespace Configs {
             if (object["udp_over_tcp"].isObject()) uot = object["udp_over_tcp"].toObject()["enabled"].toBool();
         }
         if (object.contains("quic")) quic = object["quic"].toBool();
+        ReadMemoryBytes(object, "stream_receive_window", stream_receive_window);
+        // The core's own migration of the deprecated QUIC-only window.
+        if (quic && !object.contains("connection_receive_window")) ReadMemoryBytes(object, "quic_session_receive_window", connection_receive_window);
+        else ReadMemoryBytes(object, "connection_receive_window", connection_receive_window);
+        ReadChecked(object, "connection_rotation_interval", connection_rotation_interval, Validation::Rules::Duration());
         if (object.contains("quic_congestion_control")) {
             const auto value = LegacyComboValue(object["quic_congestion_control"].toString(), naiveCongestionControls);
-            if (naiveKeep("quic_congestion_control", value, Validation::Rules::OneOf(naiveCongestionControls))) congestion_control = value;
+            if (KeepOnImport("quic_congestion_control", value, Validation::Rules::OneOf(naiveCongestionControls))) congestion_control = value;
         }
         if (object.contains("tls")) tls->ParseFromJson(naiveTLS(object["tls"].toObject(), true));
         return true;
@@ -161,6 +169,15 @@ namespace Configs {
         }
         if (const auto message = Checks::NaiveExtraHeaderNames(extra_headers); !message.isEmpty()) {
             issues << Validation::Issue{Validation::Severity::Warning, "extra_headers", message, {}};
+        }
+        for (const auto& [key, value] : {std::pair{QStringLiteral("stream_receive_window"), &stream_receive_window},
+                                         std::pair{QStringLiteral("connection_receive_window"), &connection_receive_window}}) {
+            if (const auto message = Validation::MemoryBytes(*value, true); !message.isEmpty()) {
+                issues << Validation::Issue{Validation::Severity::Error, key, message, *value};
+            }
+        }
+        if (const auto message = Validation::Duration(connection_rotation_interval); !message.isEmpty()) {
+            issues << Validation::Issue{Validation::Severity::Error, "connection_rotation_interval", message, connection_rotation_interval};
         }
     }
 
@@ -186,7 +203,7 @@ namespace Configs {
         }
         if (!tls->certificate.isEmpty()) query.addQueryItem("tls_certificate", queryText(tls->certificate.join(",")));
         if (!tls->certificate_path.isEmpty()) query.addQueryItem("tls_certificate_path", queryText(tls->certificate_path));
-        if (!tls->fragment_unspecified) query.addQueryItem("tls_fragment", tls->fragment ? "true" : "false");
+        if (!tls->fragment_unspecified) query.addQueryItem("tls_fragment", tls->fragment_method == tlsFragmentSegment ? "true" : "false");
 
         mergeUrlQuery(query, tls->ech->ExportToLink());
         mergeUrlQuery(query, outbound::ExportToLink());
@@ -204,6 +221,7 @@ namespace Configs {
         if (!password.isEmpty()) object["password"] = password;
         if (insecure_concurrency > 0) object["insecure_concurrency"] = insecure_concurrency;
         if (!extra_headers.isEmpty()) object["extra_headers"] = qStringListToJsonObject(extra_headers);
+        naiveTransportFields(object, *this, false);
         if (uot) object["udp_over_tcp"] = uot;
         if (quic) {
             object["quic"] = quic;
@@ -224,6 +242,7 @@ namespace Configs {
         if (!password.isEmpty()) object["password"] = password;
         if (insecure_concurrency > 0) object["insecure_concurrency"] = insecure_concurrency;
         if (!extra_headers.isEmpty()) object["extra_headers"] = qStringListToJsonObject(extra_headers);
+        naiveTransportFields(object, *this, true);
         if (uot) object["udp_over_tcp"] = uot;
         if (quic) {
             object["quic"] = quic;

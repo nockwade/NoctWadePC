@@ -79,7 +79,7 @@ private:
     Mode m_mode = Mode::Off;
     Lock m_lock = Lock::Hidden;
 
-    qreal m_morph = 0.0; // 0 = power, 1 = active check
+    qreal m_morph = 0.0; // 0 = idle, 1 = running emphasis
     qreal m_spin = 0.0;
     qreal m_dim = 1.0;
     qreal m_press = 0.0;

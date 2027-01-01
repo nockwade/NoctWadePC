@@ -14,15 +14,12 @@ import (
 	"github.com/sagernet/sing/common/bufio"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
-
-	"github.com/database64128/tfo-go/v2"
 )
 
 type slowOpenConn struct {
-	dialer      *tfo.Dialer
+	dialer      *DefaultDialer
 	ctx         context.Context
 	cancel      context.CancelFunc
-	netns       string
 	network     string
 	destination M.Socksaddr
 	conn        atomic.Pointer[net.TCPConn]
@@ -33,23 +30,17 @@ type slowOpenConn struct {
 	err         error
 }
 
-func DialSlowContext(dialer *tcpDialer, ctx context.Context, netns string, network string, destination M.Socksaddr) (net.Conn, error) {
-	if dialer.DisableTFO || N.NetworkName(network) != N.NetworkTCP {
-		// ExtendedTCPDialer.DialContext applies TLS fragmentation when enabled,
-		// and otherwise performs a plain dial (handling String/AddrString).
-		return dialer.DialContext(ctx, network, destination)
-	}
+func (d *DefaultDialer) newSlowOpenConn(ctx context.Context, network string, destination M.Socksaddr) *slowOpenConn {
 	dialCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	return &slowOpenConn{
-		dialer:      &tfo.Dialer{Dialer: dialer.Dialer, DisableTFO: dialer.DisableTFO},
+		dialer:      d,
 		ctx:         dialCtx,
 		cancel:      cancel,
-		netns:       netns,
 		network:     network,
 		destination: destination,
 		create:      make(chan struct{}),
 		done:        make(chan struct{}),
-	}, nil
+	}
 }
 
 func (c *slowOpenConn) Read(b []byte) (n int, err error) {
@@ -85,8 +76,12 @@ func (c *slowOpenConn) Write(b []byte) (n int, err error) {
 		return 0, os.ErrClosed
 	default:
 	}
-	conn, err := listener.ListenNetworkNamespace[net.Conn](c.ctx, c.netns, func() (net.Conn, error) {
-		return c.dialer.DialContext(c.ctx, c.network, c.destination.String(), b)
+	conn, err := listener.ListenNetworkNamespace[net.Conn](c.ctx, c.dialer.netns, func() (net.Conn, error) {
+		dialer, err := c.dialer.dialerFor(N.NetworkTCP, c.destination.IsIPv6())
+		if err != nil {
+			return nil, err
+		}
+		return dialer.DialContext(c.ctx, c.network, c.destination.String(), b)
 	})
 	if err != nil {
 		c.err = err

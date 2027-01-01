@@ -90,7 +90,7 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 	if err != nil {
 		return nil, err
 	}
-	clientOptions.SharedUDPSocket = options.Detour != ""
+	clientOptions.SharedUDPSocket = options.Detour.Tag != ""
 	client, err := dnstt.NewClient(clientOptions)
 	if err != nil {
 		if system != nil {

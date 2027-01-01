@@ -55,7 +55,8 @@ namespace {
         PostNotice({NoticeLevel::Warning, QObject::tr("IPv4 forwarding breaks Tun mode"),
                     QObject::tr("IPv4 forwarding is on for the network adapter \"%1\", usually because Mobile Hotspot or Internet Connection Sharing is sharing it.\n\n"
                                 "Windows then ignores the adapter binding that keeps NoctWadePC's own connections out of the Tun, so they loop back into it and fail.\n\n"
-                                "To fix this, share the hotspot from the noctwade-tun adapter instead of \"%1\" (Settings > Mobile hotspot > Share my internet connection from), or turn the hotspot off while using Tun mode.")
+                                "To fix this, share the hotspot from the noctwade-tun adapter instead of \"%1\" (Settings > Mobile hotspot > Share my internet connection from), or turn the hotspot off while using Tun mode.\n\n"
+                                "If noctwade-tun is missing from Windows Settings, see https://throneproj.github.io/guides/recipes/#hotspot for the workaround.")
                         .arg(adapter)});
     }
 
@@ -465,13 +466,17 @@ namespace Engine {
         if ((attempt == 0 && !m_probing) || gen != m_acceptedGen || m_state != CoreState::Connected || exiting()) return;
         // A dropped channel means the core is exiting (it never redials); its exit report settles the pending start.
         if (!ok && !API::defaultClient->IsConnected()) return;
+        bool retryGrant = false;
         // On failure the old answer stays cached, as IsAdmin(true) keeps it.
         if (ok) {
             Configs::SetKnownAdmin(privileged);
             if (coreSupervisorProbeReply) Configs::SetKnownCapabilities(*coreSupervisorProbeReply);
             QMutexLocker lock(&m_processMutex);
             const bool throughGrant = m_process && m_process->generation.load() == gen && m_process->through_grant.load();
-            Sys::CoreElevation::NoteCoreReport(throughGrant, privileged);
+            if (privileged) m_grantRetries = 0;
+            // Not noted yet: GrantIneffective() would send a Tun request in the meantime to "Restart as administrator".
+            retryGrant = attempt == 0 && throughGrant && !privileged && m_grantRetries < kGrantRetries;
+            if (!retryGrant) Sys::CoreElevation::NoteCoreReport(throughGrant, privileged);
         }
         if (ok && coreSupervisorProbeReply && coreSupervisorProbeReply->corePid > 0) {
             QMutexLocker lock(&m_processMutex);
@@ -490,9 +495,25 @@ namespace Engine {
             });
         }
         if (attempt > 0) return;
+        if (retryGrant) {
+            ++m_grantRetries;
+            const int delayMs = kGrantRetryDelayMs * m_grantRetries;
+            LOG_WARN(QString("elevated core: the core runs without administrator rights although they are granted; starting it again in %1 s (%2/%3)")
+                         .arg(delayMs / 1000).arg(m_grantRetries).arg(kGrantRetries));
+            QTimer::singleShot(delayMs, this, [this, gen] { retryGrantedCore(gen); });
+            return;
+        }
         // Before the emit: a start from a coreStarted slot would otherwise wait for a second coreStarted.
         m_probing = false;
         emitCoreStarted();
+    }
+
+    void CoreSupervisor::retryGrantedCore(quint64 gen) {
+        // m_probing still holds the start this core was to take; beginRestart() leaves m_startWhenUp for the next one.
+        if (!m_probing || gen != m_acceptedGen || m_state != CoreState::Connected || exiting()) return;
+        beginRestart();
+        MW_show_log("[Warn] " + QObject::tr("Restarting the core ..."));
+        postProcessRestart();
     }
 
     void CoreSupervisor::emitCoreStarted() {

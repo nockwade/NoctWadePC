@@ -13,7 +13,6 @@ import (
 	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/logger"
-	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 
 	"golang.org/x/net/http2"
@@ -104,15 +103,7 @@ func newResolverOptions(ctx context.Context, logger logger.ContextLogger, option
 	if host == "" {
 		host = options.Server
 	}
-	destinationAddress := M.ParseSocksaddrHostPort(host, resolver.Server.Port)
-	destinationURL := url.URL{Scheme: "https"}
-	if resolver.Server.Port != 443 {
-		destinationURL.Host = destinationAddress.String()
-	} else if destinationAddress.IsIPv6() {
-		destinationURL.Host = "[" + destinationAddress.AddrString() + "]"
-	} else {
-		destinationURL.Host = destinationAddress.AddrString()
-	}
+	destinationURL := url.URL{Scheme: "https", Host: badhttp.FormatHostPort(host, resolver.Server.Port, 443)}
 	path := options.Path
 	if path == "" {
 		path = "/dns-query"

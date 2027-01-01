@@ -14,7 +14,7 @@ namespace Configs
 {
     inline QStringList vPacketEncoding = {"", "packetaddr", "xudp"};
 
-    // openvpn/openconnect/ikev2 main profile: ignore the pushed resolvers, use them for the names they claim, or also for every remote query.
+    // openvpn/openconnect/ikev2/sstp/netbird main profile: ignore the pushed resolvers, use them for the names they claim, or also for every remote query.
     inline constexpr auto kTunnelDnsNone = "none";
     inline constexpr auto kTunnelDnsPrefer = "prefer";
     inline constexpr auto kTunnelDnsStrict = "strict";
@@ -146,6 +146,9 @@ namespace Configs
 
         virtual bool LimitedTLS() { return false; }
 
+        // Build sends plain TLS even when the profile holds a REALITY key.
+        virtual bool DropsReality() { return false; }
+
         virtual bool HasQUIC() { return false; }
 
         virtual std::shared_ptr<TLS> GetTLS() { return std::make_shared<TLS>(); }
@@ -203,4 +206,7 @@ namespace Configs
 
     // Whether outbound::Build emits the dialer-level ("custom") TLS fragment, which also drops tcp_fast_open.
     bool CustomFragmentApplies(outbound& out);
+    // Whether the core dials this outbound with TLS disorder, which needs a direct TCP connection: outbound::Build drops
+    // tcp_fast_open for it, and it fails behind another proxy.
+    bool TlsDisorderApplies(outbound& out);
 }

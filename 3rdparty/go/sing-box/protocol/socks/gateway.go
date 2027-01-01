@@ -15,10 +15,6 @@ import (
 
 var errNoGateway = E.New("socks: no gateway on the default network")
 
-type gatewayProvider interface {
-	DefaultGateways() []netip.Addr
-}
-
 var _ N.Dialer = (*gatewayDialer)(nil)
 
 type gatewayDialer struct {
@@ -55,15 +51,11 @@ func (d *gatewayDialer) rewrite(network string, destination M.Socksaddr) (M.Sock
 	if !isGatewayDestination(network, destination, d.server) {
 		return destination, nil
 	}
-	provider, loaded := d.networkManager.(gatewayProvider)
-	if !loaded {
+	defaultInterface := d.networkManager.DefaultNetworkInterface()
+	if defaultInterface == nil {
 		return M.Socksaddr{}, errNoGateway
 	}
-	var interfaceIndex int
-	if defaultInterface := d.networkManager.DefaultNetworkInterface(); defaultInterface != nil {
-		interfaceIndex = defaultInterface.Index
-	}
-	gateway, found := selectGateway(provider.DefaultGateways(), interfaceIndex)
+	gateway, found := selectGateway(d.networkManager.GatewayAddresses(defaultInterface.Index), defaultInterface.Index)
 	if !found {
 		return M.Socksaddr{}, errNoGateway
 	}

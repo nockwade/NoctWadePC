@@ -31,9 +31,11 @@ message Account {
 }
 
 message Multiplex {
-  int32 concurrency = 1;
-  int32 xudpConcurrency = 2;
+  int32 maxInnerConns = 1;
+  int32 xudpMaxInnerConns = 2;
   string xudpProxyUDP443 = 3;
-  // Max number of Multiplex connections, once reached new streams join the least busy one.
-  int32 maxConnections = 4;
+  int32 maxReuseTimes = 4;
+  int32 xudpMaxReuseTimes = 5;
+  // Limits the connections of each pool: once reached, new streams join the least busy one.
+  int32 maxConnections = 6;
 }

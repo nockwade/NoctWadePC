@@ -143,9 +143,6 @@ func newTLSClientProtection(options ClientOptions) (tlsControlProtection, []byte
 }
 
 func (c *tlsClient) Initialize(ctx context.Context) error {
-	if c.packetConnection != nil {
-		return nil
-	}
 	sessionContext, cancelSession := context.WithCancel(ctx)
 	c.access.Lock()
 	c.sessionContext = sessionContext
@@ -176,13 +173,10 @@ func (c *tlsClient) Initialize(ctx context.Context) error {
 		cancelSession()
 		return sessionErr
 	}
-	return nil
+	return c.handshake()
 }
 
-func (c *tlsClient) Start() error {
-	if c.packetConnection == nil || c.sessionContext == nil {
-		return ErrDataChannelNotReady
-	}
+func (c *tlsClient) handshake() error {
 	// Upstream tls_process (ssl.c) bounds the whole S_INITIAL..S_ACTIVE
 	// exchange with the key_state's must_negotiate stamp, so the HARD_RESET
 	// round trip, the TLS negotiation and the key-method exchange share one
@@ -287,11 +281,16 @@ func (c *tlsClient) Start() error {
 	keepalive.markActivity(true, true)
 	keepalive.resetInactivityTimer()
 	c.installInitialDataCodec(initialCodec, selectedCipher, c.options.Timing.RenegotiationBytes, c.options.Timing.RenegotiationPackets)
-	c.setReady(true)
-	c.tunnel.publish(TunnelConfigurationEventInitial)
-	c.tunnel.startLoop(c.controlMessageLoop)
-	c.tunnel.startLoop(keepalive.runLoop)
+	c.access.Lock()
+	c.ready = true
+	c.access.Unlock()
 	return nil
+}
+
+func (c *tlsClient) Start() {
+	c.tunnel.publish(TunnelConfigurationEventInitial)
+	c.tunnel.loops.Go(c.controlMessageLoop)
+	c.tunnel.loops.Go(c.keepalive.runLoop)
 }
 
 func (c *tlsClient) Done() <-chan error {
@@ -314,15 +313,11 @@ func (c *tlsClient) Close() error {
 	return c.tlsPeerSession.close(c.sendExplicitExitNotifyIfRequested)
 }
 
-func (c *tlsClient) setReady(ready bool) {
+func (c *tlsClient) finish(err error) {
 	c.access.Lock()
-	c.ready = ready
+	c.ready = false
 	c.access.Unlock()
 	c.tunnel.signalStateChanged()
-}
-
-func (c *tlsClient) finish(err error) {
-	c.setReady(false)
 	c.authentication.clearChallengeOwnedBy(c)
 	c.doneOnce.Do(func() {
 		c.done <- err
@@ -440,6 +435,9 @@ type tlsClientKeyExchange struct {
 
 // Upstream tls_process (ssl.c) keeps the client key-method order during soft reset.
 func (c *tlsClient) exchangeKeyMethod(connection *tls.Conn, mustNegotiate time.Time, renegotiating bool) (*tlsClientKeyExchange, error) {
+	if err := c.sessionContext.Err(); err != nil {
+		return nil, err
+	}
 	clientKeySource, err := generateTLSKeyMethodKeySource(true)
 	if err != nil {
 		return nil, err
@@ -467,6 +465,9 @@ func (c *tlsClient) exchangeKeyMethod(connection *tls.Conn, mustNegotiate time.T
 			}
 			return nil, E.Extend(ErrHandshakeTimeout, "key method exchange")
 		}
+		return nil, err
+	}
+	if err := c.sessionContext.Err(); err != nil {
 		return nil, err
 	}
 	if isAuthFailedPayload(record) {

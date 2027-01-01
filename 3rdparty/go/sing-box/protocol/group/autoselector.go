@@ -219,9 +219,13 @@ type AutoSelector struct {
 	balanceMode     string
 	balanceInterval time.Duration
 	dialRetries     int
+	poolSize        int
+	idleTimeout     time.Duration
 
 	strategy       string
+	tiers          [][]string
 	priority       map[string]int
+	warm           []option.AutoSelectorWarmEntry
 	failbackChecks int
 	failbackDelay  time.Duration
 
@@ -230,6 +234,9 @@ type AutoSelector struct {
 	replyTimeout  time.Duration
 	sites         map[string]*siteRecord
 	sitesPrunedAt time.Time
+
+	stallCheck    bool
+	stallChecking bool
 
 	interruptGroup               *interrupt.Group
 	attachedGroup                *interrupt.Group
@@ -246,6 +253,13 @@ type AutoSelector struct {
 	activeSet  map[string]bool
 	benchOrder []string
 	benchIdx   int
+
+	// Nil unless the group is pooled.
+	pool         []string
+	poolStart    int
+	searching    bool
+	lastSearchAt time.Time
+	lastActive   common.TypedValue[time.Time]
 
 	selectedTCP common.TypedValue[adapter.Outbound]
 	selectedUDP common.TypedValue[adapter.Outbound]
@@ -285,28 +299,18 @@ type AutoSelector struct {
 }
 
 func NewAutoSelector(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.AutoSelectorOutboundOptions) (adapter.Outbound, error) {
-	if len(options.Outbounds) == 0 {
-		return nil, E.New("missing tags")
-	}
-	var priority map[string]int
 	switch options.Strategy {
-	case "", StrategyLatency:
-	case StrategyPriority:
-		var err error
-		priority, err = memberPriority(options.Outbounds, options.Tiers)
-		if err != nil {
-			return nil, err
-		}
+	case "", StrategyLatency, StrategyPriority:
 	default:
 		return nil, E.New("unknown strategy: ", options.Strategy)
 	}
-	dependencies := options.Outbounds
-	if options.Upstream != "" {
-		dependencies = append(slices.Clone(options.Outbounds), options.Upstream)
+	tags, err := bindMembers(ctx, options.Outbounds)
+	if err != nil {
+		return nil, err
 	}
 	groupCtx, cancel := context.WithCancel(ctx)
 	s := &AutoSelector{
-		Adapter:                      outbound.NewAdapter(C.TypeAutoSelector, tag, []string{N.NetworkTCP, N.NetworkUDP}, dependencies),
+		Adapter:                      outbound.NewAdapter(C.TypeAutoSelector, tag, []string{N.NetworkTCP, N.NetworkUDP}, nil),
 		ctx:                          groupCtx,
 		cancel:                       cancel,
 		outbound:                     service.FromContext[adapter.OutboundManager](ctx),
@@ -314,8 +318,7 @@ func NewAutoSelector(ctx context.Context, router adapter.Router, logger log.Cont
 		pause:                        service.FromContext[pause.Manager](ctx),
 		history:                      service.PtrFromContext[urltest.HistoryStorage](ctx),
 		logger:                       logger,
-		tags:                         options.Outbounds,
-		upstreamTag:                  options.Upstream,
+		tags:                         tags,
 		link:                         options.URL,
 		connectURL:                   options.ConnectivityURL,
 		interval:                     time.Duration(options.Interval),
@@ -332,20 +335,41 @@ func NewAutoSelector(ctx context.Context, router adapter.Router, logger log.Cont
 		balanceMode:                  options.BalanceMode,
 		balanceInterval:              time.Duration(options.BalanceInterval),
 		dialRetries:                  options.DialRetries,
+		poolSize:                     options.PoolSize,
+		idleTimeout:                  time.Duration(options.IdleTimeout),
 		strategy:                     options.Strategy,
-		priority:                     priority,
+		tiers:                        make([][]string, len(options.Tiers)),
+		warm:                         options.Warm,
 		failbackChecks:               options.FailbackChecks,
 		failbackDelay:                time.Duration(options.FailbackDelay),
+		stallCheck:                   options.StallCheck,
 		interruptGroup:               interrupt.NewGroup(),
 		attachedGroup:                interrupt.NewGroup(),
 		interruptExternalConnections: options.InterruptExistConnections,
-		members:                      make(map[string]*memberHealth, len(options.Outbounds)),
-		outbounds:                    make(map[string]adapter.Outbound, len(options.Outbounds)),
-		handles:                      make(map[string]adapter.Outbound, len(options.Outbounds)),
+		members:                      make(map[string]*memberHealth, len(tags)),
+		outbounds:                    make(map[string]adapter.Outbound, len(tags)),
+		handles:                      make(map[string]adapter.Outbound, len(tags)),
 		activeSet:                    make(map[string]bool),
 		recentDialFails:              make(map[string]time.Time),
 		kick:                         make(chan struct{}, 1),
 		close:                        make(chan struct{}),
+	}
+	err = adapter.BindOutboundReference(ctx, options.Upstream, &s.upstreamTag)
+	if err != nil {
+		return nil, E.Cause(err, "upstream")
+	}
+	err = adapter.BindOutboundReference(ctx, options.Pinned, &s.pinnedTag)
+	if err != nil {
+		return nil, E.Cause(err, "pinned")
+	}
+	for i, tier := range options.Tiers {
+		s.tiers[i] = make([]string, len(tier))
+		for j, reference := range tier {
+			err = adapter.BindOutboundReference(ctx, reference, &s.tiers[i][j])
+			if err != nil {
+				return nil, E.Cause(err, "tiers[", i, "][", j, "]")
+			}
+		}
 	}
 	if options.Passive != nil && options.Passive.Enabled {
 		s.passive = true
@@ -361,7 +385,18 @@ func NewAutoSelector(ctx context.Context, router adapter.Router, logger log.Cont
 		s.baselines = append(s.baselines, time.Duration(baseline))
 	}
 	s.applyDefaults()
+	return s, nil
+}
 
+// initializeMembers fills what is keyed by member tag, once every reference is resolved to one.
+func (s *AutoSelector) initializeMembers() error {
+	if s.strategy == StrategyPriority {
+		priority, err := memberPriority(s.tags, s.tiers)
+		if err != nil {
+			return err
+		}
+		s.priority = priority
+	}
 	// Just past the passiveProbeStretch an active member may go unprobed, so a left network's results expire quickly.
 	validity := s.interval * (passiveProbeStretch + 1)
 	if benchValidity := s.benchInterval * 2; benchValidity > validity {
@@ -371,13 +406,11 @@ func NewAutoSelector(ctx context.Context, router adapter.Router, logger log.Cont
 		validity = benchValidity
 	}
 	for _, memberTag := range s.tags {
-		if _, exists := s.members[memberTag]; exists {
-			continue
-		}
 		s.members[memberTag] = newMemberHealth(memberTag, s.sampling, validity)
 	}
 	now := time.Now()
-	s.restoreWarm(options.Warm, now)
+	s.lastActive.Store(now)
+	s.restoreWarm(s.warm, now)
 	// Replayed samples feed the average and the first pick, but never count as a best time.
 	for _, health := range s.members {
 		health.networkAt = now
@@ -385,11 +418,14 @@ func NewAutoSelector(ctx context.Context, router adapter.Router, logger log.Cont
 	// Silently dropped when it names a member this build no longer contains —
 	// the pool is rebuilt from a ranked list and the pinned server may simply
 	// not have made the cut this time.
-	if common.Contains(s.tags, options.Pinned) {
-		s.pinnedTag = options.Pinned
+	if !common.Contains(s.tags, s.pinnedTag) {
+		s.pinnedTag = ""
 	}
 	s.benchOrder = append(s.benchOrder, s.tags...)
-	return s, nil
+	if s.poolSize > 0 {
+		s.setPoolLocked(0)
+	}
+	return nil
 }
 
 // restoreWarm replays the caller's saved health as a single aged sample per
@@ -495,6 +531,7 @@ func (s *AutoSelector) applyDefaults() {
 	if s.replyTimeout <= 0 {
 		s.replyTimeout = passiveReplyTimeout
 	}
+	s.poolSize = max(s.poolSize, 0)
 }
 
 // memberPriority maps each member to the index of the first tier listing it.
@@ -548,6 +585,10 @@ func (s *AutoSelector) Start(stage adapter.StartStage, scope *adapter.Scope) err
 }
 
 func (s *AutoSelector) start() error {
+	err := s.initializeMembers()
+	if err != nil {
+		return err
+	}
 	for i, tag := range s.tags {
 		detour, loaded := s.outbound.Outbound(tag)
 		if !loaded {
@@ -571,8 +612,9 @@ func (s *AutoSelector) start() error {
 	s.access.Lock()
 	// The caller's ordering is the ranking prior: seed with it so a selection
 	// exists before the first probe lands.
-	s.ranked = make([]*rankedNode, 0, len(s.tags))
-	for _, tag := range s.tags {
+	pool := s.poolTags()
+	s.ranked = make([]*rankedNode, 0, len(pool))
+	for _, tag := range pool {
 		s.ranked = append(s.ranked, &rankedNode{tag: tag, tier: tierUntested})
 	}
 	s.refreshActiveSetLocked()
@@ -603,7 +645,7 @@ func (s *AutoSelector) start() error {
 	var restored adapter.Outbound
 	if s.Tag() != "" {
 		if cacheFile := service.FromContext[adapter.CacheFile](s.ctx); cacheFile != nil {
-			if selected := cacheFile.LoadSelected(s.Tag()); selected != "" {
+			if selected := cacheFile.LoadSelected(s.Tag()); common.Contains(pool, selected) {
 				restored = s.outbounds[selected]
 			}
 		}
@@ -615,7 +657,7 @@ func (s *AutoSelector) start() error {
 	if common.Contains(restored.Network(), N.NetworkUDP) {
 		s.setSelected(restored, N.NetworkUDP, "initial")
 	} else {
-		for _, tag := range s.tags {
+		for _, tag := range pool {
 			if detour := s.outbounds[tag]; common.Contains(detour.Network(), N.NetworkUDP) {
 				s.setSelected(detour, N.NetworkUDP, "initial")
 				break
@@ -643,6 +685,13 @@ func (s *AutoSelector) All() []string {
 	return s.tags
 }
 
+func (s *AutoSelector) Dependencies() []string {
+	if s.upstreamTag == "" {
+		return s.tags
+	}
+	return append(slices.Clone(s.tags), s.upstreamTag)
+}
+
 // Selected is what the router resolves this group to for every connection. A plain member is returned as a
 // memberHandle, so routed connections are still dialed by the group and keep inline failover, dial cooldowns and
 // balancing. Nested groups and flow outbounds are returned as they are: the router has to keep resolving through
@@ -662,6 +711,7 @@ func (s *AutoSelector) Selected(network string) adapter.Outbound {
 // connection before dialing it, so the interrupt that follows a successful failover must leave attached ones alone,
 // or it would close the very connection that failover just rescued.
 func (s *AutoSelector) AttachConnection(closer io.Closer) func() {
+	s.touch()
 	return s.attachedGroup.Add(closer, true)
 }
 
@@ -718,6 +768,9 @@ func (s *AutoSelector) SelectOutbound(tag string) bool {
 	}
 	s.access.Lock()
 	s.pinnedTag = tag
+	if s.poolSize > 0 {
+		s.setPoolLocked(s.poolStart)
+	}
 	s.access.Unlock()
 
 	s.setSelected(detour, N.NetworkTCP, "pinned by user")
@@ -740,6 +793,10 @@ func (s *AutoSelector) pinnedFor(network string, byTag map[string]*rankedNode) a
 	if !loaded || node.tier != tierHealthy || node.suspect {
 		return nil
 	}
+	if node.unproven && s.members[s.pinnedTag].stall.step > 0 {
+		// It froze before, so it has to pass a check to come back.
+		return nil
+	}
 	detour, loaded := s.outbounds[s.pinnedTag]
 	if !loaded || !common.Contains(detour.Network(), network) {
 		return nil
@@ -753,7 +810,9 @@ func (s *AutoSelector) loop() {
 	// Probe the active set straight away so the first pick is informed rather
 	// than inherited from the ranking prior.
 	lastRound := time.Now()
-	s.runRound(true)
+	if !s.runRound(true) {
+		s.search(lastRound)
+	}
 
 	ticker := time.NewTicker(s.interval)
 	defer ticker.Stop()
@@ -771,7 +830,7 @@ func (s *AutoSelector) loop() {
 			urgent = true
 		case <-ticker.C:
 		}
-		if s.isSuspended() {
+		if s.isSuspended() || s.isIdle() {
 			// The recovery goroutine owns probing while suspended.
 			continue
 		}
@@ -783,8 +842,11 @@ func (s *AutoSelector) loop() {
 			continue
 		}
 		lastRound = now
-		s.runRound(urgent)
+		answered := s.runRound(urgent)
 		s.sweepStale()
+		if !answered {
+			s.search(now)
+		}
 		s.access.Lock()
 		s.nextRoundAt = time.Now().Add(s.interval)
 		s.access.Unlock()
@@ -822,6 +884,7 @@ func (s *AutoSelector) InterfaceUpdated(_ context.Context) {
 	if s.started && s.observeNetworkLocked(index, environment) {
 		for _, health := range s.members {
 			health.networkAt = now
+			health.stall = stallHealth{}
 		}
 		s.sweepPending = true
 	}
@@ -883,7 +946,7 @@ func (s *AutoSelector) watchLoop() {
 			return
 		case <-ticker.C:
 		}
-		if s.isSuspended() {
+		if s.isSuspended() || s.isIdle() {
 			continue
 		}
 		now := time.Now()
@@ -1048,17 +1111,19 @@ type probeResult struct {
 	startedAt time.Time
 }
 
-func (s *AutoSelector) runRound(urgent bool) {
+// runRound reports false only when it probed members and none answered.
+func (s *AutoSelector) runRound(urgent bool) bool {
 	batch := s.roundBatch(urgent)
 	if len(batch) == 0 {
-		return
+		return true
 	}
 	startedAt := time.Now()
 	results := s.probeBatch(batch, urgent)
 	if len(results) == 0 {
-		return
+		return true
 	}
 	s.commitRound(results, startedAt)
+	return s.answered(results)
 }
 
 // sweepStale probes every member not yet probed since the last network change. The urgent round after a change only
@@ -1268,7 +1333,8 @@ func (s *AutoSelector) commitRound(results []probeResult, startedAt time.Time) {
 		case s.networkInterfaceDown():
 			outage = true
 		case succeeded == 0 && localErrors*2 >= failed:
-			outage = true
+			// A pooled group reaches members nobody has tested, and one behind a missing address family fails like a dead link.
+			outage = s.poolSize == 0 || !s.connectivityOK(true)
 		case succeeded == 0 && failed >= outageProbeQuorum:
 			// A whole round failing is suspicious but not proof — a subscription
 			// can genuinely expire. Only an independent check may conclude.
@@ -1424,20 +1490,25 @@ func (s *AutoSelector) enterSuspended(now time.Time, since time.Time) {
 	s.suspended = true
 	s.suspendedSince = now
 	since = rollbackSince(now, since)
-	rolledSamples := 0
-	rolledCooldowns := 0
-	for _, health := range s.members {
-		rolledSamples += health.rollbackFailuresSince(since)
-		if health.clearCooldownSince(since) {
-			rolledCooldowns++
-		}
-	}
-	s.rollbackPassiveLocked(since)
+	rolledSamples, rolledCooldowns := s.rollbackLocked(since)
 	s.access.Unlock()
 
 	s.logger.Warn("auto-selector: local network is down, suspending health checks (rolled back ",
 		rolledSamples, " samples, ", rolledCooldowns, " cooldowns)")
 	go s.recoveryLoop()
+}
+
+// rollbackLocked erases what was held against the members from since onward and reports how much that was.
+func (s *AutoSelector) rollbackLocked(since time.Time) (samples int, cooldowns int) {
+	for _, health := range s.members {
+		samples += health.rollbackFailuresSince(since)
+		if health.clearCooldownSince(since) {
+			cooldowns++
+		}
+		health.stall.rollbackSince(since)
+	}
+	s.rollbackPassiveLocked(since)
+	return
 }
 
 // recoveryLoop runs only while suspended, polling the local network far more
@@ -1465,6 +1536,9 @@ func (s *AutoSelector) recoveryLoop() {
 		}
 		if !s.isSuspended() {
 			return
+		}
+		if s.isIdle() {
+			continue
 		}
 		now := time.Now()
 		if !sleepDue(lastIteration, now, recoveryInterval, sleepRecoveryInterval) {
@@ -1574,9 +1648,10 @@ func (s *AutoSelector) evaluateLocked(now time.Time) {
 			carrying = append(carrying, detour.Tag())
 		}
 	}
-	nodes := make([]*rankedNode, 0, len(s.tags))
-	byTag := make(map[string]*rankedNode, len(s.tags))
-	for _, tag := range s.tags {
+	pool := s.poolTags()
+	nodes := make([]*rankedNode, 0, len(pool))
+	byTag := make(map[string]*rankedNode, len(pool))
+	for _, tag := range pool {
 		health, loaded := s.members[tag]
 		if !loaded {
 			continue
@@ -1586,17 +1661,9 @@ func (s *AutoSelector) evaluateLocked(now time.Time) {
 		if stats.Min > 0 && common.Contains(carrying, tag) {
 			node.latency = stats.Min
 		}
-		switch {
-		case health.inCooldown(now):
-			node.tier = tierCooldown
-		case stats.All == 0:
-			node.tier = tierUntested
-		case !stats.Alive():
-			node.tier = tierDead
-		default:
-			node.tier = tierHealthy
-		}
+		node.tier = health.tier(stats, now)
 		node.slow = s.maxRTT > 0 && node.tier == tierHealthy && node.latency >= s.maxRTT
+		node.unproven = s.stallCheck && !health.stall.passed()
 		if s.passive {
 			node.suspect = health.passive.suspect(now)
 		}
@@ -1638,6 +1705,7 @@ func (s *AutoSelector) evaluateLocked(now time.Time) {
 	}
 	s.updateSelectionLocked(qualified, byTag, now)
 	s.refreshActiveSetLocked()
+	s.checkStallsLocked(byTag, now)
 }
 
 func (s *AutoSelector) qualifies(node *rankedNode) bool {
@@ -1698,19 +1766,35 @@ func (s *AutoSelector) updateNetworkSelectionLocked(network string, qualified []
 		}
 	}
 	current := s.selectedFor(network)
+	currentTier := tierCooldown
+	if current != nil {
+		if node, loaded := byTag[current.Tag()]; loaded {
+			currentTier = node.tier
+		}
+	}
+
+	// Traffic only moves to members that passed the stall check. While none has, one that still answers keeps it.
+	proven := common.Filter(candidates, func(node *rankedNode) bool { return !node.unproven })
+	if len(proven) > 0 {
+		candidates = proven
+	} else if len(candidates) > 0 && (currentTier == tierHealthy || currentTier == tierStalled) {
+		return
+	}
 
 	if len(candidates) == 0 {
 		// Nothing qualified for this network. Keep whatever we have if it still
 		// looks usable, else fall back to the best ranked member that supports
 		// it, however poor.
-		if current != nil {
-			if node, loaded := byTag[current.Tag()]; loaded && node.tier == tierHealthy {
-				return
-			}
+		if currentTier == tierHealthy {
+			return
 		}
 		for _, node := range s.ranked {
 			if node.tier == tierCooldown {
 				continue
+			}
+			if currentTier == tierStalled && node.tier != tierHealthy {
+				// It still answers, which is as much as the rest can promise.
+				return
 			}
 			if detour, loaded := s.outbounds[node.tag]; loaded && common.Contains(detour.Network(), network) {
 				s.setSelectedLocked(detour, network, "fallback: no qualified member", now, true)
@@ -1926,16 +2010,20 @@ func (s *AutoSelector) pickBalancedLocked(network string, tried map[string]bool,
 	return candidates[rand.Intn(len(candidates))]
 }
 
-// balanceSetLocked is what balancing spreads over: the qualified members, kept to the tier in use under the
-// priority strategy so traffic never leaks into a lower one.
+// balanceSetLocked is what balancing spreads over: the qualified members, only those that passed the stall check once
+// any has, kept to the tier in use under the priority strategy so traffic never leaks into a lower one.
 func (s *AutoSelector) balanceSetLocked(network string) []string {
+	qualified := s.qualified
+	if proven := common.Filter(qualified, func(tag string) bool { return s.members[tag].stall.passed() }); len(proven) > 0 {
+		qualified = proven
+	}
 	current := s.selectedFor(network)
 	if s.strategy != StrategyPriority || current == nil {
-		return s.qualified
+		return qualified
 	}
 	top := s.priority[current.Tag()]
-	members := make([]string, 0, len(s.qualified))
-	for _, tag := range s.qualified {
+	members := make([]string, 0, len(qualified))
+	for _, tag := range qualified {
 		if s.priority[tag] == top {
 			members = append(members, tag)
 		}
@@ -2067,6 +2155,7 @@ func (s *AutoSelector) DialContext(ctx context.Context, network string, destinat
 	default:
 		return nil, E.Extend(N.ErrUnknownNetwork, network)
 	}
+	s.touch()
 	tried := make(map[string]bool, s.dialRetries+1)
 	var site string
 	if s.passive {
@@ -2101,6 +2190,7 @@ func (s *AutoSelector) DialContext(ctx context.Context, network string, destinat
 }
 
 func (s *AutoSelector) ListenPacket(ctx context.Context, destination M.Socksaddr) (net.PacketConn, error) {
+	s.touch()
 	tried := make(map[string]bool, s.dialRetries+1)
 	var site string
 	if s.passive {
@@ -2161,13 +2251,21 @@ func (h *memberHandle) ListenPacket(ctx context.Context, destination M.Socksaddr
 	return h.selector.ListenPacket(ctx, destination)
 }
 
+func (h *memberHandle) IPOnly(metadata *adapter.InboundContext) bool {
+	outbound, isIPOnly := h.Outbound.(adapter.IPOnlyOutbound)
+	return isIPOnly && outbound.IPOnly(metadata)
+}
+
 // ------------------------------------------------------------ inspection ---
 
 // URLTest forces a full sweep of every member and reports the delays, satisfying
 // adapter.URLTestGroup so the clash API can drive it.
 func (s *AutoSelector) URLTest(ctx context.Context) (map[string]uint16, error) {
+	s.access.Lock()
+	pool := s.poolTags()
+	s.access.Unlock()
 	startedAt := time.Now()
-	results := s.probeBatch(s.tags, true)
+	results := s.probeBatch(pool, true)
 	s.commitRound(results, startedAt)
 	delays := make(map[string]uint16, len(results))
 	for _, result := range results {
@@ -2189,10 +2287,18 @@ func (s *AutoSelector) PerformUpdateCheck() {
 }
 
 func (s *AutoSelector) CheckOutbounds() {
+	s.access.Lock()
+	pool := s.poolTags()
+	s.lastSearchAt = time.Time{}
+	s.access.Unlock()
+	s.touch()
 	go func() {
 		startedAt := time.Now()
-		results := s.probeBatch(s.tags, true)
+		results := s.probeBatch(pool, true)
 		s.commitRound(results, startedAt)
+		if s.poolSize > 0 && !s.answered(results) {
+			s.requestRound()
+		}
 	}()
 }
 
@@ -2235,13 +2341,16 @@ func (s *AutoSelector) Status() AutoSelectorStatus {
 		NextRoundAt:      s.nextRoundAt,
 		LastSwitchAt:     s.lastSwitchAt,
 		LastSwitchReason: s.lastSwitchReason,
-		Members:          make([]AutoSelectorMemberStatus, 0, len(s.ranked)),
 	}
 	switch {
 	case s.suspended:
 		status.Phase = "suspended"
 	case !s.started:
 		status.Phase = "starting"
+	case s.isIdle():
+		status.Phase = "idle"
+	case s.searching:
+		status.Phase = "searching"
 	case s.roundsCompleted == 0:
 		status.Phase = "probing"
 	default:
@@ -2253,7 +2362,9 @@ func (s *AutoSelector) Status() AutoSelectorStatus {
 		}
 	}
 
-	for rank, node := range s.ranked {
+	nodes := s.reportedLocked(now)
+	status.Members = make([]AutoSelectorMemberStatus, 0, len(nodes))
+	for rank, node := range nodes {
 		health, loaded := s.members[node.tag]
 		if !loaded {
 			continue

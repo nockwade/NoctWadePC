@@ -15,7 +15,6 @@
 #include "include/database/entities/RouteProfile.h"
 
 QT_BEGIN_NAMESPACE
-class QButtonGroup;
 namespace Ui {
     class DialogManageRoutes;
 }
@@ -32,6 +31,9 @@ public:
 
     ~DialogManageRoutes() override;
 
+    // For import prompts: those servers would see every query made while the profile is in use.
+    static QString DnsNote(const Configs::RouteDns& dns);
+
 private:
     Ui::DialogManageRoutes *ui;
 
@@ -41,9 +43,6 @@ private:
     Engine::EditLock routesLock{Engine::EditTarget::Routes};
 
     Configs::SettingsValues snapshot_;
-
-    // Button ids are Configs::ExitThrough values.
-    QButtonGroup *exitButtons = nullptr;
 
     RouteItem* routeChainWidget;
 

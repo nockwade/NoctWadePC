@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QFrame>
 #include <QGuiApplication>
+#include <QInputDevice>
 #include <QInputMethod>
 #include <QInputMethodQueryEvent>
 #include <QKeyEvent>
@@ -17,20 +18,25 @@
 #include <QScrollBar>
 #include <QSortFilterProxyModel>
 #include <QStandardItemModel>
+#include <QStyle>
+#include <QStyleOption>
 #include <QTabBar>
+#include <QTabWidget>
 #include <QTextDocument>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 #include <functional>
 #include <utility>
 
 #include "include/configs/sub/GroupUpdater.hpp"
 #include "include/database/GroupsRepo.h"
-#include "include/engine/services/GroupService.h"
 #include "include/ui/group/dialog_edit_group.h"
 #include "include/ui/mainWindow/MainWindowInternal.h"
 #include "include/engine/tests/TestRunner.h"
 #include "include/ui/stats/dialog_endpoint_details.h"
+#include "include/ui/utils/GuiUtils.hpp"
 #include "include/ui/utils/ProfilesTableFilterHeader.h"
 #include "include/global/Utils.hpp"
 
@@ -94,9 +100,9 @@ namespace {
             connect(list, &QListView::clicked, this, [this](const QModelIndex &index) { activate(index); });
         }
 
-        void popUp(QWidget *anchorWidget, bool belowTabBar) {
+        void popUp(QWidget *anchorWidget) {
             anchor = anchorWidget;
-            onTabBar = belowTabBar;
+            onTabBar = qobject_cast<QTabBar *>(anchorWidget) != nullptr;
             imeHost = anchorWidget->window()->focusWidget();
             if (imeHost == nullptr) {
                 imeHost = anchorWidget;
@@ -158,8 +164,8 @@ namespace {
         }
 
         void mousePressEvent(QMouseEvent *event) override {
-            // Qt replays an outside press after closing the popup; on the corner button that would reopen it.
-            if (!onTabBar && anchor != nullptr && !rect().contains(event->position().toPoint())
+            // Qt replays an outside press after closing the popup; a right press on the arrow that opened it would reopen it.
+            if (!onTabBar && event->button() == Qt::RightButton && anchor != nullptr && !rect().contains(event->position().toPoint())
                 && anchor->rect().contains(anchor->mapFromGlobal(event->globalPosition().toPoint()))) {
                 setAttribute(Qt::WA_NoMouseReplay);
             }
@@ -235,9 +241,15 @@ namespace {
             height = qMin(height, above ? spaceAbove : spaceBelow);
             const int width = qMin(popupWidth, avail.width());
             const int anchorRight = topLeft.x() + anchor->width();
-            const bool rtl = anchor->isRightToLeft();
-            int x = rtl ? topLeft.x() : anchorRight - width;
-            if (onTabBar) x = rtl ? qMin(x, anchorRight - width) : qMax(x, topLeft.x());
+            int x;
+            if (onTabBar) {
+                x = anchor->isRightToLeft() ? qMin(topLeft.x(), anchorRight - width) : qMax(anchorRight - width, topLeft.x());
+            } else {
+                // A scroll arrow: hang from the end of the strip it sits at.
+                const QWidget *strip = anchor->parentWidget();
+                const bool atRightEnd = strip == nullptr || anchor->geometry().center().x() >= strip->width() / 2;
+                x = atRightEnd ? anchorRight - width : topLeft.x();
+            }
             x = qMax(avail.left(), qMin(x, avail.right() + 1 - width));
             const int y = above ? topLeft.y() - height : topLeft.y() + anchor->height();
             setGeometry(x, y, width, height);
@@ -258,6 +270,138 @@ namespace {
         bool above = false;
         bool bridged = false;
         bool hostTookInput = false;
+    };
+
+    // QTabBar's arrows only uncover the clipped rest of the next tab, often a few pixels. A second step follows whenever that
+    // tab already shows more than half, so each step brings a whole tab in; the wheel anywhere on the strip takes the same steps.
+    // A right-click on either arrow asks for the list of all groups.
+    class GroupTabScroller : public QObject {
+    public:
+        GroupTabScroller(QTabWidget *tabWidget, std::function<void(QWidget *)> onListRequested)
+            : QObject(tabWidget), tabs(tabWidget), bar(tabWidget->tabBar()), listRequested(std::move(onListRequested)) {
+            back = bar->findChild<QToolButton *>(QStringLiteral("ScrollLeftButton"), Qt::FindDirectChildrenOnly);
+            forward = bar->findChild<QToolButton *>(QStringLiteral("ScrollRightButton"), Qt::FindDirectChildrenOnly);
+            for (QToolButton *button : {back, forward}) {
+                if (button == nullptr) continue;
+                // Otherwise the tab bar's group menu opens for whichever tab lies under the arrow.
+                button->setContextMenuPolicy(Qt::PreventContextMenu);
+                button->installEventFilter(this);
+                // released always comes right before clicked, so it still sees the strip that QTabBar's own step starts from.
+                connect(button, &QAbstractButton::released, this, [this, button] {
+                    pending = extraStepNeeded(button == forward) ? button : nullptr;
+                });
+                connect(button, &QAbstractButton::clicked, this, [this, button] {
+                    if (pending != button) return;
+                    pending = nullptr;
+                    emit button->clicked();
+                });
+            }
+            bar->installEventFilter(this);
+            tabs->installEventFilter(this);
+        }
+
+        void setArrowToolTip(const QString &tip) const {
+            for (QToolButton *button : {back, forward}) {
+                if (button != nullptr) button->setToolTip(tip);
+            }
+        }
+
+    protected:
+        bool eventFilter(QObject *watched, QEvent *event) override {
+            // On the press, not a context-menu event: Windows sends that on the release that closes the list, which would reopen it.
+            if (event->type() == QEvent::MouseButtonPress && (watched == back || watched == forward)
+                && static_cast<QMouseEvent *>(event)->button() == Qt::RightButton) {
+                if (listRequested) listRequested(static_cast<QWidget *>(watched));
+                return true;
+            }
+            if (event->type() != QEvent::Wheel || (watched != bar && watched != tabs)) return QObject::eventFilter(watched, event);
+            auto *wheel = static_cast<QWheelEvent *>(event);
+            if (watched == tabs) {
+                // Wheel events the profile table leaves unhandled bubble up here too.
+                QRect row = bar->geometry();
+                if (const QWidget *corner = tabs->cornerWidget(Qt::TopRightCorner); corner != nullptr && corner->isVisible()) row |= corner->geometry();
+                const int y = wheel->position().toPoint().y();
+                if (y < row.top() || y > row.bottom()) return false;
+            }
+            const QPoint angle = wheel->angleDelta();
+            const bool vertical = qAbs(angle.y()) >= qAbs(angle.x());
+            // QTabBar scrolls a touchpad's horizontal swipe by pixels itself.
+            if (const QInputDevice *device = wheel->device();
+                !vertical && device != nullptr && device->capabilities().testFlag(QInputDevice::Capability::PixelScroll)) {
+                return false;
+            }
+            wheel->accept();
+            if (back == nullptr || forward == nullptr || back->isHidden()) {
+                accumulated = 0;
+                return true;
+            }
+            int delta = vertical ? angle.y() : angle.x();
+            if (!vertical && bar->isRightToLeft()) delta = -delta;
+            if (accumulated != 0 && (delta > 0) != (accumulated > 0)) accumulated = 0;
+            accumulated += delta;
+            for (; accumulated >= QWheelEvent::DefaultDeltasPerStep; accumulated -= QWheelEvent::DefaultDeltasPerStep) back->click();
+            for (; accumulated <= -QWheelEvent::DefaultDeltasPerStep; accumulated += QWheelEvent::DefaultDeltasPerStep) forward->click();
+            return true;
+        }
+
+    private:
+        [[nodiscard]] QRect logical(const QRect &visual) const { return QStyle::visualRect(bar->layoutDirection(), bar->rect(), visual); }
+
+        // QTabBarPrivate::normalizedScrollRect() as the arrows use it, in logical x: [first, end) between the arrows and any tear marks.
+        [[nodiscard]] std::pair<int, int> visibleSpan(const QRect &firstTab, const QRect &lastTab) const {
+            QStyleOptionTab option;
+            option.initFrom(bar);
+            option.shape = bar->shape();
+            option.rect = bar->rect();
+            const auto element = [&](QStyle::SubElement which) { return logical(bar->style()->subElementRect(which, &option, bar)); };
+            const QRect leftArrow = element(QStyle::SE_TabBarScrollLeftButton);
+            const QRect rightArrow = element(QStyle::SE_TabBarScrollRightButton);
+            const int middle = bar->width() / 2;
+            int first = 0;
+            int end = bar->width();
+            if (leftArrow.x() < middle && rightArrow.x() < middle) {
+                first = rightArrow.right() + 1;
+            } else if (leftArrow.x() >= middle && rightArrow.x() >= middle) {
+                end = leftArrow.left();
+            } else {
+                first = leftArrow.right() + 1;
+                end = rightArrow.left();
+            }
+            if (const QRect tear = element(QStyle::SE_TabBarTearIndicatorLeft); !tear.isNull() && firstTab.left() != first) first = tear.right() + 1;
+            if (const QRect tear = element(QStyle::SE_TabBarTearIndicatorRight); !tear.isNull() && lastTab.right() + 1 != end) end = tear.left();
+            return {first, end};
+        }
+
+        // Mirrors QTabBarPrivate::scrollTabs()'s pick of the tab it will bring into view.
+        [[nodiscard]] bool extraStepNeeded(bool toEnd) const {
+            if (back == nullptr || back->isHidden()) return false;
+            QList<QRect> rects;
+            for (int i = 0; i < bar->count(); ++i) {
+                if (bar->isTabVisible(i)) rects << logical(bar->tabRect(i));
+            }
+            if (rects.size() < 2) return false;
+            const auto [first, end] = visibleSpan(rects.first(), rects.last());
+            if (toEnd) {
+                for (qsizetype i = 0; i < rects.size(); ++i) {
+                    const QRect &tab = rects.at(i);
+                    if (tab.right() >= end && tab.left() > first) return i + 1 < rects.size() && 2 * (end - tab.left()) > tab.width();
+                }
+            } else {
+                for (qsizetype i = rects.size() - 1; i >= 0; --i) {
+                    const QRect &tab = rects.at(i);
+                    if (tab.left() < first) return i > 0 && 2 * (tab.right() + 1 - first) > tab.width();
+                }
+            }
+            return false;
+        }
+
+        QTabWidget *tabs;
+        QTabBar *bar;
+        std::function<void(QWidget *)> listRequested;
+        QToolButton *back = nullptr;
+        QToolButton *forward = nullptr;
+        QToolButton *pending = nullptr;
+        int accumulated = 0;
     };
 }
 
@@ -379,14 +523,14 @@ void MainWindow::refresh_groups() {
     for (const auto &gid: Configs::dataManager->groupsRepo->GetGroupsTabOrder()) {
         const auto group = Configs::dataManager->groupsRepo->GetGroup(gid);
         if (index == 0) {
-            ui->tabWidget->setTabText(0, group->name);
+            ui->tabWidget->setTabText(0, EscapeMnemonic(group->name));
         } else {
             auto widget2 = new QWidget();
             auto layout2 = new QVBoxLayout();
             layout2->setContentsMargins(QMargins());
             layout2->setSpacing(0);
             widget2->setLayout(layout2);
-            ui->tabWidget->addTab(widget2, group->name);
+            ui->tabWidget->addTab(widget2, EscapeMnemonic(group->name));
         }
         ui->tabWidget->tabBar()->setTabData(index, gid);
         index++;
@@ -403,7 +547,6 @@ void MainWindow::refresh_groups() {
     }
 
     Configs::dataManager->settingsRepo->refreshing_group_list = false;
-    QTimer::singleShot(0, this, [this] { refresh_group_list_button(); });
 }
 
 void MainWindow::refresh_group_list_button() {
@@ -412,13 +555,23 @@ void MainWindow::refresh_group_list_button() {
     groupListButton->setVisible(bar->count()>1 || bar->sizeHint().width() > bar->width());
 }
 
-void MainWindow::show_group_list() {
-    const bool onButton = groupListButton != nullptr && groupListButton->isVisible();
+void MainWindow::setup_group_tab_scrolling() {
+    auto *scroller = new GroupTabScroller(ui->tabWidget, [this](QWidget *arrow) { show_group_list(arrow); });
+    const auto syncTip = [this, scroller] {
+        const QString keys = ui->actionGo_to_Group->shortcut().toString(QKeySequence::NativeText);
+        const QString tip = tr("Right-click for all groups");
+        scroller->setArrowToolTip(keys.isEmpty() ? tip : QString("%1 (%2)").arg(tip, keys));
+    };
+    syncTip();
+    connect(ui->actionGo_to_Group, &QAction::changed, scroller, syncTip);
+}
+
+void MainWindow::show_group_list(QWidget *anchor) {
     auto *popup = new GroupJumpPopup(this, Configs::dataManager->settingsRepo->current_group, [this](int gid) {
         if (!Configs::dataManager->groupsRepo->GetGroupsTabOrder().contains(gid)) return;
         ui->tabWidget->setCurrentIndex(groupId2TabIndex(gid));
     });
-    popup->popUp(onButton ? static_cast<QWidget *>(groupListButton) : ui->tabWidget->tabBar(), !onButton);
+    popup->popUp(anchor != nullptr ? anchor : ui->tabWidget->tabBar());
 }
 
 // The strip right of the last tab belongs to the tabWidget, not the tab bar.
@@ -440,14 +593,4 @@ void MainWindow::show_group_tab_menu(const QPoint &p) {
     // Every Groups menu action works on the current group, so the clicked tab becomes current first.
     ui->tabWidget->setCurrentIndex(clickedIndex);
     ui->menuTesting->exec(globalPos);
-}
-
-void MainWindow::delete_group(int gid, const QString &title) {
-    // Checked before the stop, so a refused delete leaves the running profile alone.
-    if (const auto refusal = Engine::GroupService::CheckDelete(gid)) {
-        MessageBoxWarning(title, GroupDeleteRefusalText(*refusal));
-        return;
-    }
-    if (const auto running = runningSnapshot(); running != nullptr && running->gid == gid) profile_stop(false, true, false);
-    if (const auto refusal = Engine::GroupService::Delete(gid)) MessageBoxWarning(title, GroupDeleteRefusalText(*refusal));
 }

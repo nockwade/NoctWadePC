@@ -1,12 +1,44 @@
 #include "include/ui/utils/GuiUtils.hpp"
 
+#include <QComboBox>
 #include <QCoreApplication>
+#include <QMessageBox>
 #include <QSet>
 
 #include <algorithm>
 
+#include "include/configs/common/TLS.h"
 #include "include/database/DatabaseManager.h"
 #include "include/database/GroupsRepo.h"
+#include "include/engine/EngineTr.h"
+#include "include/engine/Lifecycle.h"
+#include "include/engine/services/GroupService.h"
+
+void DeleteGroupInteractive(QWidget *parent, std::shared_ptr<Configs::Group> group) {
+    const auto title = MainWindowTr::tr("Delete group");
+    const auto allowed = [&] {
+        const auto refusal = Engine::GroupService::CheckDelete(group->id);
+        if (refusal) MessageBoxWarning(title, GroupDeleteRefusalText(*refusal));
+        return !refusal;
+    };
+    // The box has to end before the stop: closing parent in the stop's event loop would delete a box still on the stack.
+    const auto confirmed = [&] {
+        QMessageBox box(QMessageBox::Question, MainWindowTr::tr("Confirmation"),
+                        MainWindowTr::tr("Remove %1?").arg(group->name) + HopReferenceWarning(group->Profiles(), group->id),
+                        QMessageBox::Yes | QMessageBox::No, parent);
+        // The name can come from a server: AutoText would render a tag-like one as HTML.
+        box.setTextFormat(Qt::PlainText);
+        return box.exec() == QMessageBox::Yes;
+    };
+    // Checked again before the stop, so a delete refused by now leaves the running profile alone.
+    if (!allowed() || !confirmed() || !allowed()) return;
+    const auto members = group->Profiles();
+    // The running one also while it stops, so that it is gone before its group.
+    const auto held = Engine::Lifecycle::HeldProfileIds() << Engine::Lifecycle::RunningProfileId();
+    if (std::any_of(held.cbegin(), held.cend(), [&members](int id) { return members.contains(id); }))
+        Engine::Lifecycle::StopRunningProfile(false, true, false, true, members);
+    if (const auto refusal = Engine::GroupService::Delete(group->id)) MessageBoxWarning(title, GroupDeleteRefusalText(*refusal));
+}
 
 QString ImportTargetRefusalText(const Engine::ServiceError &error) {
     if (error.code == QLatin1String("group_archived")) return QObject::tr("This group is archived. Select another group, then import again.");
@@ -19,6 +51,13 @@ QString SettingsApplyErrorText(const Engine::ServiceError &error) {
         return QObject::tr("Two of these settings would use the same port. Choose a different port, then try again.");
     if (error.code == QLatin1String("exiting")) return QObject::tr("NoctWadePC is shutting down, so the settings were not saved.");
     return error.message;
+}
+
+void AddTlsFragmentItems(QComboBox *combo) {
+    combo->addItem(QObject::tr("Off"), QString());
+    combo->addItem(QObject::tr("Segment"), Configs::tlsFragmentSegment);
+    combo->addItem(QObject::tr("Disorder"), Configs::tlsFragmentDisorder);
+    combo->addItem(QObject::tr("Record"), Configs::tlsFragmentRecord);
 }
 
 QString HopReferenceWarning(const QList<int> &profileIds, int deletedGroup) {

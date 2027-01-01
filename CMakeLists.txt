@@ -35,7 +35,7 @@ if (UNIX AND NOT APPLE)
     set(QT_DBUS_LIBRARY Qt6::DBus)
 endif ()
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Network LinguistTools ${QT_DBUS_COMPONENT})
+find_package(Qt6 REQUIRED COMPONENTS Widgets Network Svg LinguistTools ${QT_DBUS_COMPONENT})
 
 
 include("cmake/nkr.cmake")
@@ -147,6 +147,8 @@ set(PROJECT_SOURCES
         3rdparty/SQLiteCpp/src/Transaction.cpp
 
         src/api/RPC.cpp
+        include/api/DataStream.h
+        src/api/DataStream.cpp
         include/api/remote/Protocol.hpp
         src/api/remote/Protocol.cpp
         include/api/remote/Message.hpp
@@ -268,12 +270,16 @@ set(PROJECT_SOURCES
         src/ui/widget/MuxSettingsWidget.cpp
         include/ui/widget/ResolverSourceWidget.h
         src/ui/widget/ResolverSourceWidget.cpp
+        include/ui/widget/DisclosureButton.hpp
+        src/ui/widget/DisclosureButton.cpp
         include/ui/widget/ElidingLabel.hpp
         src/ui/widget/ElidingLabel.cpp
         include/ui/widget/DataView.hpp
         src/ui/widget/DataView.cpp
         include/ui/widget/BusySpinner.hpp
         src/ui/widget/BusySpinner.cpp
+        include/ui/widget/DnsAddressCompleter.h
+        src/ui/widget/DnsAddressCompleter.cpp
         include/ui/widget/DnsServerListEdit.h
         src/ui/widget/DnsServerListEdit.cpp
         include/ui/widget/json/JsonTree.h
@@ -315,6 +321,8 @@ set(PROJECT_SOURCES
         include/ui/utils/ConnectionsFilterHeader.h
         include/ui/utils/HeaderSortArrow.h
         include/ui/utils/ItemViewFit.h
+        include/ui/utils/ConnectionCloseDelegate.h
+        src/ui/utils/ConnectionCloseDelegate.cpp
         include/ui/utils/ConnectionsTreeModel.h
         src/ui/utils/ConnectionsTreeModel.cpp
         include/ui/utils/ProcessIcon.h
@@ -328,6 +336,10 @@ set(PROJECT_SOURCES
         include/ui/utils/MyPlainTextEdit.h
         include/ui/utils/GuiUtils.hpp
         src/ui/utils/GuiUtils.cpp
+        include/ui/utils/SearchListPopup.h
+        src/ui/utils/SearchListPopup.cpp
+        include/ui/utils/PemDialog.h
+        src/ui/utils/PemDialog.cpp
         include/ui/utils/Disclosure.hpp
         include/ui/utils/ValidationForm.h
         src/ui/utils/ValidationForm.cpp
@@ -377,6 +389,12 @@ set(PROJECT_SOURCES
         include/ui/profile/edit_snell.h
         src/ui/profile/edit_snell.cpp
         include/ui/profile/edit_snell.ui
+        include/ui/profile/edit_sudoku.h
+        src/ui/profile/edit_sudoku.cpp
+        include/ui/profile/edit_sudoku.ui
+        include/ui/profile/edit_netbird.h
+        src/ui/profile/edit_netbird.cpp
+        include/ui/profile/edit_netbird.ui
         include/ui/profile/edit_tailscale.h
         src/ui/profile/edit_tailscale.cpp
         include/ui/profile/edit_tailscale.ui
@@ -424,6 +442,9 @@ set(PROJECT_SOURCES
         src/ui/profile/edit_wireguard_amnezia.cpp
         include/ui/profile/edit_wireguard_amnezia.ui
 
+        include/ui/profile/HandshakePicker.h
+        src/ui/profile/HandshakePicker.cpp
+
         include/ui/profile/edit_masque.h
         src/ui/profile/edit_masque.cpp
         include/ui/profile/edit_masque.ui
@@ -453,6 +474,14 @@ set(PROJECT_SOURCES
         include/ui/profile/edit_ikev2_advanced.h
         src/ui/profile/edit_ikev2_advanced.cpp
         include/ui/profile/edit_ikev2_advanced.ui
+
+        include/ui/profile/edit_sstp.h
+        src/ui/profile/edit_sstp.cpp
+        include/ui/profile/edit_sstp.ui
+
+        include/ui/profile/edit_sstp_advanced.h
+        src/ui/profile/edit_sstp_advanced.cpp
+        include/ui/profile/edit_sstp_advanced.ui
 
         include/ui/profile/dialog_vpn_auth.h
         src/ui/profile/dialog_vpn_auth.cpp
@@ -493,8 +522,6 @@ set(PROJECT_SOURCES
         src/ui/setting/OtpItem.cpp
         include/ui/setting/OtpItem.h
         include/ui/setting/OtpItem.ui
-        src/ui/setting/OtpListWidget.cpp
-        include/ui/setting/OtpListWidget.h
 
         include/ui/utils/ReorderListWidget.h
         src/ui/utils/ReorderListWidget.cpp
@@ -627,6 +654,8 @@ set(PROJECT_SOURCES
         src/configs/common/ResolverSource.cpp
         include/configs/common/DnsTunnel.h
         src/configs/common/DnsTunnel.cpp
+        include/configs/common/Pem.h
+        src/configs/common/Pem.cpp
         include/configs/outbounds/socks.h
         include/configs/outbounds/http.h
         include/configs/outbounds/shadowsocks.h
@@ -641,12 +670,14 @@ set(PROJECT_SOURCES
         include/configs/outbounds/anyTLS.h
         include/configs/outbounds/mieru.h
         include/configs/outbounds/snell.h
+        include/configs/outbounds/sudoku.h
         include/configs/outbounds/ssh.h
         
         # outbounds impl
         src/configs/outbounds/anyTLS.cpp
         src/configs/outbounds/mieru.cpp
         src/configs/outbounds/snell.cpp
+        src/configs/outbounds/sudoku.cpp
         src/configs/outbounds/http.cpp
         src/configs/outbounds/hysteria.cpp
         src/configs/outbounds/shadowsocks.cpp
@@ -671,6 +702,12 @@ set(PROJECT_SOURCES
         src/configs/outbounds/openconnect.cpp
         include/configs/outbounds/ikev2.h
         src/configs/outbounds/ikev2.cpp
+        include/configs/outbounds/sstp.h
+        src/configs/outbounds/sstp.cpp
+        include/configs/outbounds/netbird.h
+        src/configs/outbounds/netbird.cpp
+        include/configs/common/NodeState.h
+        src/configs/common/NodeState.cpp
         include/configs/outbounds/dnstt.h
         src/configs/outbounds/dnstt.cpp
         include/configs/outbounds/masterdns.h
@@ -700,6 +737,8 @@ set(PROJECT_SOURCES
         src/configs/outbounds/autoselector.cpp
         include/configs/AutoSelectorPlan.h
         src/configs/AutoSelectorPlan.cpp
+        include/configs/HopPath.h
+        src/configs/HopPath.cpp
         include/stats/autoselector/AutoSelectorMonitor.hpp
         src/stats/autoselector/AutoSelectorMonitor.cpp
         include/ui/stats/dialog_auto_selector.h
@@ -722,6 +761,7 @@ set(PROJECT_SOURCES
         src/ui/profile/edit_direct.cpp
 
         include/database/Database.h
+        include/database/EntityTable.h
         src/database/Database.cpp
         include/database/ProfilesRepo.h
         include/database/GroupsRepo.h
@@ -962,7 +1002,11 @@ set_property(SOURCE "3rdparty/SQLiteCpp/src/sqlite3.c" PROPERTY SKIP_UNITY_BUILD
 set_property(SOURCE "3rdparty/monocypher/monocypher.c" PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
 # Listed mid-way, they would regroup every MSVC unity batch after them.
 set_property(SOURCE src/ui/utils/ProfilesTableMotion.cpp src/ui/utils/MotionPrefs.cpp src/ui/widget/DataView.cpp src/ui/widget/BusySpinner.cpp
-             PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
+             src/ui/widget/DisclosureButton.cpp src/ui/widget/DnsAddressCompleter.cpp
+             src/api/DataStream.cpp src/ui/utils/PemDialog.cpp src/configs/common/Pem.cpp
+             src/configs/HopPath.cpp src/ui/utils/SearchListPopup.cpp src/ui/profile/HandshakePicker.cpp
+             src/configs/outbounds/sudoku.cpp src/ui/profile/edit_sudoku.cpp
+             src/configs/common/NodeState.cpp src/configs/outbounds/netbird.cpp src/ui/profile/edit_netbird.cpp PROPERTY SKIP_UNITY_BUILD_INCLUSION ON)
 
 # Verified to link. OMIT_VIRTUALTABLE/VIEW/ANALYZE/CTE/WINDOWFUNC/DECLTYPE all break this build.
 target_compile_definitions(NoctWadePC PRIVATE
@@ -993,6 +1037,7 @@ set(TS_FILES
         res/translations/fa_IR.ts
         res/translations/ru_RU.ts
         res/translations/ar_SA.ts
+        res/translations/pt_BR.ts
 )
 set(LUPDATE_OPTIONS
         -locations none -no-obsolete
@@ -1009,7 +1054,7 @@ target_sources(NoctWadePC PRIVATE ${CMAKE_BINARY_DIR}/translations.qrc)
 # Target Link
 
 target_link_libraries(NoctWadePC PRIVATE
-        Qt6::Widgets Qt6::Network ${QT_DBUS_LIBRARY}
+        Qt6::Widgets Qt6::Network Qt6::Svg ${QT_DBUS_LIBRARY}
         Threads::Threads
         ${NKR_EXTERNAL_TARGETS}
         ${PLATFORM_LIBRARIES}

@@ -22,6 +22,12 @@ namespace Configs
 
     inline QStringList tlsSpoofMethods = {"", "wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp"};
 
+    // sing-box tls.fragment methods; an empty one is off.
+    inline const QString tlsFragmentSegment = "segment";
+    inline const QString tlsFragmentDisorder = "disorder";
+    inline const QString tlsFragmentRecord = "record";
+    inline const QStringList tlsFragmentMethods = {tlsFragmentSegment, tlsFragmentDisorder, tlsFragmentRecord};
+
     // Go crypto/tls CipherSuites(): the only names sing-box accepts.
     inline const QStringList tlsSecureCipherSuites = {
         "TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256",
@@ -77,6 +83,7 @@ namespace Configs
         QString CertificatePins(const QStringList& pins);
         QString EchConfig(const QStringList& lines);
         QString SpoofMethod(const QString& method);
+        QString FragmentMethod(const QString& method);
 
         // Only the profile's own spoof SNI: the global preset is not the profile's to check.
         bool OwnSpoofOn(const QString& spoof, int spoofState);
@@ -85,8 +92,6 @@ namespace Configs
         QString ClientCertificatePair(bool certificate, bool key);
         // serverName is the effective SNI: the TLS server name, else the server address.
         QString SpoofServerName(const QString& spoof, const QString& serverName, bool disableSni);
-        // A uTLS client applies TLS fragment / record fragment and returns before it applies the spoof.
-        QString SpoofIgnored(bool spoof, bool utls, bool fragment, bool recordFragment);
     }
 
     class uTLS : public baseConfig
@@ -164,11 +169,10 @@ namespace Configs
         QStringList client_key;
         QString client_key_path;
         QString handshake_timeout;
-        // Tri-state: unspecified == "Keep Default", resolved against the global setting at Build.
-        bool fragment = false;
+        // Tri-state: unspecified == "Keep Default", resolved against the preset method at Build; an empty method is Off.
+        QString fragment_method;
         bool fragment_unspecified = true;
         QString fragment_fallback_delay;
-        bool record_fragment = false;
         // Tri-state too; spoof / spoof_method fall back to the global preset when empty.
         QString spoof;
         QString spoof_method;
@@ -182,7 +186,7 @@ namespace Configs
 
         // Tri-state combo helpers (index: 0 = Keep Default, 1 = On, 2 = Off).
         void saveFragmentState(int state) {
-            fragment = state == 1;
+            fragment_method = state == 1 ? tlsFragmentSegment : QString();
             fragment_unspecified = state == 0;
         }
         int getSpoofState() {
@@ -203,7 +207,8 @@ namespace Configs
             tls_tricks = state == 1;
             tls_tricks_unspecified = state == 0;
         }
-        bool FragmentEffectivelyOn();
+        // The method Build applies, Keep Default resolved; empty when off.
+        QString EffectiveFragment();
         bool TlsTricksEffectivelyOn();
         bool SpoofEffectivelyOn();
 
@@ -213,12 +218,17 @@ namespace Configs
         // Under the System tls_engine setting, puts the OS engine on a built outbound it can serve; anything else stays on Go.
         void ApplyEngine(QJsonObject& outbound);
 
+        // LinkTlsName for these settings; empty unless TLS is on without REALITY and has no name.
+        QString NameFromLinkHost(const QString& server, const QString& host, bool ipServerOnly) const;
+
         bool ParseFromLink(const QString& link) override;
         bool ParseFromJson(const QJsonObject& object) override;
         bool ParseFromClash(const clash::Proxies& object) override;
         // tlsOn false skips what mihomo reads only under TLS: the pin, client certificate, ech-opts and name-cert-verify.
         bool ParseFromClash(const clash::Proxies& object, bool tlsOn);
         QString ExportToLink() override;
+        // The keys the stored form and the core's config spell alike.
+        QJsonObject Fields() const;
         QJsonObject ExportToJson() override;
         QJsonObject ExportIdentity() override;
         BuildResult Build() override;

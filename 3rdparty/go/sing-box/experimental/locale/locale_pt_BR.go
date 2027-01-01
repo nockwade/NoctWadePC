@@ -19,6 +19,10 @@ var localePTBR = &Locale{
 	VPNConnecting:           "Conectando",
 	VPNAuthentication:       "Autenticação necessária",
 	VPNConnected:            "Conectado",
+	VPNSuspended:            "Suspenso",
 	VPNError:                "Erro",
+	VPNUsername:             "Nome de usuário",
+	VPNPassword:             "Senha",
+	VPNResponse:             "Resposta",
 	Unknown:                 "Desconhecido",
 }

@@ -1,6 +1,7 @@
 package option
 
 import (
+	"context"
 	"net/netip"
 	"strconv"
 
@@ -25,6 +26,8 @@ type WireGuardEndpointOptions struct {
 	Workers      int                              `json:"workers,omitempty"`
 	OnDemand     bool                             `json:"on_demand,omitempty"`
 	AmneziaWG    *AmneziaWGOptions                `json:"amnezia_wg,omitempty"`
+	// HandshakeDetour carries the handshakes this side initiates, while the traffic goes direct.
+	HandshakeDetour OutboundReference `json:"handshake_detour,omitzero"`
 	DialerOptions
 }
 
@@ -66,8 +69,7 @@ type AmneziaWGOptions struct {
 }
 
 // AmneziaWGRange is an AmneziaWG numeric range. It accepts either a plain JSON
-// number (30) or a string range ("22-30"), and is passed through to the
-// WireGuard IPC verbatim.
+// number (30) or a string range ("22-30").
 type AmneziaWGRange string
 
 // A plain value marshals back as a number, so formatting a standard WireGuard
@@ -100,6 +102,7 @@ func (r AmneziaWGRange) DescribeSchema(builder schema.Builder) (*schema.Node, er
 }
 
 type WireGuardPeer struct {
+	Tag                         string                       `json:"tag,omitempty"`
 	Address                     string                       `json:"address,omitempty"`
 	Port                        uint16                       `json:"port,omitempty"`
 	PublicKey                   string                       `json:"public_key,omitempty"`
@@ -107,4 +110,30 @@ type WireGuardPeer struct {
 	AllowedIPs                  LegacyListable[netip.Prefix] `json:"allowed_ips,omitempty"`
 	PersistentKeepaliveInterval AmneziaWGRange               `json:"persistent_keepalive_interval,omitempty"`
 	Reserved                    []uint8                      `json:"reserved,omitempty"`
+}
+
+// badjson removes empty arrays, but an explicit allowed_ips must never enable peer selection.
+func (o *WireGuardEndpointOptions) checkPeerFields(ctx context.Context, content []byte) error {
+	var fields struct {
+		Peers []struct {
+			Tag        json.RawMessage `json:"tag"`
+			AllowedIPs json.RawMessage `json:"allowed_ips"`
+		} `json:"peers"`
+	}
+	err := json.UnmarshalContext(ctx, content, &fields)
+	if err != nil {
+		return err
+	}
+	if len(fields.Peers) != len(o.Peers) {
+		return E.New("invalid WireGuard peer list")
+	}
+	for i, peer := range fields.Peers {
+		if len(peer.AllowedIPs) > 0 && len(o.Peers[i].AllowedIPs) == 0 {
+			return E.New("missing allowed ips for peer ", i)
+		}
+		if len(peer.Tag) > 0 && o.Peers[i].Tag == "" {
+			return E.New("empty tag for peer ", i)
+		}
+	}
+	return nil
 }

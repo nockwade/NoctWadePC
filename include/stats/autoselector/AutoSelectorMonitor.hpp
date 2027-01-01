@@ -5,8 +5,10 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <functional>
 #include <memory>
 
+#include "include/configs/HopPath.h"
 #include "include/configs/generate.h"
 
 namespace Stats
@@ -17,7 +19,7 @@ namespace Stats
         int profileID = -1;
         QString name;
         int rank = 0;
-        QString state; // ok | degraded | untested | dead | cooldown | suspect
+        QString state; // ok | degraded | untested | dead | cooldown | suspect | stalled
         bool selected = false;
         bool selectedUDP = false;
         bool pinned = false;
@@ -47,15 +49,19 @@ namespace Stats
         int recentAnswered = 0;
         int recentFailed = 0;
         qint64 suspectUntilMs = 0;
+        // When a poll first found it stalled; the core does not say when it checked.
+        qint64 stalledSinceMs = 0;
 
         [[nodiscard]] bool isDead() const { return state == "dead"; }
         [[nodiscard]] bool isUsable() const { return state == "ok" || state == "degraded"; }
         // Passes its probes, but recent real connections mostly fail.
         [[nodiscard]] bool isSuspect() const { return state == "suspect"; }
+        // Passes its probes, but froze when the core loaded more through it.
+        [[nodiscard]] bool isStalled() const { return state == "stalled"; }
 
         [[nodiscard]] bool hasProblem() const
         {
-            return state == "dead" || state == "cooldown" || state == "degraded" || state == "suspect";
+            return state == "dead" || state == "cooldown" || state == "degraded" || state == "suspect" || state == "stalled";
         }
     };
 
@@ -64,7 +70,10 @@ namespace Stats
         bool valid = false;
         QString groupTag;
         int profileID = -1;
-        QString phase; // starting | probing | ready | suspended
+        QString name;
+        // Only routing rules use it. Such a selector keeps up with a part of its profiles at a time and rests while unused.
+        bool forRule = false;
+        QString phase; // starting | probing | searching | ready | idle | suspended
         QString selectedTag;
         QString selectedName;
         int selectedProfileID = -1;
@@ -119,47 +128,56 @@ namespace Stats
         Q_OBJECT
 
     public:
-        // An empty `infos` (an ordinary profile) puts the monitor back to sleep.
-        void SetBuild(const QList<Configs::AutoSelectorBuildInfo> &infos);
+        // Without any selector the monitor goes back to sleep.
+        void SetBuild(const QList<Configs::AutoSelectorBuildInfo> &main, const QList<Configs::AutoSelectorBuildInfo> &rules);
 
         void Clear();
 
         // Runs on its own thread; polls only while a selector is running.
         void Loop();
 
-        [[nodiscard]] AutoSelectorView Snapshot() const;
+        // The main profile's first, then those of the routing rules.
+        [[nodiscard]] QList<AutoSelectorView> Snapshots() const;
 
         [[nodiscard]] bool Active() const;
 
-        void RequestRecheck() const;
+        // UI thread. Both return at once; done runs there with the error, empty on success.
+        void RequestRecheck(const QString &groupTag, const std::function<void(const QString &error)> &done) const;
 
-        // An empty `tag` restores automatic selection; returns the core's error, empty on success.
-        [[nodiscard]] QString RequestSelect(const QString &tag);
+        // An empty `member` restores automatic selection.
+        void RequestSelect(const QString &groupTag, const QString &member, const std::function<void(const QString &error)> &done = {});
 
         void PersistHealth();
 
     signals:
         void updated();
-        // Emitted only once every member has been unusable for the grace period while the local network is fine.
+        // For the main profile's selector only. Emitted once every member has been unusable for the grace period while the local network is fine.
         void poolExhausted(int profileID);
 
     private:
+        struct Selector
+        {
+            AutoSelectorView view;
+            QHash<QString, int> tagToProfile;
+            QHash<QString, QString> tagToName;
+            // See AutoSelectorBuildInfo.
+            Configs::PathKeys pathKeys;
+            QSet<int> warmed;
+        };
+
         void poll();
 
+        // Under mutex. Whether the pool has been down long enough to be rebuilt now.
+        bool noteExhaustion(AutoSelectorView &view, qint64 now);
+
         mutable QMutex mutex;
-        AutoSelectorView view;
-        QHash<QString, int> tagToProfile;
-        QHash<QString, QString> tagToName;
-        // Taken from the profile at build time: every poll starts its view from scratch.
-        QStringList tierLabels;
-        QString groupTag;
-        int profileID = -1;
-        bool upstream = false;
-        bool active = false;
+        QList<Selector> selectors;
 
         qint64 exhaustedSince = 0;
         qint64 lastRebuildRequest = 0;
         int rebuildBackoffSecs = 0;
+        // Until then a usable member does not reset the backoff.
+        qint64 backoffHeldUntil = 0;
         qint64 lastHealthPersist = 0;
     };
 

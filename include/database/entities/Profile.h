@@ -7,6 +7,7 @@
 #include "include/configs/outbounds/anyTLS.h"
 #include "include/configs/outbounds/mieru.h"
 #include "include/configs/outbounds/snell.h"
+#include "include/configs/outbounds/sudoku.h"
 #include "include/configs/outbounds/direct.h"
 #include "include/configs/outbounds/chain.h"
 #include "include/configs/outbounds/autoselector.h"
@@ -23,9 +24,11 @@
 #include "include/configs/outbounds/tuic.h"
 #include "include/configs/outbounds/trusttunnel.h"
 #include "include/configs/outbounds/naive.h"
+#include "include/configs/outbounds/netbird.h"
 #include "include/configs/outbounds/openvpn.h"
 #include "include/configs/outbounds/openconnect.h"
 #include "include/configs/outbounds/ikev2.h"
+#include "include/configs/outbounds/sstp.h"
 #include "include/configs/outbounds/shadowtls.h"
 #include "include/configs/outbounds/vless.h"
 #include "include/configs/outbounds/vmess.h"
@@ -41,6 +44,11 @@ namespace Configs {
     constexpr int kLatencyConnectOnly = -2;
     // `latency` sentinel: the test failed while the local network was down, so it says nothing about the profile.
     constexpr int kLatencyInconclusive = -3;
+    // `latency` sentinel: passed the test, but freezes under load.
+    constexpr int kLatencyStalled = -4;
+
+    // What a stored service check says about a set of services; Unchecked when it is silent on one and none is known to fail.
+    enum class ServiceReach { Reached, Missed, Unchecked };
 
     class Profile {
     public:
@@ -58,6 +66,8 @@ namespace Configs {
         std::shared_ptr<Configs::outbound> outbound;
         // Inherit, Own or IpList.
         EndpointSource endpoint;
+        // The profile that carries this one's handshakes, -1 for none; read it through HandshakeCarrier().
+        int handshake_via = -1;
 
         qint64 traffic_downlink = 0;
         qint64 traffic_uplink = 0;
@@ -72,16 +82,18 @@ namespace Configs {
         Profile() = default;
         Profile(Configs::outbound *outbound, const QString &type_);
 
+        [[nodiscard]] QByteArray IdentityKey() const;
+
         void ClearTestResults();
 
-        // Always set latency through here: it also stamps latency_at.
-        void SetLatency(int ms);
+        // Always set latency through here: it also stamps latency_at, with now when no time (unix seconds) is given.
+        void SetLatency(int ms, qint64 measuredAt = 0);
 
         // Untested profiles are neither; a kLatencyConnectOnly tunnel counts as working.
         [[nodiscard]] bool IsWorking() const { return latency > 0 || latency == kLatencyConnectOnly; }
 
         [[nodiscard]] static bool IsUnavailable(int ms) {
-            return ms < 0 && ms != kLatencyConnectOnly && ms != kLatencyInconclusive;
+            return ms < 0 && ms != kLatencyConnectOnly && ms != kLatencyInconclusive && ms != kLatencyStalled;
         }
 
         [[nodiscard]] bool IsUnavailable() const { return IsUnavailable(latency); }
@@ -99,6 +111,9 @@ namespace Configs {
 
         // Epoch seconds of the stored service check; 0 without one.
         [[nodiscard]] qint64 ServiceCheckedAt() const;
+
+        // Available and partly available both count as reached.
+        [[nodiscard]] ServiceReach ReachOf(const QStringList &serviceIds) const;
 
         [[nodiscard]] QString DisplayTraffic() const;
         void ResetTraffic();
@@ -141,6 +156,10 @@ namespace Configs {
 
         [[nodiscard]] Configs::snell *Snell() const {
             return dynamic_cast<Configs::snell *>(outbound.get());
+        };
+
+        [[nodiscard]] Configs::sudoku *Sudoku() const {
+            return dynamic_cast<Configs::sudoku *>(outbound.get());
         };
 
         [[nodiscard]] Configs::hysteria *Hysteria() const {
@@ -193,6 +212,14 @@ namespace Configs {
 
         [[nodiscard]] Configs::ikev2 *IKEv2() const {
             return dynamic_cast<Configs::ikev2 *>(outbound.get());
+        };
+
+        [[nodiscard]] Configs::sstp *SSTP() const {
+            return dynamic_cast<Configs::sstp *>(outbound.get());
+        };
+
+        [[nodiscard]] Configs::netbird *NetBird() const {
+            return dynamic_cast<Configs::netbird *>(outbound.get());
         };
 
         [[nodiscard]] Configs::Custom *Custom() const {
@@ -251,11 +278,5 @@ namespace Configs {
             const QList<std::shared_ptr<Profile>> &src,
             const QList<std::shared_ptr<Profile>> &dst,
             QList<std::shared_ptr<Profile>> &out);
-
-        static void ChangedByIdentity(
-            QList<std::shared_ptr<Profile>> &src,
-            QList<std::shared_ptr<Profile>> &dst,
-            QList<std::shared_ptr<Profile>> &changedSrc,
-            QList<std::shared_ptr<Profile>> &changedDst);
     };
 } // namespace Configs

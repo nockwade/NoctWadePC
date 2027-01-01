@@ -271,7 +271,7 @@ func query(args []string) error {
 	return nil
 }
 
-var managed = []string{"NoctWadePC.exe", "NoctWadePCCore.exe", "libcronet.dll", "NoctWadePCUpdate.exe", "LICENSE", "NOTICE.txt"}
+var managed = []string{"NoctWadePC.exe", "NoctWadePCCore.exe", "libcronet.dll", "NoctWadePCUpdate.exe", "wintun.dll", "LICENSE", "NOTICE.txt"}
 
 func unpack(dir, digest string) error {
 	f, err := os.Open(filepath.Join(dir, "release.zip"))
@@ -323,7 +323,7 @@ func unpack(dir, digest string) error {
 			return errors.New("Слишком большой архив")
 		}
 	}
-	for _, name := range managed[:4] {
+	for _, name := range managed[:5] {
 		if !seen[name] {
 			return fmt.Errorf("В архиве отсутствует %s", name)
 		}

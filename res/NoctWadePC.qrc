@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file>noctwade/mark.svg</file>
         <file>noctwade/Proxy_Chat.json</file>
         <file>noctwade/Proxy_Browsers.json</file>
         <file>noctwade/Bypass_Local.json</file>

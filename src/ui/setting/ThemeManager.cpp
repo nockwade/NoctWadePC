@@ -1,3 +1,4 @@
+#include "include/ui/utils/ThemedIcon.hpp"
 #include <QStyle>
 #include <QApplication>
 #include <QFile>
@@ -8,6 +9,33 @@
 #include <QMap>
 #include <QPainter>
 #include <QProxyStyle>
+#include <QMenu>
+#include <QStyleOption>
+
+class ClientStyle final : public QProxyStyle {
+public:
+    using QProxyStyle::QProxyStyle;
+    void polish(QWidget *widget) override {
+        if (qobject_cast<QMenu *>(widget)) widget->setAttribute(Qt::WA_TranslucentBackground);
+        QProxyStyle::polish(widget);
+    }
+    void drawPrimitive(PrimitiveElement element, const QStyleOption *opt, QPainter *p,
+                       const QWidget *widget) const override {
+        if (element != PE_IndicatorCheckBox) return QProxyStyle::drawPrimitive(element,opt,p,widget);
+        p->save();
+        p->setRenderHint(QPainter::Antialiasing);
+        const auto &pal=opt->palette;
+        if (!(opt->state & State_Enabled)) p->setOpacity(.5);
+        p->setPen(QPen((opt->state & (State_MouseOver|State_HasFocus)) ? pal.link() : pal.placeholderText(),1.2));
+        p->setBrush(Qt::NoBrush);
+        p->drawRoundedRect(QRectF(opt->rect).adjusted(.7,.7,-.7,-.7),3.5,3.5);
+        p->translate(QRectF(opt->rect).center());
+        p->setPen(QPen(pal.text(),1.9,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+        if (opt->state & State_NoChange) p->drawLine(-4,0,4,0);
+        else if (opt->state & State_On) p->drawPolyline(QPolygonF{{-4,0},{-1,3},{4,-3}});
+        p->restore();
+    }
+};
 #include <QScopedValueRollback>
 #include <QStyleFactory>
 #include <QStyleOptionViewItem>
@@ -590,7 +618,8 @@ static QString noctwadeSheet(const ThemeColors &c, const Noctwade::Look &look) {
         QDialog QProgressBar#quota::chunk {background:%3; border-radius:2px;}
         QDialog QPushButton:disabled {color:%4; background:transparent; border-color:%2;}
         QDialog QPushButton:focus {border-color:%3;}
-        QDialog QTabBar::tab:top:selected {border-bottom:2px solid %3; background:%5;}
+        QCheckBox::indicator {width:17px;height:17px;}
+        QDialog QTabBar::tab:top:selected {border:none; background:%5;}
         QDialog QTabBar::tab:top { padding:6px 9px; }
         QDialog QListWidget { outline:none; }
         QDialog QListWidget::item:hover {background:%5;}
@@ -667,7 +696,7 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
         auto palette = buildThemePalette(colors);
         if (noctwade) {
             if (!reuseStyle) {
-                if (QStyle *fusion = QStyleFactory::create("Fusion")) qApp->setStyle(fusion);
+                if (QStyle *fusion = QStyleFactory::create("Fusion")) qApp->setStyle(new ClientStyle(fusion));
             }
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
             palette.setColor(QPalette::Accent, colors.link);
@@ -744,6 +773,11 @@ void ThemeManager::ApplyTheme(const QString &theme, bool force) {
 
 QIcon ThemeManager::standardIcon(QStyle::StandardPixmap pixmap) {
     auto it = standardIcons.constFind(pixmap);
-    if (it == standardIcons.constEnd()) it = standardIcons.insert(pixmap, QApplication::style()->standardIcon(pixmap));
+    if (it == standardIcons.constEnd()) {
+        const auto icon = pixmap == QStyle::SP_MessageBoxCritical ? ThemedIcon("nwError", 5) :
+                          pixmap == QStyle::SP_MessageBoxWarning ? ThemedIcon("nwWarning", 39) :
+                          QApplication::style()->standardIcon(pixmap);
+        it = standardIcons.insert(pixmap, icon);
+    }
     return *it;
 }

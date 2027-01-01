@@ -19,6 +19,10 @@ var localeDA = &Locale{
 	VPNConnecting:           "Opretter forbindelse",
 	VPNAuthentication:       "Kræver godkendelse",
 	VPNConnected:            "Forbundet",
+	VPNSuspended:            "Sat på pause",
 	VPNError:                "Fejl",
+	VPNUsername:             "Brugernavn",
+	VPNPassword:             "Adgangskode",
+	VPNResponse:             "Svar",
 	Unknown:                 "Ukendt",
 }

@@ -37,14 +37,14 @@ func TestInstall(t *testing.T) {
 	root := t.TempDir()
 	dir := t.TempDir()
 	os.Mkdir(filepath.Join(root, "config"), 0700)
-	for _, name := range append(managed[:4:4], "config/data", "updates.txt") {
+	for _, name := range append(managed[:5:5], "config/data", "updates.txt") {
 		if e := os.WriteFile(filepath.Join(root, name), []byte("old"), 0600); e != nil {
 			t.Fatal(e)
 		}
 	}
 	f, _ := os.Create(filepath.Join(dir, "release.zip"))
 	z := zip.NewWriter(f)
-	for _, name := range append(managed[:4:4], "config/data", "updates.txt", "../../bad") {
+	for _, name := range append(managed[:5:5], "config/data", "updates.txt", "../../bad") {
 		w, _ := z.Create(`NoctWadePC\` + name)
 		fmt.Fprint(w, "new")
 	}
@@ -78,7 +78,7 @@ func TestInstall(t *testing.T) {
 		if fail != (err != nil) {
 			t.Fatal(err)
 		}
-		for _, name := range append(managed[:4:4], "config/data", "updates.txt") {
+		for _, name := range append(managed[:5:5], "config/data", "updates.txt") {
 			v, _ := os.ReadFile(filepath.Join(root, name))
 			if (string(v) == "new") != (!fail && name != "config/data" && name != "updates.txt") {
 				t.Fatal(name, string(v))

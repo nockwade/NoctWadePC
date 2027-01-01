@@ -4,6 +4,7 @@
 
 #include "include/configs/sub/warp.h"
 #include "include/global/Utils.hpp"
+#include "include/ui/profile/HandshakePicker.h"
 #include "include/ui/scanner/dialog_warp_finder.h"
 #include "include/ui/utils/ValidationForm.h"
 
@@ -17,7 +18,12 @@ namespace {
 EditMasque::EditMasque(QWidget *parent) : QWidget(parent), ui(new Ui::EditMasque) {
     ui->setupUi(this);
     ui->mtu->setValidator(QRegExpValidator_Number);
+    handshake = new HandshakePicker(this);
+    handshake->addTo(ui->formLayout, ui->formLayout->rowCount() - 1);
 
+    connect(ui->http_version, &QComboBox::currentIndexChanged, this, [this](int index) {
+        handshake->setBlocked(index == kHttp2 ? tr("Works only with HTTP/3.") : QString());
+    });
     connect(ui->warp_autogen, &QPushButton::clicked, this, [this] { generateWarpIdentity(); });
     connect(ui->warp_find, &QPushButton::clicked, this, [this] { findWarpEndpoint(); });
 }
@@ -37,11 +43,7 @@ void EditMasque::onStart(std::shared_ptr<Configs::Profile> _ent) {
     if (outbound->http_version == 2) ui->http_version->setCurrentIndex(kHttp2);
     else if (outbound->disable_version_fallback) ui->http_version->setCurrentIndex(kHttp3Only);
     else ui->http_version->setCurrentIndex(kHttp3Fallback);
-}
-
-bool EditMasque::retarget(const std::shared_ptr<Configs::Profile> &profile) {
-    ent = profile;
-    return true;
+    handshake->load(ent);
 }
 
 bool EditMasque::onEnd() {
@@ -49,7 +51,7 @@ bool EditMasque::onEnd() {
 
     outbound->private_key = ui->private_key->text().trimmed();
     outbound->peer_public_key = ui->peer_public_key->text().trimmed();
-    outbound->address = Configs::masque::HostPrefixed(ui->address->text().remove(' ').split(",", Qt::SkipEmptyParts));
+    outbound->address = Configs::HostPrefixed(ui->address->text().remove(' ').split(",", Qt::SkipEmptyParts));
     outbound->mtu = ui->mtu->text().trimmed().toInt();
     switch (ui->http_version->currentIndex()) {
         case kHttp3Only:
@@ -65,6 +67,7 @@ bool EditMasque::onEnd() {
             outbound->disable_version_fallback = false;
             break;
     }
+    handshake->store();
 
     return true;
 }
@@ -77,6 +80,7 @@ void EditMasque::bindValidation(Validation::Form &form) {
     form.bind(ui->address, [](const QString &text) {
         return EachItem(QString(text).remove(' '), Split::Comma, Rules::Cidr(Family::Any, true), Empty::Required);
     }, this);
+    handshake->bindValidation(form);
 }
 
 void EditMasque::generateWarpIdentity() {

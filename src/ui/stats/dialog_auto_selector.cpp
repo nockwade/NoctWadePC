@@ -1,15 +1,18 @@
 #include "include/ui/stats/dialog_auto_selector.h"
 
+#include "include/configs/outbounds/autoselector.h"
 #include "include/ui/utils/GuiUtils.hpp"
 #include "include/ui/utils/ItemViewFit.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDateTime>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QPointer>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollBar>
@@ -51,6 +54,7 @@ namespace
         if (member.state == "dead") return QObject::tr("Failing");
         if (member.state == "cooldown") return QObject::tr("Paused");
         if (member.state == "suspect") return QObject::tr("Suspect");
+        if (member.isStalled()) return QObject::tr("Stalls");
         return member.state;
     }
 
@@ -61,7 +65,8 @@ namespace
         if (member.state == "untested") return 2;
         if (member.state == "suspect") return 3;
         if (member.state == "cooldown") return 4;
-        return 5; // dead
+        if (member.isStalled()) return 5;
+        return 6; // dead
     }
 
     QString realTrafficTip(const Stats::AutoSelectorMemberView &member)
@@ -134,6 +139,7 @@ namespace
             if (remainingMs > 0) return QObject::tr("real connections failing — retried in %1s").arg((remainingMs + 999) / 1000);
             return QObject::tr("real connections failing — retried soon");
         }
+        if (member.isStalled()) return QObject::tr("connections freeze once data flows");
         if (member.state == "cooldown") {
             const auto secs = (member.cooldownUntilMs - QDateTime::currentMSecsSinceEpoch()) / 1000;
             if (secs > 0) return QObject::tr("failed to connect, retrying in %1s").arg(secs);
@@ -156,6 +162,15 @@ DialogAutoSelector::DialogAutoSelector(QWidget *parent) : QDialog(parent)
     setWindowTitle(tr("Auto Selector Stats"));
 
     auto *layout = new QVBoxLayout(this);
+
+    m_selector = new QComboBox(this);
+    m_selector->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_selector->hide();
+    connect(m_selector, &QComboBox::activated, this, [this](int index) {
+        m_groupTag = m_selector->itemData(index).toString();
+        refresh();
+    });
+    layout->addWidget(m_selector, 0, Qt::AlignLeading);
 
     m_headline = new QLabel(this);
     auto headlineFont = m_headline->font();
@@ -187,8 +202,10 @@ DialogAutoSelector::DialogAutoSelector(QWidget *parent) : QDialog(parent)
     m_recheck = new QPushButton(tr("Check all now"), this);
     m_recheck->setToolTip(tr("Re-measure every running profile now."));
     connect(m_recheck, &QPushButton::clicked, this, [this] {
-        Stats::autoSelectorMonitor->RequestRecheck();
         m_footer->setText(tr("Re-checking every profile..."));
+        Stats::autoSelectorMonitor->RequestRecheck(m_groupTag, [self = QPointer<DialogAutoSelector>(this)](const QString &error) {
+            if (self && !error.isEmpty()) self->m_footer->setText(error);
+        });
     });
     controls->addWidget(m_recheck);
     layout->addLayout(controls);
@@ -213,9 +230,7 @@ DialogAutoSelector::DialogAutoSelector(QWidget *parent) : QDialog(parent)
     // Stretch would fight the user's column widths on every poll.
     header->setSectionResizeMode(QHeaderView::Interactive);
     header->setStretchLastSection(true);
-    connect(m_table, &QTableWidget::itemSelectionChanged, this, [this] {
-        m_pin->setEnabled(!highlightedTag().isEmpty() && highlightedTag() != m_pinnedTag);
-    });
+    connect(m_table, &QTableWidget::itemSelectionChanged, this, &DialogAutoSelector::updateSelectionButtons);
     connect(m_table, &QTableWidget::itemDoubleClicked, this, [this](QTableWidgetItem *) {
         applySelection(highlightedTag());
     });
@@ -250,39 +265,78 @@ QString DialogAutoSelector::highlightedTag() const
     return item == nullptr ? QString() : item->data(Qt::UserRole).toString();
 }
 
+void DialogAutoSelector::updateSelectionButtons()
+{
+    const auto tag = highlightedTag();
+    m_pin->setEnabled(!m_selecting && !tag.isEmpty() && tag != m_pinnedTag);
+    m_release->setEnabled(!m_selecting && !m_pinnedTag.isEmpty());
+}
+
 void DialogAutoSelector::applySelection(const QString &tag)
 {
-    if (tag.isEmpty() && m_pinnedTag.isEmpty()) return;
-    const auto error = Stats::autoSelectorMonitor->RequestSelect(tag);
-    if (!error.isEmpty()) {
-        m_footer->setText(tr("Could not change the profile: %1").arg(error));
+    if (m_selecting || (tag.isEmpty() && m_pinnedTag.isEmpty())) return;
+    m_selecting = true;
+    updateSelectionButtons();
+    Stats::autoSelectorMonitor->RequestSelect(m_groupTag, tag, [self = QPointer<DialogAutoSelector>(this), groupTag = m_groupTag, tag](const QString &error) {
+        if (self) self->selectionApplied(groupTag, tag, error);
+    });
+}
+
+void DialogAutoSelector::selectionApplied(const QString &groupTag, const QString &tag, const QString &error)
+{
+    m_selecting = false;
+    if (!error.isEmpty() || !currentView().valid || groupTag != m_groupTag) {
+        refresh();
+        if (!error.isEmpty()) m_footer->setText(tr("Could not change the profile: %1").arg(error));
         return;
     }
     // The core applies this at once, but the table only catches up on the next poll.
     m_pinnedTag = tag;
     m_footer->setText(tag.isEmpty() ? tr("Back to automatic — the selector will choose again.")
                                     : tr("Now using your chosen profile."));
-    m_pin->setEnabled(false);
-    m_release->setEnabled(!tag.isEmpty());
+    updateSelectionButtons();
+}
+
+Stats::AutoSelectorView DialogAutoSelector::currentView()
+{
+    const auto views = Stats::autoSelectorMonitor->Snapshots();
+    auto picked = std::ranges::find(views, m_groupTag, &Stats::AutoSelectorView::groupTag);
+    if (picked == views.end()) picked = views.begin();
+    if (picked != views.end()) m_groupTag = picked->groupTag;
+
+    bool listed = m_selector->count() == views.size();
+    QStringList labels;
+    for (const auto &view : views) {
+        const auto i = static_cast<int>(labels.size());
+        labels << (view.forRule ? tr("%1 (routing rules)").arg(view.name) : view.name);
+        listed = listed && m_selector->itemText(i) == labels[i] && m_selector->itemData(i).toString() == view.groupTag;
+    }
+    // Refilling on every poll would close the open list.
+    if (!listed) {
+        m_selector->clear();
+        for (int i = 0; i < labels.size(); i++) m_selector->addItem(labels[i], views[i].groupTag);
+    }
+    m_selector->setCurrentIndex(m_selector->findData(m_groupTag));
+    m_selector->setVisible(views.size() > 1);
+    return picked == views.end() ? Stats::AutoSelectorView{} : *picked;
 }
 
 void DialogAutoSelector::refresh()
 {
-    const auto view = Stats::autoSelectorMonitor->Snapshot();
+    const auto view = currentView();
     if (!view.valid) {
         m_headline->setText(tr("No auto selector is running."));
         m_detail->clear();
         m_footer->clear();
         m_table->setRowCount(0);
         m_recheck->setEnabled(false);
-        m_pin->setEnabled(false);
-        m_release->setEnabled(false);
+        m_pinnedTag.clear();
+        updateSelectionButtons();
         return;
     }
-    m_recheck->setEnabled(true);
+    m_recheck->setEnabled(view.membersTotal > 0);
     m_pinnedTag = view.pinnedTag;
-    m_pin->setEnabled(!highlightedTag().isEmpty() && highlightedTag() != m_pinnedTag);
-    m_release->setEnabled(!m_pinnedTag.isEmpty());
+    updateSelectionButtons();
     m_headline->setText(view.summary());
     m_detail->setText(view.detail());
 
@@ -291,7 +345,7 @@ void DialogAutoSelector::refresh()
         footer << tr("Checks are paused because this machine has no network connection. "
                      "No profile is being blamed for it, and the ranking is frozen until the "
                      "connection returns.");
-    } else {
+    } else if (view.phase != "idle") {
         if (view.roundsCompleted > 0) footer << tr("Last check round %1.").arg(agoText(view.lastRoundMs));
         if (view.nextRoundMs > 0) {
             const auto secs = (view.nextRoundMs - QDateTime::currentMSecsSinceEpoch()) / 1000;
@@ -320,6 +374,10 @@ void DialogAutoSelector::refresh()
     }
     if (!view.lastSwitchReason.isEmpty() && view.lastSwitchMs > 0) {
         footer << tr("Last switch %1 (%2).").arg(agoText(view.lastSwitchMs), view.lastSwitchReason);
+    }
+    if (view.forRule && view.membersTotal > Configs::autoSelector::kRulePoolSize) {
+        footer << tr("Only routing rules use this selector, so it keeps up with %1 profiles at a time and moves on to the next ones when all of them fail.")
+                      .arg(Configs::autoSelector::kRulePoolSize);
     }
     if (view.exhaustedSinceMs > 0) {
         footer << tr("Nothing is working right now — if this holds, the selector will rebuild from the "

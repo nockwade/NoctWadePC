@@ -37,6 +37,11 @@ namespace {
         return {QStringLiteral("  ·  ")};
     }
 
+    void dataViewAppendGroup(QList<DataViewContent::Span> &spans, const QString &name) {
+        if (name.isEmpty()) return;
+        spans << dataViewSeparator() << DataViewContent::Span{.text = name, .tone = DataViewContent::Tone::Faded, .elidable = true};
+    }
+
     QString dataViewPercent(qint64 done, qint64 total) {
         const qint64 percent = total > 0 ? std::clamp<qint64>(100 * done / total, 0, 100) : 0;
         return QString::number(percent) + QLatin1Char('%');
@@ -64,11 +69,15 @@ namespace {
 
     DataViewContent::Tone dataViewLatencyTone(int latencyMs) {
         switch (latencyGradeOf(latencyMs)) {
-            case LatencyGrade::Good: return DataViewContent::Tone::LatencyGood;
-            case LatencyGrade::Fair: return DataViewContent::Tone::LatencyFair;
-            case LatencyGrade::Slow: return DataViewContent::Tone::LatencySlow;
-            default:                 return DataViewContent::Tone::Text;
+            case LatencyGrade::Good:        return DataViewContent::Tone::LatencyGood;
+            case LatencyGrade::Fair:        return DataViewContent::Tone::LatencyFair;
+            case LatencyGrade::Slow:
+            case LatencyGrade::Stalled:     return DataViewContent::Tone::LatencySlow;
+            case LatencyGrade::None:
+            case LatencyGrade::Failed:
+            case LatencyGrade::ConnectOnly: break;
         }
+        return DataViewContent::Tone::Text;
     }
 
     QString dataViewScannerProgressLine(const DataViewGenerator::ScannerPanelItem &item) {
@@ -84,11 +93,12 @@ void DataViewGenerator::setDownloadReport(const DownloadProgressReport &report, 
     download_.report = report;
 }
 
-void DataViewGenerator::seedSpeedTest(int totalProfiles) {
+void DataViewGenerator::seedSpeedTest(int totalProfiles, const QString &groupName) {
     QMutexLocker lk(&mu_);
     speedtest_ = {};
     speedtest_.visible = true;
     speedtest_.totalProfiles = totalProfiles;
+    speedtest_.groupName = groupName;
     beginTestRun(Engine::TestKind::Speed);
 }
 
@@ -102,11 +112,12 @@ void DataViewGenerator::setSpeedtestProgress(const QString &profileName, const l
     speedtest_.serverName = QString::fromStdString(result.server_name.value());
 }
 
-void DataViewGenerator::seedLatencyTest(Engine::TestKind kind, int totalProfiles) {
+void DataViewGenerator::seedLatencyTest(Engine::TestKind kind, int totalProfiles, const QString &groupName) {
     QMutexLocker lk(&mu_);
     latencyTest_.visible = true;
     latencyTest_.kind = kind;
     latencyTest_.totalProfiles = totalProfiles;
+    latencyTest_.groupName = groupName;
     beginTestRun(kind);
 }
 
@@ -140,6 +151,24 @@ void DataViewGenerator::addTestProgress(const Engine::TestOutcome &outcome) {
     using Verdict = Engine::TestOutcome::Verdict;
     QMutexLocker lk(&mu_);
     auto &counts = testCounts_;
+    int *band = nullptr;
+    if (testKind_ == Engine::TestKind::Latency) {
+        switch (latencyGradeOf(outcome.latencyMs)) {
+            case LatencyGrade::Good:        band = &counts.good; break;
+            case LatencyGrade::Fair:        band = &counts.fair; break;
+            case LatencyGrade::Slow:        band = &counts.slow; break;
+            case LatencyGrade::None:
+            case LatencyGrade::Stalled:
+            case LatencyGrade::Failed:
+            case LatencyGrade::ConnectOnly: break;
+        }
+    }
+    if (outcome.verdict == Verdict::Stalled) {
+        ++counts.stalled;
+        --counts.passed;
+        if (band != nullptr) --*band;
+        return;
+    }
     ++counts.tested;
     if (outcome.verdict == Verdict::Failed) {
         ++counts.failed;
@@ -150,13 +179,7 @@ void DataViewGenerator::addTestProgress(const Engine::TestOutcome &outcome) {
         return;
     }
     ++counts.passed;
-    if (testKind_ != Engine::TestKind::Latency) return;
-    switch (latencyGradeOf(outcome.latencyMs)) {
-        case LatencyGrade::Good: ++counts.good; break;
-        case LatencyGrade::Fair: ++counts.fair; break;
-        case LatencyGrade::Slow: ++counts.slow; break;
-        default: break;
-    }
+    if (band != nullptr) ++*band;
 }
 
 DataViewGenerator::TestCounts DataViewGenerator::testCounts() const {
@@ -248,8 +271,13 @@ DataViewGenerator::Row DataViewGenerator::testBar(Engine::TestKind kind, const T
         // Passed without a latency band: VPN profiles that only connect.
         const int unbanded = qMax(0, counts.passed - counts.good - counts.fair - counts.slow);
         bar.segments = {{counts.good, Tone::LatencyGood}, {counts.fair, Tone::LatencyFair}, {counts.slow, Tone::LatencySlow},
-                        {unbanded, Tone::Info}, {counts.failed, Tone::LatencyFailed}, {counts.skipped, Tone::Faint}};
-        if (counts.tested > 0) {
+                        {counts.stalled, Tone::LatencySlow}, {unbanded, Tone::Info}, {counts.failed, Tone::LatencyFailed},
+                        {counts.skipped, Tone::Faint}};
+        if (counts.stalled > 0) {
+            bar.toolTip = MainWindowTr::tr("%1 under 100 ms · %2 under 300 ms · %3 slower · %4 stall · %5 failed")
+                              .arg(QString::number(counts.good), QString::number(counts.fair), QString::number(counts.slow),
+                                   QString::number(counts.stalled), QString::number(counts.failed));
+        } else if (counts.tested > 0) {
             bar.toolTip = MainWindowTr::tr("%1 under 100 ms · %2 under 300 ms · %3 slower · %4 failed")
                               .arg(QString::number(counts.good), QString::number(counts.fair), QString::number(counts.slow),
                                    QString::number(counts.failed));
@@ -261,14 +289,16 @@ DataViewGenerator::Row DataViewGenerator::testBar(Engine::TestKind kind, const T
 }
 
 void DataViewGenerator::appendVerdicts(QList<Span> &spans, const TestCounts &counts) {
-    spans << dataViewSeparator() << Span{MainWindowTr::tr("%1 ok").arg(counts.passed)}
-          << dataViewSeparator() << Span{MainWindowTr::tr("%1 failed").arg(counts.failed)};
+    spans << dataViewSeparator() << Span{MainWindowTr::tr("%1 ok").arg(counts.passed)};
+    if (counts.stalled > 0) spans << dataViewSeparator() << Span{MainWindowTr::tr("%1 stall").arg(counts.stalled)};
+    spans << dataViewSeparator() << Span{MainWindowTr::tr("%1 failed").arg(counts.failed)};
 }
 
 void DataViewGenerator::appendStop(QList<Span> &spans) const {
     spans << dataViewSeparator();
-    if (testsStopping_) spans << Span{MainWindowTr::tr("Stopping"), Tone::Faded};
-    else spans << Span{MainWindowTr::tr("Stop"), Tone::Accent, QString::fromLatin1(StopTestsActionUrl)};
+    spans.last().pinned = true;
+    if (testsStopping_) spans << Span{.text = MainWindowTr::tr("Stopping"), .tone = Tone::Faded, .pinned = true};
+    else spans << Span{.text = MainWindowTr::tr("Stop"), .tone = Tone::Accent, .action = QString::fromLatin1(StopTestsActionUrl), .pinned = true};
 }
 
 void DataViewGenerator::appendSpeeds(QList<Span> &spans) const {
@@ -297,12 +327,16 @@ DataViewContent DataViewGenerator::latencyTestContent() const {
     }
     Row row;
     if (total > 1) {
+        // Everything is timed, but the core still loads data from what passed last.
+        const bool checkingStalls = kind == Engine::TestKind::Latency && counts.tested >= total &&
+                                    Configs::dataManager->settingsRepo->url_test_check_stall;
         res.rows << testBar(kind, counts, counts.tested, total);
-        row.spans << Span{title + dataViewCount(counts.tested, total)};
-        // The segmented bar already shows the breakdown. Keep Stop reachable on a narrow panel.
+        row.spans << Span{checkingStalls ? MainWindowTr::tr("Checking for stalls") : title + dataViewCount(counts.tested, total)};
+        dataViewAppendGroup(row.spans, latencyTest_.groupName);
         if (counts.tested > 0 && kind != Engine::TestKind::Latency) appendVerdicts(row.spans, counts);
     } else {
         row.spans << Span{title};
+        dataViewAppendGroup(row.spans, latencyTest_.groupName);
     }
     appendStop(row.spans);
     res.rows << row;
@@ -324,6 +358,7 @@ DataViewContent DataViewGenerator::speedTestContent() const {
         // Progress counts started probes, and the last one is still running.
         res.rows << testBar(Engine::TestKind::Speed, counts, qMax(0, counts.tested - 1), total);
         row.spans << Span{dataViewCount(counts.tested, total)};
+        dataViewAppendGroup(row.spans, speedtest_.groupName);
         if (speedsKnown) {
             row.spans << dataViewSeparator();
             appendSpeeds(row.spans);
@@ -331,6 +366,7 @@ DataViewContent DataViewGenerator::speedTestContent() const {
         appendStop(row.spans);
         res.rows << row;
     } else {
+        dataViewAppendGroup(row.spans, speedtest_.groupName);
         appendStop(row.spans);
         res.rows << row;
         if (speedsKnown) {
@@ -377,8 +413,9 @@ DataViewContent DataViewGenerator::testSummaryContent() const {
         // otherwise the long translated status pushes the fastest server off screen.
         auto &bar = *res.rows.first().bar;
         bar.caption += dataViewSeparator().text + MainWindowTr::tr("%1 ok").arg(counts.passed);
+        if (counts.stalled > 0) bar.caption += dataViewSeparator().text + MainWindowTr::tr("%1 stall").arg(counts.stalled);
         if (counts.failed > 0) bar.caption += dataViewSeparator().text + MainWindowTr::tr("%1 failed").arg(counts.failed);
-        res.toolTip = title + dataViewCount(counts.tested, summary.total);
+        res.toolTip = title + dataViewCount(counts.tested, summary.total) + QStringLiteral(" ") + summary.groupName;
         if (summary.stopped) row.spans << Span{title, Tone::Faded, {}, true} << dataViewSeparator();
         const auto fastest = MainWindowTr::tr("fastest");
         const auto name = summary.fastestName.simplified();
@@ -389,6 +426,7 @@ DataViewContent DataViewGenerator::testSummaryContent() const {
                   << Span{QStringLiteral("%1 ms").arg(summary.fastestMs), dataViewLatencyTone(summary.fastestMs)};
     } else {
         row.spans << Span{title};
+        dataViewAppendGroup(row.spans, summary.groupName);
         if (speed) row.spans << dataViewSeparator() << Span{MainWindowTr::tr("%1 tested").arg(counts.passed)};
         else appendVerdicts(row.spans, counts);
     }

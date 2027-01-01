@@ -16,6 +16,7 @@
 #include <QScopeGuard>
 
 #include "include/api/RPC.h"
+#include "include/configs/HopPath.h"
 #include "include/configs/common/xrayStreamSetting.h"
 #include "include/configs/generate.h"
 #include "include/database/OtpProfilesRepo.h"
@@ -64,7 +65,7 @@ namespace Engine {
 
         QJsonValue MaskVolatile(const QJsonValue &value);
 
-        // The bridge ports come from MkManyPorts and the credentials from GetRandomString, both fresh on every build.
+        // The bridge ports and credentials are fresh on every build.
         QJsonObject MaskVolatileObject(QJsonObject object) {
             static const QRegularExpression portTagRe(QStringLiteral("^bridge-\\d+$"));
             // sing-box socks outbound into a bridge, the custom Xray full config one included.
@@ -275,8 +276,11 @@ namespace Engine {
             return true;
         }
 
+        // A sing-box full config is built as it is, without the routing profile.
         bool CanBuildRoutes(const QJsonObject &profileEntry) {
-            return !profileEntry.value("config").toObject().contains("error") && profileEntry.value("type").toString() != "autoselector";
+            if (profileEntry.value("config").toObject().contains("error")) return false;
+            const auto kind = Configs::HopKindOf(Configs::dataManager->profilesRepo->GetProfile(profileEntry.value("id").toInt()));
+            return kind != Configs::HopKind::AutoSelector && kind != Configs::HopKind::SingBoxFullConfig;
         }
 
         QJsonObject Manifest(const QJsonArray &profiles, const QJsonArray &routes, int routeProfileId, int currentRouteId) {
@@ -292,7 +296,7 @@ namespace Engine {
                     {kVolatile, "a per-build or per-data-dir random value (bridge credentials, the api service secret, auto-selector warm entries)"},
                 }},
                 {"notes", QJsonArray{
-                    "No core runs: IsValid() makes only its local checks and counts the core's config check as passed.",
+                    "No core runs: CheckProfile() makes only its local checks and counts the core's config check as passed.",
                     "OTP codes are not resolved; {otp} placeholders stay in the credentials.",
                 }},
             };
@@ -364,7 +368,12 @@ namespace Engine {
         if (!RemovePreviousDump(outDir)) return ExitCode::CantCreate;
 
         QDir::setCurrent(dataDir.configDir);
-        Configs::initDB(Configs::profileDatabase(QDir::current()).toStdString());
+        try {
+            Configs::initDB(Configs::profileDatabase(QDir::current()).toStdString());
+        } catch (const std::exception &e) {
+            PrintError("-dump-configs: " + Bootstrap::DescribeDatabaseFailure(dataDir, e).text);
+            return ExitCode::Fatal;
+        }
         auto &settings = *Configs::dataManager->settingsRepo;
         settings.noSave = true;
         settings.flag_use_appdata = dataDir.useAppdata;
@@ -437,7 +446,6 @@ namespace Engine {
             routeEntries << entry;
         }
 
-        // Last: a failed check marks the profile's in-memory latency, which an auto selector build would read.
         QJsonArray profilesOut;
         for (qsizetype i = 0; i < dumpedIds.size(); i++) {
             auto entry = profileEntries[i];

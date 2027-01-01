@@ -6,7 +6,9 @@
 #include "include/ui/setting/route/RouteEditorCommon.h"
 #include "include/ui/setting/route/RouteEditorWidgets.h"
 #include "include/ui/setting/route/RouteThenPicker.h"
+#include "include/ui/utils/GuiUtils.hpp"
 #include "include/ui/utils/NoWheelComboBox.h"
+#include "include/ui/widget/DisclosureButton.hpp"
 
 #include "include/configs/RuleCatalog.h"
 
@@ -50,13 +52,10 @@ namespace {
     constexpr char ruleEditorBaseCountProperty[] = "routeRuleEditorBaseCount";
     // A condition with more values than this plus two shows this many and a "N more" button.
     constexpr int ruleEditorFoldAfter = 10;
-    // A Fragment TLS choice's data: the bits of the flags it turns on.
-    constexpr int ruleEditorFragmentHandshake = 1;
-    constexpr int ruleEditorFragmentRecords = 2;
 
     const QStringList& ruleEditorOptionAttrs() {
         static const QStringList attrs = {"override_address", "override_port", "tls_fragment", "tls_fragment_fallback_delay",
-                                          "tls_record_fragment", "tls_spoof", "tls_spoof_method"};
+                                          "tls_spoof", "tls_spoof_method"};
         return attrs;
     }
 
@@ -79,16 +78,6 @@ namespace {
         button->setAutoRaise(true);
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
         button->setCursor(Qt::PointingHandCursor);
-        return button;
-    }
-
-    QToolButton* ruleEditorDisclosure(const QString& text, QWidget* parent) {
-        auto* button = new QToolButton(parent);
-        button->setText(text);
-        button->setCheckable(true);
-        button->setAutoRaise(true);
-        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        button->setArrowType(Qt::RightArrow);
         return button;
     }
 
@@ -420,11 +409,8 @@ RouteRuleEditor::RouteRuleEditor(QWidget* parent) : QWidget(parent) {
     buildThenSection(layout);
     auto* drawers = new QVBoxLayout;
     drawers->setSpacing(8);
-    // Side by side, wrapping rather than widening the editor.
-    auto* toggles = new RouteEditor::FlowLayout(nullptr, 14, 4);
-    drawers->addLayout(toggles);
-    buildOptions(drawers, toggles);
-    buildJson(drawers, toggles);
+    buildOptions(drawers);
+    buildJson(drawers);
     layout->addLayout(drawers);
     layout->addStretch(1);
 
@@ -525,11 +511,17 @@ void RouteRuleEditor::buildThenSection(QVBoxLayout* layout) {
     strategyLabel->setBuddy(strategyCombo);
     resolveGrid->addWidget(strategyLabel, 0, 0);
     resolveGrid->addWidget(strategyCombo, 0, 1, Qt::AlignLeft);
-    resolveGrid->addWidget(addSettingIssues({QStringLiteral("strategy")}, resolveGroup), 1, 0, 1, 2);
+    resolveRouteOnlyCheck = new QCheckBox(RouteEditor::ConditionLabel(QStringLiteral("route_only")), resolveGroup);
+    resolveRouteOnlyCheck->setToolTip(tr("Outbounds that take domains still get the domain, not the resolved address."));
+    resolveGrid->addWidget(resolveRouteOnlyCheck, 1, 0, 1, 2);
+    resolveGrid->addWidget(addSettingIssues({QStringLiteral("strategy"), QStringLiteral("route_only")}, resolveGroup), 2, 0, 1, 2);
     resolveGrid->setColumnStretch(1, 1);
     extrasLayout->addWidget(resolveGroup);
     connect(strategyCombo, &QComboBox::currentIndexChanged, this, [this](int) {
         if (!loading && current != nullptr) setScopedText(QStringLiteral("strategy"), strategyCombo->currentData().toString());
+    });
+    connect(resolveRouteOnlyCheck, &QCheckBox::toggled, this, [this](bool on) {
+        if (!loading && current != nullptr) setScopedFlag(QStringLiteral("route_only"), on);
     });
 
     section->addWidget(extras);
@@ -538,12 +530,13 @@ void RouteRuleEditor::buildThenSection(QVBoxLayout* layout) {
     settingWidgets.insert(QStringLiteral("no_drop"), noDropCheck);
     settingWidgets.insert(QStringLiteral("override_destination"), sniffOverrideCheck);
     settingWidgets.insert(QStringLiteral("strategy"), strategyCombo);
+    settingWidgets.insert(QStringLiteral("route_only"), resolveRouteOnlyCheck);
 }
 
-void RouteRuleEditor::buildOptions(QVBoxLayout* layout, QLayout* toggles) {
-    optionsToggle = ruleEditorDisclosure(tr("Connection options"), this);
+void RouteRuleEditor::buildOptions(QVBoxLayout* layout) {
+    optionsToggle = new DisclosureButton(tr("Connection options"), this);
     optionsToggle->setToolTip(tr("Override, TLS fragment, TLS spoof"));
-    toggles->addWidget(optionsToggle);
+    layout->addWidget(optionsToggle);
     connect(optionsToggle, &QToolButton::toggled, this, [this](bool open) { setOptionsOpen(open); });
 
     optionsFrame = new RuleEditorPanel(this);
@@ -586,9 +579,8 @@ void RouteRuleEditor::buildOptions(QVBoxLayout* layout, QLayout* toggles) {
 
     auto* fragmentLabel = new QLabel(RouteEditor::ConditionLabel(QStringLiteral("tls_fragment")), optionsFrame);
     fragmentCombo = new NoWheelComboBox(optionsFrame);
-    fragmentCombo->addItem(tr("Off"), 0);
-    fragmentCombo->addItem(tr("Handshake"), ruleEditorFragmentHandshake);
-    fragmentCombo->addItem(tr("Records"), ruleEditorFragmentRecords);
+    AddTlsFragmentItems(fragmentCombo);
+    fragmentCombo->setToolTip(tr("Disorder works only with a direct outbound."));
     ruleEditorSealCombo(fragmentCombo);
     fragmentLabel->setBuddy(fragmentCombo);
     fragmentDelayEdit = new QLineEdit(optionsFrame);
@@ -602,11 +594,9 @@ void RouteRuleEditor::buildOptions(QVBoxLayout* layout, QLayout* toggles) {
     grid->addWidget(fragmentLabel, row, 0);
     grid->addLayout(fragmentRow, row, 1);
     bindText(fragmentDelayEdit, QStringLiteral("tls_fragment_fallback_delay"));
-    finishRow({QStringLiteral("tls_fragment"), QStringLiteral("tls_record_fragment"), QStringLiteral("tls_fragment_fallback_delay")});
+    finishRow({QStringLiteral("tls_fragment"), QStringLiteral("tls_fragment_fallback_delay")});
     connect(fragmentCombo, &QComboBox::currentIndexChanged, this, [this](int) {
-        if (loading || current == nullptr) return;
-        const int mode = fragmentCombo->currentData().toInt();
-        setFragment((mode & ruleEditorFragmentHandshake) != 0, (mode & ruleEditorFragmentRecords) != 0);
+        if (!loading && current != nullptr) setFragment(fragmentCombo->currentData().toString());
     });
 
     auto* spoofLabel = new QLabel(RouteEditor::ConditionLabel(QStringLiteral("tls_spoof")), optionsFrame);
@@ -635,13 +625,12 @@ void RouteRuleEditor::buildOptions(QVBoxLayout* layout, QLayout* toggles) {
     optionsFrame->hide();
     layout->addWidget(optionsFrame);
     settingWidgets.insert(QStringLiteral("tls_fragment"), fragmentCombo);
-    settingWidgets.insert(QStringLiteral("tls_record_fragment"), fragmentCombo);
     settingWidgets.insert(QStringLiteral("tls_spoof_method"), spoofMethodCombo);
 }
 
-void RouteRuleEditor::buildJson(QVBoxLayout* layout, QLayout* toggles) {
-    jsonToggle = ruleEditorDisclosure(tr("sing-box JSON"), this);
-    toggles->addWidget(jsonToggle);
+void RouteRuleEditor::buildJson(QVBoxLayout* layout) {
+    jsonToggle = new DisclosureButton(tr("sing-box JSON"), this);
+    layout->addWidget(jsonToggle);
     jsonView = new QPlainTextEdit(this);
     jsonView->setReadOnly(true);
     jsonView->setLineWrapMode(QPlainTextEdit::NoWrap);
@@ -694,6 +683,16 @@ void RouteRuleEditor::refresh() {
     refreshJson();
 }
 
+void RouteRuleEditor::restore(const QList<std::shared_ptr<Configs::RouteRule>>& rules) {
+    // What a Then change set aside is back in the rule, or belongs to a change that is gone.
+    for (const auto& rule : rules) stashes.remove(rule.get());
+    if (current == nullptr || !rules.contains(current)) return;
+    detachInline(false);
+    inlineState = Inline{};
+    pending.clear();
+    loadRule();
+}
+
 void RouteRuleEditor::loadRule() {
     loading = true;
     nameEdit->setText(current != nullptr ? current->name : QString());
@@ -733,6 +732,7 @@ void RouteRuleEditor::loadThenSection() {
     noDropCheck->setChecked(current->no_drop);
     sniffOverrideCheck->setChecked(current->sniffOverrideDest);
     ruleEditorSelectData(strategyCombo, current->strategy.trimmed());
+    resolveRouteOnlyCheck->setChecked(current->resolveRouteOnly);
     const auto setText = [](QLineEdit* edit, const QString& text) {
         if (edit->text() != text) edit->setText(text);
     };
@@ -746,17 +746,10 @@ void RouteRuleEditor::loadThenSection() {
 
 void RouteRuleEditor::loadFragment() {
     const bool wasLoading = std::exchange(loading, true);
-    const int mode = (current->tls_fragment ? ruleEditorFragmentHandshake : 0) | (current->tls_record_fragment ? ruleEditorFragmentRecords : 0);
-    const int both = ruleEditorFragmentHandshake | ruleEditorFragmentRecords;
-    const int base = fragmentCombo->property(ruleEditorBaseCountProperty).toInt();
-    // route-options takes only one of them, so it offers both only to a rule that already has both.
-    const bool offerBoth = mode == both || RouteEditor::ThenOf(*current) != RouteEditor::Then::RouteOptions;
-    const bool listed = fragmentCombo->count() > base;
-    if (listed && !offerBoth) fragmentCombo->removeItem(base);
-    else if (!listed && offerBoth) fragmentCombo->addItem(tr("Handshake + Records"), both);
-    fragmentCombo->setCurrentIndex(fragmentCombo->findData(mode));
+    const QString method = current->tls_fragment.trimmed();
+    ruleEditorSelectData(fragmentCombo, method);
     if (fragmentDelayEdit->text() != current->tls_fragment_fallback_delay) fragmentDelayEdit->setText(current->tls_fragment_fallback_delay);
-    fragmentDelayEdit->setVisible(current->tls_fragment || !current->tls_fragment_fallback_delay.trimmed().isEmpty());
+    fragmentDelayEdit->setVisible(method == QLatin1String("segment") || !current->tls_fragment_fallback_delay.trimmed().isEmpty());
     loading = wasLoading;
 }
 
@@ -1264,7 +1257,7 @@ void RouteRuleEditor::openLeafMenu(const QString& attr, const QPoint& globalPos,
     auto* menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
     if (!value.isEmpty()) {
-        menu->addAction(tr("Copy \"%1\"").arg(RouteEditor::ElideValue(value)), this, [value] { QGuiApplication::clipboard()->setText(value); });
+        menu->addAction(tr("Copy \"%1\"").arg(EscapeMnemonic(RouteEditor::ElideValue(value))), this, [value] { QGuiApplication::clipboard()->setText(value); });
     }
     QAction* all = menu->addAction(tr("Copy all values"), this, [values] { QGuiApplication::clipboard()->setText(values.join(QLatin1Char('\n'))); });
     all->setEnabled(!values.isEmpty());
@@ -1372,15 +1365,15 @@ void RouteRuleEditor::setScopedFlag(const QString& attr, bool on) {
     emitChanged();
 }
 
-// The core reads the fallback delay only with tls_fragment: a choice without the handshake sets it aside until one with it is picked.
-void RouteRuleEditor::setFragment(bool handshake, bool records) {
+// The core reads the fallback delay only for segment: another choice sets it aside until segment is picked again.
+void RouteRuleEditor::setFragment(const QString& method) {
     Stash& stash = stashes[current.get()];
     stash.rule = current;
     QString& delay = current->tls_fragment_fallback_delay;
-    if (!handshake && !delay.trimmed().isEmpty()) stash.fragmentDelay = std::exchange(delay, {});
-    else if (handshake && delay.trimmed().isEmpty() && !stash.fragmentDelay.isEmpty()) delay = std::exchange(stash.fragmentDelay, {});
-    current->tls_fragment = handshake;
-    current->tls_record_fragment = records;
+    const bool segment = method == QLatin1String("segment");
+    if (!segment && !delay.trimmed().isEmpty()) stash.fragmentDelay = std::exchange(delay, {});
+    else if (segment && delay.trimmed().isEmpty() && !stash.fragmentDelay.isEmpty()) delay = std::exchange(stash.fragmentDelay, {});
+    current->tls_fragment = method;
     loadFragment();
     refreshIssues();
     emitChanged();
@@ -1389,7 +1382,6 @@ void RouteRuleEditor::setFragment(bool handshake, bool records) {
 void RouteRuleEditor::setOptionsOpen(bool open) {
     const QSignalBlocker blocker(optionsToggle);
     optionsToggle->setChecked(open);
-    optionsToggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
     // The toggle is hidden for actions without these options.
     optionsFrame->setVisible(open && !optionsToggle->isHidden());
     refreshIssues();
@@ -1398,7 +1390,6 @@ void RouteRuleEditor::setOptionsOpen(bool open) {
 void RouteRuleEditor::setJsonOpen(bool open) {
     const QSignalBlocker blocker(jsonToggle);
     jsonToggle->setChecked(open);
-    jsonToggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
     jsonView->setVisible(open);
     refreshJson();
 }
@@ -1475,9 +1466,7 @@ void RouteRuleEditor::refreshJson() {
         jsonView->setPlainText(tr("This rule's profile no longer exists. Pick another one to see the JSON."));
         return;
     }
-    // get_rule_json rewrites a route to block as a reject, so it runs on a copy.
-    Configs::RouteRule copy(*current);
-    jsonView->setPlainText(QJsonObject2QString(copy.get_rule_json(true), false));
+    jsonView->setPlainText(QJsonObject2QString(current->get_rule_json(true), false));
 }
 
 void RouteRuleEditor::emitChanged() {

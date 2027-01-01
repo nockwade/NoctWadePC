@@ -4,6 +4,7 @@
 #include "include/configs/outbounds/masque.h"
 #include "include/configs/outbounds/masqueClient.h"
 #include "include/configs/outbounds/naive.h"
+#include "include/configs/outbounds/sudoku.h"
 #include "include/configs/outbounds/trusttunnel.h"
 
 #include <QCoreApplication>
@@ -30,6 +31,7 @@ namespace Configs {
             if (const auto m = dynamic_cast<masque*>(&out)) return m->http_version == 2 || !m->disable_version_fallback;
             if (const auto m = dynamic_cast<masqueClient*>(&out)) return m->DialsTcp();
             if (const auto h = dynamic_cast<http*>(&out)) return h->DialsTcp();
+            if (const auto s = dynamic_cast<sudoku*>(&out)) return s->TlsOverTcp();
             if (out.HasQUIC()) return false;
             if (const auto t = dynamic_cast<trusttunnel*>(&out)) return !t->quic;
             if (const auto n = dynamic_cast<naive*>(&out)) return !n->quic;
@@ -89,7 +91,14 @@ namespace Configs {
     {
         if (!out.HasTLS() || Configs::dataManager->settingsRepo->fragment_implementation != "custom") return false;
         const auto tls = out.GetTLS();
-        return tls->enabled && tls->FragmentEffectivelyOn() && outboundDialsTcp(out);
+        return tls->enabled && tls->EffectiveFragment() == tlsFragmentSegment && outboundDialsTcp(out);
+    }
+
+    bool TlsDisorderApplies(outbound& out)
+    {
+        if (!out.HasTLS() || out.LimitedTLS()) return false;
+        const auto tls = out.GetTLS();
+        return tls->enabled && tls->EffectiveFragment() == tlsFragmentDisorder && outboundDialsTcp(out);
     }
 
     QString DisplayTransportName(const QString& type)
@@ -113,7 +122,7 @@ namespace Configs {
             auto tls = GetTLS();
             // TLS::Build emits nothing while TLS is off, Reality included.
             if (tls->enabled || MustTLS()) {
-                if (tls->reality->enabled) {
+                if (tls->reality->enabled && !DropsReality()) {
                     info.label = QObject::tr("Reality");
                     info.level = SecurityLevel::Secure;
                 } else if (!tls->certificate_sha256.isEmpty() || !tls->certificate_public_key_sha256.isEmpty()) {
@@ -149,13 +158,12 @@ namespace Configs {
     SecurityInfo WithXrayDownloadLeg(SecurityInfo info, const QString& host, const QList<QJsonObject>& leg)
     {
         if (leg.isEmpty() || info.level == SecurityLevel::Unknown) return info;
-        QString server;
-        const auto protection = XrayDownloadLegProtection(leg, server);
-        if (protection == XrayLegProtection::Verified || IsPrivateHost(server)) return info;
-        const auto level = protection == XrayLegProtection::Plain ? SecurityLevel::None : SecurityLevel::Weak;
+        const auto protection = XrayStreamProtection(leg);
+        if (protection == XrayProtection::Verified || IsPrivateHost(XrayDownloadLegServer(leg))) return info;
+        const auto level = protection == XrayProtection::Plain ? SecurityLevel::None : SecurityLevel::Weak;
         // A label that already counts gives way only to a weaker leg.
         if (info.isDangerous() && !IsPrivateHost(host) && info.level <= level) return info;
-        info.label = protection == XrayLegProtection::Plain ? QObject::tr("Raw download") : QObject::tr("Insecure TLS download");
+        info.label = protection == XrayProtection::Plain ? QObject::tr("Raw download") : QObject::tr("Insecure TLS download");
         info.level = level;
         info.caVerified = false;
         info.publicLeg = true;
@@ -309,7 +317,7 @@ namespace Configs {
                 tls->Validate(issues, address, LimitedTLS());
                 const auto fingerprint = tls->utls->fingerPrint.trimmed();
                 ownUtls = tls->utls->supported && tls->utls->enabled && !fingerprint.isEmpty() && fingerprint != tlsUnsafeFingerprint;
-                realityOn = tls->reality->enabled || !tls->reality->public_key.isEmpty();
+                realityOn = tls->reality->enabled;
             }
         }
         if (HasTransport()) GetTransport()->Validate(issues, tlsOn, ownUtls, realityOn);
@@ -339,6 +347,7 @@ namespace Configs {
                 {"sleep", outboundFragmentSleep()},
             };
         }
+        if (TlsDisorderApplies(*this)) object.remove("tcp_fast_open");
         return {object, ""};
     }
 }

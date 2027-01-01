@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"net/netip"
 	"os"
 	"runtime"
 	runtimeDebug "runtime/debug"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/dialer"
+	"github.com/sagernet/sing-box/common/leakcheck"
 	"github.com/sagernet/sing-box/common/networkquality"
 	"github.com/sagernet/sing-box/common/stun"
 	"github.com/sagernet/sing-box/common/trafficcontrol"
@@ -36,7 +36,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-const APIVersion = 5
+const APIVersion = 7
 
 const (
 	urlTestPushMinInterval = 250 * time.Millisecond
@@ -59,6 +59,8 @@ type StartedService struct {
 	// groupID          int
 	// systemProxyEnabled      bool
 	lifecycleAccess           sync.Mutex
+	leakCheck                 *leakcheck.Check
+	newLeakReporter           leakcheck.ReporterFactory
 	serviceAccess             sync.RWMutex
 	closed                    bool
 	startInterrupted          bool
@@ -93,6 +95,8 @@ type ServiceOptions struct {
 	OOMKillerEnabled  bool
 	OOMKillerDisabled bool
 	OOMMemoryLimit    uint64
+	NewLeakReporter   leakcheck.ReporterFactory
+	ServerLeakCheck   *leakcheck.Check
 	// WorkingDirectory   string
 	// TempDirectory      string
 	// UserID             int
@@ -110,6 +114,7 @@ func NewStartedService(options ServiceOptions) *StartedService {
 		oomKillerEnabled:  options.OOMKillerEnabled,
 		oomKillerDisabled: options.OOMKillerDisabled,
 		oomMemoryLimit:    options.OOMMemoryLimit,
+		leakCheck:         options.ServerLeakCheck,
 		// workingDirectory: options.WorkingDirectory,
 		// tempDirectory:    options.TempDirectory,
 		// userID:           options.UserID,
@@ -123,6 +128,10 @@ func NewStartedService(options ServiceOptions) *StartedService {
 		urlTestSubscriber:         observable.NewSubscriber[struct{}](1),
 		clashModeSubscriber:       observable.NewSubscriber[struct{}](1),
 		notificationSubscriber:    observable.NewSubscriber[*NotificationEvent](notificationQueueSize),
+	}
+	if s.leakCheck == nil {
+		s.leakCheck = new(leakcheck.Check)
+		s.newLeakReporter = options.NewLeakReporter
 	}
 	s.serviceStatusObserver = observable.NewObserver(s.serviceStatusSubscriber, 1)
 	s.logObserver = observable.NewObserver(s.logSubscriber, 64)
@@ -273,7 +282,7 @@ func (s *StartedService) followInstance(ctx context.Context, run func(ctx contex
 	}
 }
 
-func (s *StartedService) StartOrReloadService(ctx context.Context, profileContent string, options *OverrideOptions) error {
+func (s *StartedService) StartOrReloadService(ctx context.Context, profileContent string, options *OverrideOptions) (err error) {
 	s.interruptStart()
 	s.lifecycleAccess.Lock()
 	defer s.lifecycleAccess.Unlock()
@@ -293,7 +302,7 @@ func (s *StartedService) StartOrReloadService(ctx context.Context, profileConten
 			oomRecorder.BeginReload()
 			defer oomRecorder.EndReload()
 		}
-		_ = oldInstance.Close()
+		s.closeInstance(oldInstance)
 		runtimeDebug.FreeOSMemory()
 		s.serviceAccess.Lock()
 	}
@@ -303,6 +312,14 @@ func (s *StartedService) StartOrReloadService(ctx context.Context, profileConten
 		s.resetLogs()
 	}
 	s.serviceAccess.Unlock()
+	s.leakCheck.Start(s.newLeakReporter)
+	if s.newLeakReporter != nil {
+		defer func() {
+			if err != nil {
+				s.leakCheck.Finish(leakcheck.ReasonStartError)
+			}
+		}()
+	}
 	instance, err := s.newInstance(ctx, profileContent, options, oldInstance != nil)
 	if err != nil {
 		s.serviceAccess.Lock()
@@ -323,7 +340,7 @@ func (s *StartedService) StartOrReloadService(ctx context.Context, profileConten
 		s.startInterrupted = false
 		s.instance = nil
 		s.serviceAccess.Unlock()
-		_ = instance.Close()
+		s.closeInstance(instance)
 		runtimeDebug.FreeOSMemory()
 		return nil
 	}
@@ -331,7 +348,7 @@ func (s *StartedService) StartOrReloadService(ctx context.Context, profileConten
 		s.instance = nil
 		s.updateStatusError(err)
 		s.serviceAccess.Unlock()
-		_ = instance.Close()
+		s.closeInstance(instance)
 		runtimeDebug.FreeOSMemory()
 		return err
 	}
@@ -354,6 +371,12 @@ func (s *StartedService) Close() {
 	s.notificationSubscriber.Close()
 }
 
+func (s *StartedService) closeInstance(instance *Instance) {
+	stop := s.leakCheck.WatchClose()
+	_ = instance.Close()
+	stop()
+}
+
 func (s *StartedService) CloseService() error {
 	s.interruptStart()
 	s.lifecycleAccess.Lock()
@@ -368,13 +391,16 @@ func (s *StartedService) CloseService() error {
 	s.updateStatus(ServiceStatus_STOPPING)
 	s.serviceAccess.Unlock()
 	if instance != nil {
-		_ = instance.Close()
+		s.closeInstance(instance)
 	}
 	s.serviceAccess.Lock()
 	s.startedAt = time.Time{}
 	s.updateStatus(ServiceStatus_IDLE)
 	s.serviceAccess.Unlock()
 	runtimeDebug.FreeOSMemory()
+	if s.newLeakReporter != nil {
+		s.leakCheck.Finish(leakcheck.ReasonStop)
+	}
 	return nil
 }
 
@@ -440,7 +466,7 @@ func (s *StartedService) SubscribeLog(empty *emptypb.Empty, server grpc.ServerSt
 			}
 		}),
 		Reset_:       true,
-		DefaultLevel: common.Ptr(LogLevel(sentLevel)),
+		DefaultLevel: new(LogLevel(sentLevel)),
 	})
 	if err != nil {
 		return err
@@ -488,7 +514,7 @@ func (s *StartedService) SubscribeLog(empty *emptypb.Empty, server grpc.ServerSt
 		currentLevel := s.defaultLogLevel
 		s.logAccess.RUnlock()
 		if rawMessage.Reset_ || currentLevel != sentLevel {
-			rawMessage.DefaultLevel = common.Ptr(LogLevel(currentLevel))
+			rawMessage.DefaultLevel = new(LogLevel(currentLevel))
 			sentLevel = currentLevel
 		} else if len(rawMessage.Messages) == 0 {
 			continue
@@ -1172,11 +1198,7 @@ func (s *StartedService) GetDeprecatedWarnings(ctx context.Context, empty *empty
 	}
 	boxService := s.instance
 	s.serviceAccess.RUnlock()
-	manager, isCollecting := service.FromContext[deprecated.Manager](boxService.ctx).(*deprecatedManager)
-	if !isCollecting {
-		return &DeprecatedWarnings{}, nil
-	}
-	notes := manager.Get()
+	notes := deprecated.Take(boxService.ctx)
 	selectedLocale := locale.FromContext(ctx)
 	return &DeprecatedWarnings{
 		Warnings: common.Map(notes, func(it deprecated.Note) *DeprecatedWarning {
@@ -1368,67 +1390,6 @@ func NewSTUNTestResult(result *stun.Result) *STUNTestProgress {
 		IsFinal:          true,
 		NatTypeSupported: result.NATTypeSupported,
 	}
-}
-
-func resolveEndpoint[T adapter.Endpoint](instance *Instance, tag string, endpointType string, endpointName string) (T, error) {
-	var zero T
-	endpointManager := service.FromContext[adapter.EndpointManager](instance.ctx)
-	endpoint, loaded := endpointManager.Get(tag)
-	if !loaded {
-		return zero, status.Error(codes.NotFound, "endpoint not found: "+tag)
-	}
-	if endpoint.Type() != endpointType {
-		return zero, status.Error(codes.InvalidArgument, "endpoint is not "+endpointName+": "+tag)
-	}
-	return endpoint.(T), nil
-}
-
-type endpointStatusProvider interface {
-	adapter.Endpoint
-	StatusUpdated() <-chan struct{}
-}
-
-func subscribeEndpointStatus[T endpointStatusProvider](ctx context.Context, startedService *StartedService, endpointType string, send func([]T) error) error {
-	return startedService.followInstance(ctx, func(runCtx context.Context, instance *Instance) error {
-		var endpoints []T
-		if instance != nil {
-			for _, endpoint := range instance.endpointManager.Endpoints() {
-				if endpoint.Type() == endpointType {
-					endpoints = append(endpoints, endpoint.(T))
-				}
-			}
-		}
-		updated := make(chan struct{}, 1)
-		updated <- struct{}{}
-		for _, endpoint := range endpoints {
-			go func(provider T) {
-				for {
-					statusUpdated := provider.StatusUpdated()
-					select {
-					case updated <- struct{}{}:
-					default:
-					}
-					select {
-					case <-statusUpdated:
-					case <-runCtx.Done():
-						return
-					}
-				}
-			}(endpoint)
-		}
-
-		for {
-			select {
-			case <-updated:
-			case <-runCtx.Done():
-				return nil
-			}
-			err := send(endpoints)
-			if err != nil {
-				return err
-			}
-		}
-	})
 }
 
 type taggedStatusSource[T any] struct {
@@ -1746,8 +1707,8 @@ func (s *StartedService) StartTailscalePing(
 		return err
 	}
 
-	return provider.StartTailscalePing(server.Context(), request.PeerIP, func(result *adapter.TailscalePingResult) {
-		_ = server.Send(&TailscalePingResponse{
+	return provider.StartTailscalePing(server.Context(), request.PeerIP, func(result *adapter.TailscalePingResult) error {
+		return server.Send(&TailscalePingResponse{
 			LatencyMs:      result.LatencyMs,
 			IsDirect:       result.IsDirect,
 			Endpoint:       result.Endpoint,
@@ -1856,308 +1817,6 @@ func (s *StartedService) GetTailscaleCertificate(ctx context.Context, request *T
 		CertificatePEM: certificatePEM,
 		PrivateKeyPEM:  privateKeyPEM,
 	}, nil
-}
-
-func (s *StartedService) SubscribeOpenConnectStatus(
-	_ *emptypb.Empty,
-	server grpc.ServerStreamingServer[OpenConnectStatusUpdate],
-) error {
-	err := s.waitForStarted(server.Context())
-	if err != nil {
-		return err
-	}
-	selectedLocale := locale.FromContext(server.Context())
-	return subscribeEndpointStatus(server.Context(), s, C.TypeOpenConnect, func(endpoints []adapter.OpenConnectEndpoint) error {
-		return server.Send(&OpenConnectStatusUpdate{
-			Endpoints: common.Map(endpoints, func(endpoint adapter.OpenConnectEndpoint) *OpenConnectEndpointStatus {
-				return openConnectEndpointStatusToProto(endpoint.Tag(), endpoint.OpenConnectStatus(), selectedLocale)
-			}),
-		})
-	})
-}
-
-func openConnectEndpointStatusToProto(tag string, endpointStatus adapter.OpenConnectStatus, selectedLocale *locale.Locale) *OpenConnectEndpointStatus {
-	result := &OpenConnectEndpointStatus{
-		EndpointTag: tag,
-		State:       endpointStatus.State,
-		StateText:   selectedLocale.VPNStateText(endpointStatus.State),
-		Error:       endpointStatus.Error,
-		TunnelInfo:  openConnectTunnelInfoToProto(endpointStatus.TunnelInfo),
-	}
-	if endpointStatus.AuthChallenge != nil {
-		challenge := &OpenConnectAuthChallenge{
-			Id:      endpointStatus.AuthChallenge.ID,
-			Banner:  endpointStatus.AuthChallenge.Banner,
-			Message: endpointStatus.AuthChallenge.Message,
-			Error:   endpointStatus.AuthChallenge.Error,
-		}
-		if endpointStatus.AuthChallenge.Form != nil {
-			challenge.Challenge = &OpenConnectAuthChallenge_Form{Form: &OpenConnectAuthForm{
-				Fields: common.Map(endpointStatus.AuthChallenge.Form.Fields, func(field adapter.OpenConnectAuthFormField) *OpenConnectAuthFormField {
-					return &OpenConnectAuthFormField{
-						SubmissionKey: field.SubmissionKey,
-						Name:          field.Name,
-						Label:         field.Label,
-						Kind:          field.Kind,
-						Value:         field.Value,
-						Options: common.Map(field.Options, func(option adapter.OpenConnectAuthFormChoice) *OpenConnectAuthFormChoice {
-							return &OpenConnectAuthFormChoice{
-								Value: option.Value,
-								Label: option.Label,
-							}
-						}),
-					}
-				}),
-			}}
-		}
-		if endpointStatus.AuthChallenge.Browser != nil {
-			challenge.Challenge = &OpenConnectAuthChallenge_Browser{Browser: &OpenConnectBrowserRequest{
-				Url:                 endpointStatus.AuthChallenge.Browser.URL,
-				FinalURL:            endpointStatus.AuthChallenge.Browser.FinalURL,
-				CookieNames:         endpointStatus.AuthChallenge.Browser.CookieNames,
-				EarlyCookieNames:    endpointStatus.AuthChallenge.Browser.EarlyCookieNames,
-				HeaderNames:         endpointStatus.AuthChallenge.Browser.HeaderNames,
-				CallbackURLPrefixes: endpointStatus.AuthChallenge.Browser.CallbackURLPrefixes,
-				CacheID:             endpointStatus.AuthChallenge.Browser.CacheID,
-			}}
-		}
-		result.AuthChallenge = challenge
-	}
-	return result
-}
-
-func (s *StartedService) SubmitOpenConnectAuthResponse(ctx context.Context, request *OpenConnectAuthResponseSubmission) (*emptypb.Empty, error) {
-	err := s.waitForStarted(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s.serviceAccess.RLock()
-	boxService := s.instance
-	s.serviceAccess.RUnlock()
-
-	endpoint, err := resolveEndpoint[adapter.OpenConnectEndpoint](boxService, request.EndpointTag, C.TypeOpenConnect, "OpenConnect client")
-	if err != nil {
-		return nil, err
-	}
-	var authResponse adapter.OpenConnectAuthResponse
-	form := request.GetForm()
-	if form != nil {
-		authResponse.Form = &adapter.OpenConnectAuthFormResponse{Values: form.Values}
-	}
-	browser := request.GetBrowser()
-	if browser != nil {
-		authResponse.Browser = &adapter.OpenConnectBrowserResult{
-			FinalURL: browser.FinalURL,
-			Cookies: common.Map(browser.Cookies, func(cookie *OpenConnectBrowserCookie) adapter.OpenConnectBrowserCookie {
-				return adapter.OpenConnectBrowserCookie{Name: cookie.Name, Value: cookie.Value}
-			}),
-			Headers: common.Map(browser.Headers, func(header *OpenConnectBrowserHeader) adapter.OpenConnectBrowserHeader {
-				return adapter.OpenConnectBrowserHeader{Name: header.Name, Values: header.Values}
-			}),
-		}
-	}
-	err = endpoint.CompleteAuthChallenge(request.ChallengeID, authResponse)
-	if err != nil {
-		return nil, err
-	}
-	return &emptypb.Empty{}, nil
-}
-
-func (s *StartedService) CancelOpenConnectAuthChallenge(ctx context.Context, request *OpenConnectAuthChallengeCancel) (*emptypb.Empty, error) {
-	err := s.waitForStarted(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s.serviceAccess.RLock()
-	boxService := s.instance
-	s.serviceAccess.RUnlock()
-
-	endpoint, err := resolveEndpoint[adapter.OpenConnectEndpoint](boxService, request.EndpointTag, C.TypeOpenConnect, "OpenConnect client")
-	if err != nil {
-		return nil, err
-	}
-	err = endpoint.CancelAuthChallenge(request.ChallengeID)
-	if err != nil {
-		return nil, err
-	}
-	return &emptypb.Empty{}, nil
-}
-
-func (s *StartedService) SubscribeOpenVPNStatus(
-	_ *emptypb.Empty,
-	server grpc.ServerStreamingServer[OpenVPNStatusUpdate],
-) error {
-	err := s.waitForStarted(server.Context())
-	if err != nil {
-		return err
-	}
-	selectedLocale := locale.FromContext(server.Context())
-	return subscribeEndpointStatus(server.Context(), s, C.TypeOpenVPNClient, func(endpoints []adapter.OpenVPNEndpoint) error {
-		return server.Send(&OpenVPNStatusUpdate{
-			Endpoints: common.Map(endpoints, func(endpoint adapter.OpenVPNEndpoint) *OpenVPNEndpointStatus {
-				return openVPNEndpointStatusToProto(endpoint.Tag(), endpoint.OpenVPNStatus(), selectedLocale)
-			}),
-		})
-	})
-}
-
-func openVPNEndpointStatusToProto(tag string, endpointStatus adapter.OpenVPNStatus, selectedLocale *locale.Locale) *OpenVPNEndpointStatus {
-	result := &OpenVPNEndpointStatus{
-		EndpointTag: tag,
-		State:       endpointStatus.State,
-		StateText:   selectedLocale.VPNStateText(endpointStatus.State),
-		Error:       endpointStatus.Error,
-		TunnelInfo:  openVPNTunnelInfoToProto(endpointStatus.TunnelInfo),
-	}
-	if endpointStatus.Challenge != nil {
-		challenge := &OpenVPNChallenge{
-			Id:            endpointStatus.Challenge.ID,
-			Kind:          endpointStatus.Challenge.Kind,
-			Username:      endpointStatus.Challenge.Username,
-			Message:       endpointStatus.Challenge.Message,
-			Url:           endpointStatus.Challenge.URL,
-			SecretMessage: endpointStatus.Challenge.SecretMessage,
-			Echo:          endpointStatus.Challenge.Echo,
-			PreviousError: endpointStatus.Challenge.PreviousError,
-		}
-		if !endpointStatus.Challenge.Deadline.IsZero() {
-			challenge.Deadline = endpointStatus.Challenge.Deadline.Unix()
-		}
-		result.Challenge = challenge
-	}
-	return result
-}
-
-func openConnectTunnelInfoToProto(tunnelInfo *adapter.OpenConnectTunnelInfo) *OpenConnectTunnelInfo {
-	if tunnelInfo == nil {
-		return nil
-	}
-	result := &OpenConnectTunnelInfo{
-		Server:    tunnelInfo.Server,
-		Flavor:    tunnelInfo.Flavor,
-		Transport: tunnelInfo.Transport,
-		Mtu:       tunnelInfo.MTU,
-	}
-	if !tunnelInfo.ConnectedSince.IsZero() {
-		result.ConnectedSince = tunnelInfo.ConnectedSince.Unix()
-	}
-	result.Ipv4 = common.Map(tunnelInfo.IPv4, netip.Prefix.String)
-	result.Ipv6 = common.Map(tunnelInfo.IPv6, netip.Prefix.String)
-	result.Dns = common.Map(tunnelInfo.DNS, netip.Addr.String)
-	return result
-}
-
-func openVPNTunnelInfoToProto(tunnelInfo *adapter.OpenVPNTunnelInfo) *OpenVPNTunnelInfo {
-	if tunnelInfo == nil {
-		return nil
-	}
-	result := &OpenVPNTunnelInfo{
-		Server:  tunnelInfo.Server,
-		Network: tunnelInfo.Network,
-		Cipher:  tunnelInfo.Cipher,
-		Mtu:     tunnelInfo.MTU,
-	}
-	if !tunnelInfo.ConnectedSince.IsZero() {
-		result.ConnectedSince = tunnelInfo.ConnectedSince.Unix()
-	}
-	result.Ipv4 = common.Map(tunnelInfo.IPv4, netip.Prefix.String)
-	result.Ipv6 = common.Map(tunnelInfo.IPv6, netip.Prefix.String)
-	result.Dns = common.Map(tunnelInfo.DNS, netip.Addr.String)
-	return result
-}
-
-func (s *StartedService) SubmitOpenVPNChallengeResponse(ctx context.Context, request *OpenVPNChallengeSubmission) (*emptypb.Empty, error) {
-	err := s.waitForStarted(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s.serviceAccess.RLock()
-	boxService := s.instance
-	s.serviceAccess.RUnlock()
-
-	endpoint, err := resolveEndpoint[adapter.OpenVPNEndpoint](boxService, request.EndpointTag, C.TypeOpenVPNClient, "OpenVPN client")
-	if err != nil {
-		return nil, err
-	}
-	err = endpoint.CompleteChallenge(request.ChallengeID, adapter.OpenVPNChallengeResponse{
-		Username: request.Username,
-		Password: request.Password,
-		Secret:   request.Secret,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &emptypb.Empty{}, nil
-}
-
-func (s *StartedService) CancelOpenVPNChallenge(ctx context.Context, request *OpenVPNChallengeCancel) (*emptypb.Empty, error) {
-	err := s.waitForStarted(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s.serviceAccess.RLock()
-	boxService := s.instance
-	s.serviceAccess.RUnlock()
-
-	endpoint, err := resolveEndpoint[adapter.OpenVPNEndpoint](boxService, request.EndpointTag, C.TypeOpenVPNClient, "OpenVPN client")
-	if err != nil {
-		return nil, err
-	}
-	err = endpoint.CancelChallenge(request.ChallengeID)
-	if err != nil {
-		return nil, err
-	}
-	return &emptypb.Empty{}, nil
-}
-
-func (s *StartedService) SubscribeIKEv2Status(
-	_ *emptypb.Empty,
-	server grpc.ServerStreamingServer[IKEv2StatusUpdate],
-) error {
-	err := s.waitForStarted(server.Context())
-	if err != nil {
-		return err
-	}
-	selectedLocale := locale.FromContext(server.Context())
-	return subscribeEndpointStatus(server.Context(), s, C.TypeIKEv2Client, func(endpoints []adapter.IKEv2Endpoint) error {
-		return server.Send(&IKEv2StatusUpdate{
-			Endpoints: common.Map(endpoints, func(endpoint adapter.IKEv2Endpoint) *IKEv2EndpointStatus {
-				endpointStatus := endpoint.IKEv2Status()
-				return &IKEv2EndpointStatus{
-					EndpointTag: endpoint.Tag(),
-					State:       endpointStatus.State,
-					StateText:   selectedLocale.VPNStateText(endpointStatus.State),
-					Error:       endpointStatus.Error,
-					LastError:   endpointStatus.LastError,
-					TunnelInfo:  ikev2TunnelInfoToProto(endpointStatus.TunnelInfo),
-				}
-			}),
-		})
-	})
-}
-
-func ikev2TunnelInfoToProto(tunnelInfo *adapter.IKEv2TunnelInfo) *IKEv2TunnelInfo {
-	if tunnelInfo == nil {
-		return nil
-	}
-	result := &IKEv2TunnelInfo{
-		Server:    tunnelInfo.Server,
-		Transport: tunnelInfo.Transport,
-		Mtu:       tunnelInfo.MTU,
-	}
-	if tunnelInfo.LocalAddress.IsValid() {
-		result.LocalAddress = tunnelInfo.LocalAddress.String()
-	}
-	if tunnelInfo.RemoteAddress.IsValid() {
-		result.RemoteAddress = tunnelInfo.RemoteAddress.String()
-	}
-	if !tunnelInfo.ConnectedSince.IsZero() {
-		result.ConnectedSince = tunnelInfo.ConnectedSince.Unix()
-	}
-	result.Ipv4 = common.Map(tunnelInfo.IPv4, netip.Prefix.String)
-	result.Ipv6 = common.Map(tunnelInfo.IPv6, netip.Prefix.String)
-	result.Dns = common.Map(tunnelInfo.DNS, netip.Addr.String)
-	return result
 }
 
 func (s *StartedService) SendNotification(notification *adapter.Notification) error {

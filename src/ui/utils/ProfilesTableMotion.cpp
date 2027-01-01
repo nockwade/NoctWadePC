@@ -269,7 +269,7 @@ void ProfilesTableMotion::ensureClock() {
                           || (m_bandId >= 0 && m_bandOpacity.runningAt(t))
                           || std::any_of(m_looks.cbegin(), m_looks.cend(), running)
                           || std::any_of(m_hover.cbegin(), m_hover.cend(), running);
-        const bool slow = m_spinners || m_connectingShown || !m_flashes.isEmpty() || m_progress.runningAt(t)
+        const bool slow = (!m_rowPings.isEmpty() && MotionPrefs::enabled()) || m_spinners || m_connectingShown || !m_flashes.isEmpty() || m_progress.runningAt(t)
                           || m_progressOpacity.runningAt(t);
         interval = fast ? kFastFrameMs : slow ? kSlowFrameMs : 0;
     }
@@ -355,11 +355,12 @@ void ProfilesTableMotion::tick() {
     }
 
     if (slowDue) {
-        if (m_spinners || !m_flashes.isEmpty()) {
+        if (!m_rowPings.isEmpty() || m_spinners || !m_flashes.isEmpty()) {
             int first = 0, last = -1;
             if (visibleRows(&first, &last)) {
                 for (int row = first; row <= last; ++row) {
                     const int id = idAtRow(row);
+                    if (rowPing(id)) cells += cellRect(row, ProfilesTableModel::ColLatency);
                     if (m_spinners && m_pending.contains(id)) {
                         cells += spinnerRect(row);
                     } else if (const auto flash = m_flashes.constFind(id);
@@ -829,6 +830,13 @@ bool ProfilesTableMotion::eventFilter(QObject *watched, QEvent *event) {
 
 // ---- tests
 
+void ProfilesTableMotion::setRowPing(int id, bool active) {
+    if (active) m_rowPings.insert(id);
+    else m_rowPings.remove(id);
+    m_view->viewport()->update();
+    ensureClock();
+}
+
 void ProfilesTableMotion::beginTests(int column, const QList<int> &profileIds) {
     const qint64 t = now();
     QWidget *viewport = m_view->viewport();
@@ -907,7 +915,8 @@ void ProfilesTableMotion::endTests() {
 ProfilesTableMotion::CellState ProfilesTableMotion::cellState(int profileId, int column) const {
     CellState state;
     state.look = classicLook(profileId);
-    if (column == m_testColumn && m_pending.contains(profileId)) {
+    if ((column == ProfilesTableModel::ColLatency && rowPing(profileId)) ||
+        (column == m_testColumn && m_pending.contains(profileId))) {
         state.pending = true;
     } else if (column == m_flashColumn && !m_flashes.isEmpty()) {
         if (const auto it = m_flashes.constFind(profileId); it != m_flashes.cend()) {

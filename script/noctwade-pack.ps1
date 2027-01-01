@@ -53,7 +53,7 @@ try {
         Copy-Item -LiteralPath "res/rule-sets/$name" -Destination $target
         if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $digest) { throw "Invalid rule set: $name" }
     }
-    Copy-Item build/nwcore/NoctWadePCCore.exe,build/nwcore/libcronet.dll $out
+    Copy-Item build/nwcore/NoctWadePCCore.exe,build/nwcore/libcronet.dll,build/nwcore/wintun.dll $out
     Copy-Item build/NoctWadePC.exe,build/NoctWadePCUpdate.exe,LICENSE,NOTICE.txt $out
     Compress-Archive $out $archive
     $hash = (Get-FileHash $archive).Hash.ToLowerInvariant()

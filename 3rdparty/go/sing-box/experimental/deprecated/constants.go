@@ -175,6 +175,33 @@ var OptionLegacyRouteOptionsFallbackDelay = Note{
 	EnvName:           "LEGACY_ROUTE_OPTIONS_FALLBACK_DELAY",
 }
 
+var OptionLegacyTLSFragment = Note{
+	Name:              "legacy-tls-fragment",
+	Description:       "legacy TLS fragmentation configuration",
+	DeprecatedVersion: "1.15.0",
+	ScheduledVersion:  "1.17.0",
+	EnvName:           "LEGACY_TLS_FRAGMENT",
+	MigrationLink:     "https://sing-box.sagernet.org/en/docs/migration/#migrate-tls-fragmentation-options",
+}
+
+var OptionNaiveQUICSessionReceiveWindow = Note{
+	Name:              "naive-quic-session-receive-window",
+	Description:       "`quic_session_receive_window` in Naive outbound",
+	DeprecatedVersion: "1.15.0",
+	ScheduledVersion:  "1.17.0",
+	EnvName:           "NAIVE_QUIC_SESSION_RECEIVE_WINDOW",
+	MigrationLink:     "https://sing-box.sagernet.org/en/docs/migration/#migrate-naive-receive-windows",
+}
+
+var OptionWireGuardAllowedIPs = Note{
+	Name:              "wireguard-allowed-ips",
+	Description:       "`allowed_ips` in WireGuard peers",
+	DeprecatedVersion: "1.15.0",
+	ScheduledVersion:  "1.17.0",
+	EnvName:           "WIREGUARD_ALLOWED_IPS",
+	MigrationLink:     "https://sing-box.sagernet.org/en/docs/migration/#migrate-wireguard-allowed-ips",
+}
+
 var Options = []Note{
 	OptionOutboundDNSRuleItem,
 	OptionMissingDomainResolver,
@@ -189,4 +216,7 @@ var Options = []Note{
 	OptionImplicitDefaultHTTPClient,
 	OptionTunStack,
 	OptionLegacyRouteOptionsFallbackDelay,
+	OptionLegacyTLSFragment,
+	OptionNaiveQUICSessionReceiveWindow,
+	OptionWireGuardAllowedIPs,
 }

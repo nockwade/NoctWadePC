@@ -12,6 +12,29 @@ namespace {
     class ThemedIconEngine final : public QIconEngine {
     public:
         ThemedIconEngine(const QString &name, int hue) : name(name), hue(hue) {
+            if (name == "nwBack" || name == "nwForward" || name == "nwError" || name == "nwWarning") {
+                QPixmap symbol(72,72);
+                symbol.fill(Qt::transparent);
+                QPainter p(&symbol);
+                p.scale(3,3);
+                p.setRenderHint(QPainter::Antialiasing);
+                p.setPen(QPen(Qt::white,1.8,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+                if (name == "nwBack" || name == "nwForward") {
+                    if (name == "nwForward") { p.translate(24,0); p.scale(-1,1); }
+                    p.drawLine(4,12,20,12);
+                    p.drawPolyline(QPolygonF{{11,5},{4,12},{11,19}});
+                } else if (name == "nwError") {
+                    p.drawEllipse(QRectF(2.5,2.5,19,19));
+                    p.drawLine(9,9,15,15); p.drawLine(9,15,15,9);
+                } else {
+                    p.drawPolygon(QPolygonF{{12,3},{22,20},{2,20}});
+                    p.drawLine(12,9,12,13); p.drawPoint(12,16);
+                }
+                p.end();
+                symbol.setDevicePixelRatio(3);
+                mask.addPixmap(symbol);
+                return;
+            }
             const QString base = QStringLiteral(":/icon/lucide/") + name;
             mask.addFile(base + QStringLiteral(".png"));
             mask.addFile(base + QStringLiteral("@2x.png"));

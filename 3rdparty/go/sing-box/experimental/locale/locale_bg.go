@@ -19,6 +19,10 @@ var localeBG = &Locale{
 	VPNConnecting:           "Свързване",
 	VPNAuthentication:       "Изисква се удостоверяване",
 	VPNConnected:            "Свързано",
+	VPNSuspended:            "Временно спряно",
 	VPNError:                "Грешка",
+	VPNUsername:             "Потребителско име",
+	VPNPassword:             "Парола",
+	VPNResponse:             "Отговор",
 	Unknown:                 "Неизвестно",
 }

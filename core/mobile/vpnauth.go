@@ -15,7 +15,7 @@ import (
 // connected:
 // [{"tag", "state", "error", "connected", "auth_failed", "ipv4": [], "ipv6": [], "dns": [], "mtu", "connected_since",
 // "server", "network", "routes": [], "excluded_routes": [], "search_domains": [], "cipher", "challenge": {"endpoint_tag",
-// "id", "kind", "username", "message", "banner", "error", "url", "echo", "deadline", "fields": [{"submission_key",
+// "id", "kind", "username", "message", "banner", "error", "url", "user_code", "echo", "deadline", "fields": [{"submission_key",
 // "name", "label", "kind", "value", "options": [{"value", "label"}]}]}}].
 
 // VPNStatusListener hears the openvpn/openconnect endpoints of an instance; statusJSON is what VPNStatus(0) returns.
@@ -31,10 +31,7 @@ func (i *Instance) vpnContext() (context.Context, error) {
 }
 
 func vpnStatusJSON(statuses []*vpnauth.Status) (string, error) {
-	if statuses == nil {
-		statuses = []*vpnauth.Status{}
-	}
-	data, err := json.Marshal(statuses)
+	data, err := json.Marshal(notNull(statuses))
 	if err != nil {
 		return "", err
 	}
@@ -99,7 +96,7 @@ func (i *Instance) WatchVPNStatus(listener VPNStatusListener) (bool, error) {
 		go func() {
 			for {
 				// Subscribed before the signal, so the snapshot it triggers cannot miss a change.
-				updated := endpoint.Updated()
+				updated := endpoint.Updated(boxCtx)
 				select {
 				case changed <- struct{}{}:
 				default:

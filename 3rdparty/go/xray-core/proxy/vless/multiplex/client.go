@@ -14,24 +14,7 @@ import (
 	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/proxy"
 	"github.com/xtls/xray-core/proxy/vless"
-	"github.com/xtls/xray-core/transport"
 )
-
-// NormalizeConfig validates the pool settings and returns nil when both pools are off.
-func NormalizeConfig(config *vless.Multiplex) (*vless.Multiplex, error) {
-	if config.GetConcurrency() < 0 || config.GetXudpConcurrency() < 0 || config.GetMaxConnections() < 0 {
-		return nil, errors.New(`multiplex "concurrency", "xudpConcurrency" and "maxConnections" must be non-negative`)
-	}
-	switch config.GetXudpProxyUDP443() {
-	case "", "reject", "allow", "skip":
-	default:
-		return nil, errors.New(`unknown "xudpProxyUDP443": `, config.GetXudpProxyUDP443())
-	}
-	if config.GetConcurrency() == 0 && config.GetXudpConcurrency() == 0 {
-		return nil, nil
-	}
-	return config, nil
-}
 
 // Client owns the logical stream pools.
 type Client struct {
@@ -40,26 +23,25 @@ type Client struct {
 	udp    *Pool
 }
 
-func NewClient(ctx context.Context, config *vless.Multiplex, network string, open func(context.Context) (context.Context, *transport.Link, error)) *Client {
+func NewClient(ctx context.Context, config *vless.Multiplex, network string, open func(context.Context) (context.Context, *buf.Link, error)) *Client {
 	c := &Client{config: config}
-	maxReuseTimes := uint32(1024)
-	if network == "xdrive" {
-		maxReuseTimes = 0 // unlimited
-		config.Concurrency = max(config.Concurrency, 128)
-		if config.XudpConcurrency > 0 {
-			config.XudpConcurrency = max(config.XudpConcurrency, 128)
+	pool := func(maxInnerConns, maxReuseTimes int32) *Pool {
+		if network == "xdrive" {
+			maxInnerConns = max(maxInnerConns, 128)
+			maxReuseTimes = 65535
 		}
+		return NewPool(ctx, ClientStrategy{MaxInnerConns: uint32(maxInnerConns), MaxReuseTimes: uint32(maxReuseTimes), MaxConnections: uint32(config.MaxConnections)}, open)
 	}
-	if config.Concurrency > 0 {
-		c.tcp = NewPool(ctx, ClientStrategy{MaxConcurrency: uint32(config.Concurrency), MaxConnection: maxReuseTimes, MaxWorkers: uint32(config.MaxConnections)}, open)
+	if config.MaxInnerConns > 0 || network == "xdrive" {
+		c.tcp = pool(config.MaxInnerConns, config.MaxReuseTimes)
 	}
-	if config.XudpConcurrency > 0 {
-		c.udp = NewPool(ctx, ClientStrategy{MaxConcurrency: uint32(config.XudpConcurrency), MaxConnection: maxReuseTimes, MaxWorkers: uint32(config.MaxConnections)}, open)
+	if config.XudpMaxInnerConns > 0 {
+		c.udp = pool(config.XudpMaxInnerConns, config.XudpMaxReuseTimes)
 	}
 	return c
 }
 
-func (c *Client) Dispatch(ctx context.Context, link *transport.Link) (bool, error) {
+func (c *Client) Dispatch(ctx context.Context, link *buf.Link) (bool, error) {
 	if c == nil {
 		return false, nil
 	}
@@ -90,7 +72,7 @@ func (deferredWriterClose) Error() string          { return "defer link writer c
 func (deferredWriterClose) DeferWriterClose() bool { return true }
 
 // Dispatch runs a logical child. The caller owns the application endpoints.
-func Dispatch(ctx context.Context, link *transport.Link, admit func(context.Context, *Session) error, finish ...func(context.Context)) error {
+func Dispatch(ctx context.Context, link *buf.Link, admit func(context.Context, *Session) error, finish ...func(context.Context)) error {
 	s := NewSession(ctx, link)
 	if err := admit(ctx, s); err != nil {
 		return err
@@ -127,11 +109,11 @@ type Pool struct {
 	opening  chan struct{}
 	workers  []*ClientWorker
 	strategy ClientStrategy
-	open     func(context.Context) (context.Context, *transport.Link, error)
+	open     func(context.Context) (context.Context, *buf.Link, error)
 }
 
 // NewPool borrows ctx; open must return a context derived from its input context.
-func NewPool(ctx context.Context, strategy ClientStrategy, open func(context.Context) (context.Context, *transport.Link, error)) *Pool {
+func NewPool(ctx context.Context, strategy ClientStrategy, open func(context.Context) (context.Context, *buf.Link, error)) *Pool {
 	return &Pool{ctx: ctx, strategy: strategy, open: open}
 }
 
@@ -217,13 +199,14 @@ func (p *Pool) Admit(ctx context.Context, s *Session) error {
 	return nil
 }
 
-// leastBusy returns the least busy reusable worker once MaxWorkers of them are open.
+// leastBusy returns the least busy reusable worker once MaxConnections of them are open.
 func (p *Pool) leastBusy() *ClientWorker {
-	if p.strategy.MaxWorkers == 0 {
+	if p.strategy.MaxConnections == 0 {
 		return nil
 	}
 	var least *ClientWorker
-	var leastActive, open uint32
+	var leastActive int
+	var open uint32
 	for _, worker := range p.workers {
 		active, reusable := worker.load()
 		if !reusable {
@@ -234,17 +217,17 @@ func (p *Pool) leastBusy() *ClientWorker {
 			least, leastActive = worker, active
 		}
 	}
-	if open < p.strategy.MaxWorkers {
+	if open < p.strategy.MaxConnections {
 		return nil
 	}
 	return least
 }
 
 type ClientStrategy struct {
-	MaxConcurrency uint32
-	MaxConnection  uint32
-	// MaxWorkers caps the open workers, which then take children beyond MaxConcurrency.
-	MaxWorkers uint32
+	MaxInnerConns uint32
+	MaxReuseTimes uint32
+	// MaxConnections caps the open workers, which then take children beyond MaxInnerConns.
+	MaxConnections uint32
 }
 
 type ClientWorker struct {
@@ -252,9 +235,9 @@ type ClientWorker struct {
 	strategy ClientStrategy
 }
 
-func NewClientWorker(ctx context.Context, stream transport.Link, strategy ClientStrategy) *ClientWorker {
+func NewClientWorker(ctx context.Context, stream buf.Link, strategy ClientStrategy) *ClientWorker {
 	c := &ClientWorker{carrier: newCarrier(ctx, stream, 16*time.Second, true), strategy: strategy}
-	go c.run(context.Background(), nil)
+	go c.run(ctx, nil)
 	return c
 }
 
@@ -287,15 +270,15 @@ func fetchInput(ctx context.Context, s *Session) {
 
 // TryAdmit publishes this prepared child without input or foreign cleanup.
 func (m *ClientWorker) TryAdmit(ctx context.Context, s *Session) bool {
-	return m.tryAdmit(ctx, s, m.strategy.MaxConcurrency)
+	return m.tryAdmit(ctx, s, m.strategy.MaxInnerConns)
 }
 
-func (m *ClientWorker) tryAdmit(ctx context.Context, s *Session, maxConcurrency uint32) bool {
+func (m *ClientWorker) tryAdmit(ctx context.Context, s *Session, maxInnerConns uint32) bool {
 	m.Lock()
 	defer m.Unlock()
 	if ctx.Err() != nil || m.Closed() || m.count == 65535 ||
-		(maxConcurrency > 0 && m.active >= int(maxConcurrency)) ||
-		(m.strategy.MaxConnection > 0 && uint32(m.count) >= m.strategy.MaxConnection) {
+		(maxInnerConns > 0 && m.active >= int(maxInnerConns)) ||
+		(m.strategy.MaxReuseTimes > 0 && uint32(m.count) >= m.strategy.MaxReuseTimes) {
 		return false
 	}
 	s.parent, s.ID, s.phase, s.done = m.carrier, m.count+1, outputOpen, make(chan struct{})
@@ -303,10 +286,9 @@ func (m *ClientWorker) tryAdmit(ctx context.Context, s *Session, maxConcurrency 
 }
 
 // load reports the active children and whether the worker can still admit new ones.
-func (m *ClientWorker) load() (uint32, bool) {
+func (m *ClientWorker) load() (active int, reusable bool) {
 	m.RLock()
 	defer m.RUnlock()
-	reusable := !m.Closed() && m.count != 65535 &&
-		(m.strategy.MaxConnection == 0 || uint32(m.count) < m.strategy.MaxConnection)
-	return uint32(m.active), reusable
+	return m.active, !m.Closed() && m.count != 65535 &&
+		(m.strategy.MaxReuseTimes == 0 || uint32(m.count) < m.strategy.MaxReuseTimes)
 }

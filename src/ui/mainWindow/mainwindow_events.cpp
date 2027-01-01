@@ -194,6 +194,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *event)
 void MainWindow::dropEvent(QDropEvent* event)
 {
     const auto mimeData = event->mimeData();
+    const int gid = Configs::dataManager->settingsRepo->current_group;
 
     if (mimeData->hasUrls()) {
         QStringList paths;
@@ -201,14 +202,14 @@ void MainWindow::dropEvent(QDropEvent* event)
             if (url.isLocalFile()) paths << url.toLocalFile();
         }
         if (!paths.isEmpty()) {
-            importFromFiles(paths);
+            importFromFiles(paths, gid);
             event->acceptProposedAction();
             return;
         }
     }
 
     if (mimeData->hasText()) {
-        import_or_handle_deeplink(mimeData->text());
+        import_or_handle_deeplink(mimeData->text(), gid);
         event->acceptProposedAction();
         return;
     }
@@ -257,6 +258,15 @@ void MainWindow::keyPressEvent(QKeyEvent *event) {
         }
     }
     QMainWindow::keyPressEvent(event);
+}
+
+bool MainWindow::focusNextPrevChild(bool next) {
+    // Qt also comes here when the focused widget gets hidden or disabled; only a Tab press may select a profile.
+    const auto *from = focusWidget();
+    const bool tabPressed = from != nullptr && from->isVisible() && from->isEnabled();
+    const bool moved = QMainWindow::focusNextPrevChild(next);
+    if (moved && tabPressed && ui->profilesTableView->hasFocus()) selectProfileToStart();
+    return moved;
 }
 
 bool MainWindow::eventFilter(QObject *obj, QEvent *event) {

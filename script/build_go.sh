@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-TAGS="with_clash_api,with_quic,with_wireguard,with_utls,with_dhcp,with_tailscale,with_openvpn,with_openconnect,with_ikev2,badlinkname,tfogo_checklinkname0"
+TAGS="with_clash_api,with_quic,with_wireguard,with_utls,with_dhcp,with_tailscale,with_openvpn,with_openconnect,with_ikev2,with_netbird,with_sstp,badlinkname,tfogo_checklinkname0"
 
 : "${DEST:?specify output directory}"
 mkdir -p "$DEST"
@@ -45,6 +45,9 @@ pushd gen
 protoc -I . --go_out=. --go-grpc_out=. libcore.proto
 popd
 if [[ "$GOOS" == "windows" ]] && ! $IS_LEGACY; then
+  go mod download github.com/sagernet/sing-tun
+  WINTUN="$(go list -m -f '{{.Dir}}' github.com/sagernet/sing-tun)/internal/wintun"
+  install -m 644 "$WINTUN/${GOARCH/#386/x86}/wintun.dll" "$DEST/"
   # The lib module ships the DLL, so it is always the binding's generation.
   CRONET_LIB=github.com/sagernet/cronet-go/lib/windows_$GOARCH
   go mod download $CRONET_LIB
@@ -66,5 +69,5 @@ if [[ "$GOOS" == "darwin" ]]; then
 fi
 VERSION_SINGBOX=$(go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
 # tlsdemote256ecc=0: Go 1.27.5 moved the default TLS key share from X25519 to P-384; keep the ClientHello unchanged
-$GOCMD build -v -o "$DEST" -trimpath -ldflags "-w -s -X 'github.com/sagernet/sing-box/constant.Version=${VERSION_SINGBOX}' -X 'runtime.godebugDefault=multipathtcp=0,tlsdemote256ecc=0' -checklinkname=0" -tags "$TAGS"
+$GOCMD build -v -o "$DEST" -trimpath -ldflags "-w -s -X 'github.com/sagernet/sing-box/constant.Version=${VERSION_SINGBOX}' -X 'runtime.godebugDefault=multipathtcp=0,tlsdemote256ecc=0,x509sslcertoverrideplatform=0' -checklinkname=0" -tags "$TAGS"
 popd

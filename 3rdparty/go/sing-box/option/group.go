@@ -3,18 +3,18 @@ package option
 import "github.com/sagernet/sing/common/json/badoption"
 
 type SelectorOutboundOptions struct {
-	Outbounds                 []string `json:"outbounds" reference:"outbound"`
-	Default                   string   `json:"default,omitempty" reference:"outbound"`
-	InterruptExistConnections bool     `json:"interrupt_exist_connections,omitempty"`
+	Outbounds                 []OutboundReference `json:"outbounds"`
+	Default                   OutboundReference   `json:"default,omitzero"`
+	InterruptExistConnections bool                `json:"interrupt_exist_connections,omitempty"`
 }
 
 type URLTestOutboundOptions struct {
-	Outbounds                 []string           `json:"outbounds" reference:"outbound"`
-	URL                       string             `json:"url,omitempty"`
-	Interval                  badoption.Duration `json:"interval,omitempty"`
-	Tolerance                 uint16             `json:"tolerance,omitempty"`
-	IdleTimeout               badoption.Duration `json:"idle_timeout,omitempty"`
-	InterruptExistConnections bool               `json:"interrupt_exist_connections,omitempty"`
+	Outbounds                 []OutboundReference `json:"outbounds"`
+	URL                       string              `json:"url,omitempty"`
+	Interval                  badoption.Duration  `json:"interval,omitempty"`
+	Tolerance                 uint16              `json:"tolerance,omitempty"`
+	IdleTimeout               badoption.Duration  `json:"idle_timeout,omitempty"`
+	InterruptExistConnections bool                `json:"interrupt_exist_connections,omitempty"`
 }
 
 // AutoSelectorOutboundOptions configures the auto selector: a urltest group
@@ -25,7 +25,7 @@ type URLTestOutboundOptions struct {
 // prior, so a caller that already ranked its servers gets a good pick from the
 // very first probe instead of waiting for a full sweep.
 type AutoSelectorOutboundOptions struct {
-	Outbounds []string `json:"outbounds"`
+	Outbounds []OutboundReference `json:"outbounds"`
 
 	URL string `json:"url,omitempty"`
 	// ConnectivityURL is fetched *without* the proxy to tell a dead local
@@ -36,7 +36,7 @@ type AutoSelectorOutboundOptions struct {
 	// Upstream is the outbound every member dials through when the group sits
 	// behind a fixed hop in a chain. It is checked before a correlated failure is
 	// blamed on the members: if it is down, the members were never reached.
-	Upstream string `json:"upstream,omitempty"`
+	Upstream OutboundReference `json:"upstream,omitzero"`
 
 	// Interval is the probe period of the active tier (the top-ranked members
 	// that could actually be selected next). BenchInterval is the much slower
@@ -65,7 +65,7 @@ type AutoSelectorOutboundOptions struct {
 	// Pinned restores a member the user chose by hand (see SelectOutbound). It
 	// is a standing preference rather than run-scoped state, so it survives a
 	// restart the same way any other setting does.
-	Pinned string `json:"pinned,omitempty"`
+	Pinned OutboundReference `json:"pinned,omitzero"`
 
 	// Tolerance is the stickiness margin in milliseconds: a challenger must beat
 	// the incumbent by this much before the selection moves.
@@ -74,6 +74,12 @@ type AutoSelectorOutboundOptions struct {
 	FailTolerance float64              `json:"fail_tolerance,omitempty"`
 	Baselines     []badoption.Duration `json:"baselines,omitempty"`
 	Expected      int                  `json:"expected,omitempty"`
+
+	// PoolSize limits how many members are kept up with at a time. Once none of them answers, the next ones in order
+	// take their place, going round after the last. Zero keeps up with all.
+	PoolSize int `json:"pool_size,omitempty"`
+	// IdleTimeout stops the checks after that long without a connection; the next one resumes them. Zero never stops.
+	IdleTimeout badoption.Duration `json:"idle_timeout,omitempty"`
 
 	// Strategy "priority" uses the highest-priority healthy member instead of the
 	// best measured one, and moves back up to a recovered member only after it has
@@ -84,9 +90,9 @@ type AutoSelectorOutboundOptions struct {
 	// member's priority is the first tier listing it, members in no tier share one
 	// more tier after the last, and within a tier the health ranking applies.
 	// Without tiers, the order of Outbounds is the priority order.
-	Tiers          [][]string         `json:"tiers,omitempty"`
-	FailbackChecks int                `json:"failback_checks,omitempty"`
-	FailbackDelay  badoption.Duration `json:"failback_delay,omitempty"`
+	Tiers          [][]OutboundReference `json:"tiers,omitempty"`
+	FailbackChecks int                   `json:"failback_checks,omitempty"`
+	FailbackDelay  badoption.Duration    `json:"failback_delay,omitempty"`
 	// Deprecated: ignored; moving back up never interrupts.
 	FailbackInterrupt bool `json:"failback_interrupt,omitempty"`
 
@@ -107,6 +113,11 @@ type AutoSelectorOutboundOptions struct {
 	InterruptExistConnections bool `json:"interrupt_exist_connections,omitempty"`
 
 	Passive *AutoSelectorPassiveOptions `json:"passive,omitempty"`
+
+	// StallCheck loads 32 KB from the members in use and those ready to take over. Some networks let about 16 KB
+	// through from a server and then freeze the connection, which no probe reaches. A member that freezes is held out
+	// of the selection, for longer each time it repeats.
+	StallCheck bool `json:"stall_check,omitempty"`
 }
 
 // AutoSelectorPassiveOptions scores members on the connections they carry, not
@@ -128,6 +139,7 @@ type AutoSelectorPassiveOptions struct {
 // same schedule a live measurement would, and a long-stopped selector starts
 // cold again on its own.
 type AutoSelectorWarmEntry struct {
+	// Tag is the member's resolved tag, as Status reports it.
 	Tag string `json:"tag"`
 	// RTT in milliseconds; 0 means the member was known to be failing.
 	RTT uint16 `json:"rtt"`

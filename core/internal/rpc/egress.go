@@ -33,6 +33,15 @@ func defaultInterfaceFinder() string {
 
 var autoRedirectMark atomic.Uint32
 
+// The running box's auto_redirect mark when that box skips auto_detect_interface and follows the OS routes, else 0.
+func markOnlyEgress() uint32 {
+	box, mark := currentBox(), autoRedirectMark.Load()
+	if box == nil || mark == 0 || box.Network().AutoDetectInterface() {
+		return 0
+	}
+	return mark
+}
+
 // The interface choice of sing-box's auto_detect_interface: the running box's own, else the same rule on the core's monitor.
 type scanEgress struct{}
 
@@ -44,9 +53,12 @@ func (scanEgress) Control() (control.Func, error) {
 		}
 		return nil, nil
 	}
+	if mark := markOnlyEgress(); mark != 0 {
+		return control.RoutingMark(mark), nil
+	}
 	var bind control.Func
 	if box != nil {
-		bind = box.Network().AutoDetectInterfaceFunc()
+		bind = box.Network().AutoDetectInterfaceFunc(nil)
 	}
 	if bind == nil {
 		bind = coreAutoDetectInterfaceFunc()
@@ -86,24 +98,6 @@ func coreAutoDetectInterfaceFunc() control.Func {
 		}
 		return ifc.Name, ifc.Index, nil
 	})
-}
-
-// Latches any default-interface loss until stop: the probe box's auto-detect then fails every dial.
-func watchScanEgress() (lost func() bool, stop func()) {
-	monitor := netmon.Monitor()
-	if monitor == nil {
-		return func() bool { return false }, func() {}
-	}
-	var dropped atomic.Bool
-	element := monitor.RegisterCallback(func(ifc *control.Interface, _ int) {
-		if ifc == nil {
-			dropped.Store(true)
-		}
-	})
-	lost = func() bool {
-		return dropped.Load() || monitor.DefaultInterface() == nil
-	}
-	return lost, func() { monitor.UnregisterCallback(element) }
 }
 
 func autoRedirectMarkFor(coreConfig []byte) uint32 {
